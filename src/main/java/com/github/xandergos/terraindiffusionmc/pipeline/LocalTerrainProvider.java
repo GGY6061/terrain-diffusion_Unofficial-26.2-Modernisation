@@ -65,7 +65,12 @@ public final class LocalTerrainProvider {
         }
     }
 
-    private static record CacheKey(int i1, int j1, int i2, int j2) {}
+    /**
+     * A tile is a function of its block window, the world scale and the seed. All three are in
+     * the key, so a tile made before the world's scale and seed were known (vanilla starts its
+     * stronghold search while the level is still loading) can never be served afterwards.
+     */
+    private static record CacheKey(int i1, int j1, int i2, int j2, int scale, long seed, int biomeToggles) {}
     private static record CacheEntry(HeightmapData data, AtomicLong lastAccessed) {}
 
     private static final int MAX_CACHE_SIZE = 64;
@@ -91,7 +96,10 @@ public final class LocalTerrainProvider {
         this.pipeline = new WorldPipeline(seed, models);
     }
 
-    /** Seed is 64-bit world seed. Creates provider once; later worlds only update seed and clear caches (lightweight). */
+    /**
+     * Seed is 64-bit world seed. Creates provider once; later worlds only update seed and clear caches (lightweight).
+     * The seed is switched on the inference thread, between tiles, never under a tile being computed.
+     */
     public static synchronized void init(long seed) {
         PipelineModels.awaitLoad();
         PipelineModels models = PipelineModels.getInstance();
@@ -100,7 +108,15 @@ public final class LocalTerrainProvider {
             INSTANCE = new LocalTerrainProvider(seed, models);
             instanceSeed = seed;
         } else if (instanceSeed != seed) {
-            INSTANCE.pipeline.setSeed(seed);
+            LocalTerrainProvider provider = INSTANCE;
+            try {
+                submitToInferenceThread(() -> {
+                    provider.pipeline.setSeed(seed);
+                    return null;
+                });
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to switch the terrain seed", e);
+            }
             instanceSeed = seed;
             CACHE.clear();
             PENDING.clear();
@@ -170,6 +186,22 @@ public final class LocalTerrainProvider {
         });
     }
 
+    /**
+     * Hydrology of a block of coarse cells (rows ci0..ci1, columns cj0..cj1), solved on the
+     * inference thread. For the explorer and tools; terrain generation calls the network directly.
+     */
+    public static com.github.xandergos.terraindiffusionmc.hydro.HydroNetwork.Cell[] getHydroCells(
+            int ci0, int cj0, int ci1, int cj1) throws Exception {
+        return submitToInferenceThread(() -> {
+            var net = getInstance().pipeline.hydro();
+            var out = new com.github.xandergos.terraindiffusionmc.hydro.HydroNetwork.Cell[(ci1 - ci0) * (cj1 - cj0)];
+            for (int i = ci0; i < ci1; i++)
+                for (int j = cj0; j < cj1; j++)
+                    out[(i - ci0) * (cj1 - cj0) + (j - cj0)] = net.cell(i, j);
+            return out;
+        });
+    }
+
     /** Change to a random new seed; returns the new seed value. */
     public static long generateRandomSeedFromExplorer() throws Exception {
         long newSeed = new Random().nextLong();
@@ -188,7 +220,8 @@ public final class LocalTerrainProvider {
      * If the caller is the server or a chunk worker, the game will stall until this returns.
      */
     public HeightmapData fetchHeightmap(int i1, int j1, int i2, int j2) {
-        CacheKey key = new CacheKey(i1, j1, i2, j2);
+        CacheKey key = new CacheKey(i1, j1, i2, j2, WorldScaleManager.getCurrentScale(), instanceSeed,
+                com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version());
         CacheEntry cached = CACHE.get(key);
         if (cached != null) {
             cached.lastAccessed.set(CACHE_CLOCK.incrementAndGet());
@@ -199,8 +232,12 @@ public final class LocalTerrainProvider {
     }
 
     private HeightmapData genHeightmap(CacheKey key, int i1, int j1, int i2, int j2) {
-        int scale = WorldScaleManager.getCurrentScale();
+        int scale = key.scale();
         FutureTask<HeightmapData> task = new FutureTask<>(() -> {
+            // the seed may have been switched since this tile was asked for: then it belongs to
+            // no world any more, so it is computed for the caller but not kept
+            boolean current = pipeline.getSeed() == key.seed()
+                    && com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version() == key.biomeToggles();
             long computedWindowCountBefore = pipeline.getTotalComputedWindowCount();
             HeightmapData data = scale <= 1
                     ? handle1x(i1, j1, i2, j2)
@@ -213,8 +250,10 @@ public final class LocalTerrainProvider {
             LOG.info(
                     "Terrain Diffusion ({}) finished generating region {}x{} ({} newly computed windows)",
                     OnnxModel.getResolvedInferenceProvider(), regionWidth, regionHeight, newlyComputedWindowCount);
-            CACHE.put(key, new CacheEntry(data, new AtomicLong(CACHE_CLOCK.incrementAndGet())));
-            evictLruTo(MAX_CACHE_SIZE);
+            if (current) {
+                CACHE.put(key, new CacheEntry(data, new AtomicLong(CACHE_CLOCK.incrementAndGet())));
+                evictLruTo(MAX_CACHE_SIZE);
+            }
             PENDING.remove(key);
             return data;
         });

@@ -58,6 +58,7 @@ public class TerrainDiffusionMc implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             LocalTerrainProvider.clearCache();
             ExplorerServer.setGameServer(server);
+            WorldScaleManager.prepareForServer(server);
         });
 
         ServerLevelEvents.LOAD.register((server, world) -> {
@@ -71,6 +72,8 @@ public class TerrainDiffusionMc implements ModInitializer {
             ExplorerServer.stop();
             ExplorerServer.setGameServer(null);
         });
+
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> WorldScaleManager.resetAfterServer());
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore))

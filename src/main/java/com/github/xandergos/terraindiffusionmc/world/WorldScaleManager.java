@@ -1,6 +1,11 @@
 package com.github.xandergos.terraindiffusionmc.world;
 
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.dimension.LevelStem;
 
 /**
  * Runtime access for world-scoped terrain scale.
@@ -17,6 +22,31 @@ public final class WorldScaleManager {
     private static volatile int currentScale = DEFAULT_SCALE;
 
     private WorldScaleManager() {
+    }
+
+    /**
+     * Called when a server starts, before any level exists. Vanilla begins its stronghold
+     * search (which asks the biome source, and so the terrain) while the overworld is still
+     * being built, before {@link #initializeForWorld} runs. Taking the scale from the overworld's
+     * dimension type and the seed from the world settings here means even those first lookups
+     * see this world's terrain, not the previous world's or the defaults.
+     */
+    public static void prepareForServer(MinecraftServer server) {
+        HeightConverter.clearWorldLimits();
+        var settings = server.getWorldGenSettings();
+        Integer typeScale = settings.dimensions().get(LevelStem.OVERWORLD)
+                .map(LevelStem::type)
+                .flatMap(Holder::unwrapKey)
+                .map(WorldScaleManager::scaleFromKey)
+                .orElse(null);
+        Integer pending = WorldScaleSelectionState.peekPendingScale();
+        currentScale = typeScale != null ? typeScale : pending != null ? pending : DEFAULT_SCALE;
+        com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.init(settings.options().seed());
+    }
+
+    /** Forgets the per-world limits when a server stops, so nothing carries over to the next world. */
+    public static void resetAfterServer() {
+        HeightConverter.clearWorldLimits();
     }
 
     /**
@@ -50,7 +80,11 @@ public final class WorldScaleManager {
             AzonalBiomeToggles.consumePending();
         }
 
-        currentScale = clampScale(worldScaleSettingsState.getScale());
+        int stored = clampScale(worldScaleSettingsState.getScale());
+        if (stored != currentScale) {
+            LOGGER.info("Terrain Diffusion: world scale {} (server start assumed {})", stored, currentScale);
+        }
+        currentScale = stored;
         int seaLevel = serverWorld.getChunkSource().getGenerator().getSeaLevel();
         HeightConverter.setWorldLimits(seaLevel, serverWorld.getMaxY());
         if (seaLevel > HeightConverter.defaultSeaLevelForScale(currentScale)) {
@@ -68,18 +102,21 @@ public final class WorldScaleManager {
      * used when no scale was stored or chosen (e.g. a world made by a dedicated server).
      */
     private static Integer scaleFromDimensionType(ServerLevel serverWorld) {
-        return serverWorld.dimensionTypeRegistration().unwrapKey().map(key -> {
-            String path = key.identifier().getPath();
-            if (!"terrain-diffusion-mc".equals(key.identifier().getNamespace())
-                    || !path.startsWith("terrain_diffusion_scale_")) {
-                return null;
-            }
-            try {
-                return clampScale(Integer.parseInt(path.substring("terrain_diffusion_scale_".length())));
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }).orElse(null);
+        return serverWorld.dimensionTypeRegistration().unwrapKey().map(WorldScaleManager::scaleFromKey).orElse(null);
+    }
+
+    /** N for {@code terrain-diffusion-mc:terrain_diffusion_scale_N}, else null. */
+    private static Integer scaleFromKey(ResourceKey<DimensionType> key) {
+        String path = key.identifier().getPath();
+        if (!"terrain-diffusion-mc".equals(key.identifier().getNamespace())
+                || !path.startsWith("terrain_diffusion_scale_")) {
+            return null;
+        }
+        try {
+            return clampScale(Integer.parseInt(path.substring("terrain_diffusion_scale_".length())));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**

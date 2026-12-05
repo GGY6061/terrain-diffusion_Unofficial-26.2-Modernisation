@@ -1188,6 +1188,7 @@
       body: JSON.stringify({ seed: v }),
     });
     const data = await res.json();
+    if (!res.ok) { statusBar.textContent = data.error || 'Seed change failed'; return; }
     state.seed = data.seed;
     seedDisplay.textContent = data.seed;
     seedInput.value = '';
@@ -1199,6 +1200,7 @@
   btnNewSeed.addEventListener('click', async () => {
     const res = await fetch('/api/new_seed', { method: 'POST' });
     const data = await res.json();
+    if (!res.ok) { statusBar.textContent = data.error || 'Seed change failed'; return; }
     state.seed = data.seed;
     seedDisplay.textContent = data.seed;
     resetDetail();
@@ -1283,6 +1285,13 @@
       updateCoordScale();
       updateCoarseZoomLabel();
       statusBar.textContent = `Connected — seed ${data.seed} | scale ${data.scale}×`;
+      if (data.world_open) {
+        // the explorer shares the game's terrain pipeline: the seed is the open world's
+        [seedInput, btnSetSeed, btnNewSeed].forEach(el => {
+          el.disabled = true;
+          el.title = 'Close the world to browse other seeds';
+        });
+      }
       loadCoarse();
       try {
         const biomes = await (await fetch('/api/biomes')).json();

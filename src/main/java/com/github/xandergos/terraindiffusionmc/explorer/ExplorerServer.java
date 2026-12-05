@@ -153,21 +153,37 @@ public final class ExplorerServer {
             resp.put("channels", Arrays.asList(CHANNEL_NAMES));
             resp.put("native_resolution", NATIVE_RESOLUTION);
             resp.put("scale", WorldScaleManager.getCurrentScale());
+            resp.put("world_open", GAME_SERVER != null);
             sendJson(ex, 200, resp);
         } catch (Exception e) {
             sendError(ex, 500, e.getMessage());
         }
     }
 
-    /** POST /api/seed body={seed:int} → {seed} */
+    /**
+     * The explorer shares its pipeline with the game. While a world is open, changing the seed
+     * here would change every chunk generated from then on, and the world would no longer match
+     * itself after a rejoin, so seed changes are refused until the world is closed.
+     */
+    private static boolean refuseWhileWorldOpen(HttpExchange ex) throws IOException {
+        if (GAME_SERVER == null) return false;
+        sendError(ex, 409, "The seed can't be changed while a world is open: it would change the terrain "
+                + "of every chunk generated from now on. Close the world to browse other seeds.");
+        return true;
+    }
+
+    /** POST /api/seed body={seed:int|string} → {seed} */
     private static void handleSeed(HttpExchange ex) throws IOException {
         if (!ex.getRequestMethod().equalsIgnoreCase("POST")) { send405(ex); return; }
+        if (refuseWhileWorldOpen(ex)) return;
         try {
             String body = readBody(ex, 1024);
             @SuppressWarnings("unchecked")
             Map<String, Object> data = GSON.fromJson(body, Map.class);
             if (!data.containsKey("seed")) { sendError(ex, 400, "seed required"); return; }
-            long newSeed = ((Number) data.get("seed")).longValue();
+            Object raw = data.get("seed");
+            // strings keep all 64 bits (JSON numbers lose precision past 2^53)
+            long newSeed = raw instanceof Number n ? n.longValue() : Long.parseLong(raw.toString().trim());
             LocalTerrainProvider.changeSeedFromExplorer(newSeed);
             Map<String, Object> resp = new LinkedHashMap<>();
             resp.put("seed", Long.toUnsignedString(LocalTerrainProvider.getSeed()));
@@ -180,6 +196,7 @@ public final class ExplorerServer {
     /** POST /api/new_seed → {seed} */
     private static void handleNewSeed(HttpExchange ex) throws IOException {
         if (!ex.getRequestMethod().equalsIgnoreCase("POST")) { send405(ex); return; }
+        if (refuseWhileWorldOpen(ex)) return;
         try {
             long newSeed = LocalTerrainProvider.generateRandomSeedFromExplorer();
             Map<String, Object> resp = new LinkedHashMap<>();

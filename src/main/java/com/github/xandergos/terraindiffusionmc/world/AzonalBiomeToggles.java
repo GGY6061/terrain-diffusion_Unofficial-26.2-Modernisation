@@ -32,9 +32,16 @@ public final class AzonalBiomeToggles {
             TDBiome.INSELBERGS);
 
     private static volatile boolean[] disabled = new boolean[TDBiome.values().length];
+    /** Bumped on every change; part of the terrain cache key, since tiles carry biome ids. */
+    private static volatile int version;
     private static final AtomicReference<Set<TDBiome>> PENDING = new AtomicReference<>();
 
     private AzonalBiomeToggles() {
+    }
+
+    /** Changes whenever the set of disabled biomes changes. */
+    public static int version() {
+        return version;
     }
 
     /** Whether the classifier may produce this biome in the current world. */
@@ -60,6 +67,7 @@ public final class AzonalBiomeToggles {
         for (TDBiome b : biomes) if (TOGGLEABLE.contains(b)) next[b.ordinal()] = true;
         boolean changed = !java.util.Arrays.equals(next, disabled);
         disabled = next;
+        if (changed) version++;
         return changed;
     }
 

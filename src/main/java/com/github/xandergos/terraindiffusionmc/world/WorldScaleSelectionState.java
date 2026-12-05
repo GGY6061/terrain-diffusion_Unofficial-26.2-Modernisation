@@ -28,6 +28,11 @@ public final class WorldScaleSelectionState {
         return PENDING_SCALE.getAndSet(null);
     }
 
+    /** The pending scale without clearing it, or null. */
+    public static Integer peekPendingScale() {
+        return PENDING_SCALE.get();
+    }
+
     /**
      * Returns the currently selected pending scale, or the default if none is set.
      */
