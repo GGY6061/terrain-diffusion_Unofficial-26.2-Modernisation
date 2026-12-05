@@ -17,15 +17,29 @@ import java.util.Random;
  *   <li><b>Orography.</b> Air forced up a slope rains more, and the lee of a high range lies in
  *   a rain shadow, depending on today's wind, not only on the climate average.</li>
  *   <li><b>Temperature.</b> Warm and cold spells (a few degrees either way), cooling under rain,
- *   and a day-night swing damped by cloud shift the snow line up and down.</li>
+ *   and a day-night swing, wide in dry climates and damped by cloud, shift the snow line up and
+ *   down.</li>
+ *   <li><b>Humidity.</b> Moist air near the rain bands and in wet climates, dry air in the fair
+ *   weather between them and in deserts.</li>
  *   <li><b>Thunder.</b> Convective cells in heavy rain, where it is warm and wet.</li>
  *   <li><b>Wind.</b> The steering wind plus the circulation around lows and highs.</li>
  * </ul>
  */
 public final class WeatherModel {
-    /** Weather at a place and moment. Temperatures in degC, wind in m/s (x east, z south). */
-    public record Sample(float rain, float thunder, float cloud, float tempAnomaly, float windU, float windV) {
-        public static final Sample CLEAR = new Sample(0f, 0f, 0f, 0f, 0f, 0f);
+    /**
+     * Weather at a place and moment. Temperatures in degC, wind in m/s (x east, z south).
+     *
+     * @param tempAnomaly departure from the climate's mean temperature, the day-night swing included
+     * @param diurnal     the day-night part of {@code tempAnomaly}
+     * @param humidity    relative humidity (0..1) the air would have at the day's mean temperature
+     */
+    public record Sample(float rain, float thunder, float cloud, float tempAnomaly, float diurnal, float humidity,
+                         float windU, float windV) {
+        public static final Sample CLEAR = new Sample(0f, 0f, 0f, 0f, 0f, 0.6f, 0f, 0f);
+
+        public Sample with(float rain, float thunder, float cloud) {
+            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV);
+        }
     }
 
     /** What the weather knows of a place: its climate and the lie of the land. NaN where unknown. */
@@ -154,9 +168,10 @@ public final class WeatherModel {
     /**
      * The weather at world metres (x, z) at game second t.
      *
-     * @param sun height of the sun, 1 at noon and -1 at midnight
+     * @param day phase of the day-night swing: 1 at the warmest hour (early afternoon), -1 at the
+     *            coldest (before dawn)
      */
-    public Sample sample(double x, double z, double t, Climate climate, float sun) {
+    public Sample sample(double x, double z, double t, Climate climate, float day) {
         double[] d = displacement(t);
         double[] u = steering(t);
         double us = Math.hypot(u[0], u[1]);
@@ -193,9 +208,19 @@ public final class WeatherModel {
         float cloud = clamp01((threshold(Math.min(0.85f, 2.2f * frac + 0.1f)) - m) / 0.15f);
         cloud = Math.max(cloud, rain);
 
-        // warm and cold spells, rain-cooled air, and the day-night swing under clear skies
+        // warm and cold spells, rain-cooled air, and the day-night swing: wide where the air is dry
+        // (deserts: about 7 degC either way), narrow in wet climates, damped by cloud
         float spell = 6f * warm.GetNoise((float) (ax / WARM_M), (float) (az / WARM_M), (float) (t / WARM_S));
-        float anomaly = spell - 2.5f * rain + 2.5f * sun * (1f - 0.7f * cloud);
+        float aridity = clamp01((1200f - precip) / 1000f);
+        float diurnal = (2f + 5f * aridity) * day * (1f - 0.7f * cloud);
+        float anomaly = spell - 2.5f * rain + diurnal;
+
+        // humidity at the day's mean temperature: the climate's own, moister near rain and cloud,
+        // drier in the fair weather far from the rain bands
+        float rhBase = Math.max(0.3f, Math.min(0.8f, 0.30f + 0.5f * precip / (precip + 600f)));
+        float dryAir = clamp01((m - threshold(Math.min(0.95f, 3f * frac + 0.2f))) / 0.3f);
+        float humidity = rhBase + (0.95f - rhBase) * Math.max(rain, 0.7f * cloud) - 0.3f * rhBase * dryAir;
+        humidity = Math.max(0.12f, Math.min(0.97f, humidity));
 
         // thunderstorms: convective cells in heavy rain where it is warm and wet
         float c = cell.GetNoise((float) (ax / CELL_M), (float) (az / CELL_M), (float) (t / CELL_S));
@@ -208,9 +233,11 @@ public final class WeatherModel {
         float gx = (moisture(sx + e * MESO_M / SYNOPTIC_M, sz, st, mx + e, mz, mt) - m) / e;
         float gz = (moisture(sx, sz + e * MESO_M / SYNOPTIC_M, st, mx, mz + e, mt) - m) / e;
         float speed = (float) (2.5 + 5.0 * (us - SPEED_MIN) / (SPEED_MAX - SPEED_MIN));
-        float wu = (float) (ux * speed) - 4f * gz + 3f * rain * (float) ux;
-        float wv = (float) (uz * speed) + 4f * gx + 3f * rain * (float) uz;
-        return new Sample(rain, thunder, cloud, anomaly, wu, wv);
+        // squalls: the rain bands and storm outflows blow harder
+        float push = 3f * rain + 4f * thunder;
+        float wu = (float) (ux * speed) - 4f * gz + push * (float) ux;
+        float wv = (float) (uz * speed) + 4f * gx + push * (float) uz;
+        return new Sample(rain, thunder, cloud, anomaly, diurnal, humidity, wu, wv);
     }
 
     private static float clamp01(float v) {

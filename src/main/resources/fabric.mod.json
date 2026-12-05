@@ -18,6 +18,9 @@
     ],
     "main": [
       "com.github.xandergos.terraindiffusionmc.TerrainDiffusionMc"
+    ],
+    "modmenu": [
+      "com.github.xandergos.terraindiffusionmc.client.ModMenuIntegration"
     ]
   },
   "mixins": [
@@ -32,5 +35,8 @@
     "fabric-api": "*",
     "minecraft": "${minecraft_version}",
     "java": ">=25"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

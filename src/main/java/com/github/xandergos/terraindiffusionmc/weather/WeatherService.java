@@ -4,6 +4,7 @@ import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
 import com.github.xandergos.terraindiffusionmc.hydro.HydroNetwork;
 import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -11,6 +12,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -18,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Runs the regional weather of a Terrain Diffusion overworld on the server: answers where it
  * rains, snows and thunders for the game's own checks (snow cover, lightning, mobs and blocks in
  * the rain), and tells every player the weather where they stand, for the sky, the rain or snow
- * they see, and the clouds.
+ * they see, the clouds and the weather display: the temperature and humidity at their altitude
+ * and the wind as the land around them shapes it ({@link LocalWind}).
  *
  * <p>Vanilla's single world-wide weather cycle is set aside while this runs. The {@code /weather}
  * command still works: it puts every place under clear sky, rain or thunder for its duration.
@@ -126,18 +130,22 @@ public final class WeatherService {
 
     private static WeatherModel.Sample compute(WeatherModel m, Level level, double bx, double bz, long tick) {
         double mpb = RES / WorldScaleManager.getCurrentScale();   // world metres per block
-        long day = Math.floorMod(level.getOverworldClockTime(), 24000L);
-        float sun = (float) Math.sin(2.0 * Math.PI * day / 24000.0);
-        return m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, sun);
+        return m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, dayPhase(level));
+    }
+
+    /** Phase of the day-night swing: 1 at 14:00 (the warmest hour), -1 at 02:00. */
+    private static float dayPhase(Level level) {
+        long day = Math.floorMod(level.getOverworldClockTime(), 24000L);   // 0 is 06:00
+        return (float) Math.sin(2.0 * Math.PI * (day - 2000) / 24000.0);
     }
 
     private static WeatherModel.Sample applyOverride(WeatherModel.Sample s, long tick) {
         int kind = overrideKind;
         if (kind == 0 || tick >= overrideUntil) return s;
         return switch (kind) {
-            case 1 -> new WeatherModel.Sample(0f, 0f, Math.min(s.cloud(), 0.3f), s.tempAnomaly(), s.windU(), s.windV());
-            case 2 -> new WeatherModel.Sample(Math.max(s.rain(), 0.8f), s.thunder(), 1f, s.tempAnomaly(), s.windU(), s.windV());
-            default -> new WeatherModel.Sample(1f, Math.max(s.thunder(), 0.8f), 1f, s.tempAnomaly(), s.windU(), s.windV());
+            case 1 -> s.with(0f, 0f, Math.min(s.cloud(), 0.3f));
+            case 2 -> s.with(Math.max(s.rain(), 0.8f), s.thunder(), 1f);
+            default -> s.with(1f, Math.max(s.thunder(), 0.8f), 1f);
         };
     }
 
@@ -177,10 +185,93 @@ public final class WeatherService {
         for (int k = 0; k < 4; k++) {
             sum += m.sample(bx * mpb, bz * mpb, (tick - k * 4000L) / 20.0, CLIMATE, 0f).rain();
         }
-        WeatherModel.Sample s = applyOverride(new WeatherModel.Sample(sum / 4f, 0f, 0f, 0f, 0f, 0f), tick);
+        WeatherModel.Sample s = applyOverride(WeatherModel.Sample.CLEAR.with(sum / 4f, 0f, 0f), tick);
         if (RECENT.size() > 1024) RECENT.clear();
         RECENT.put(key, new Cached(tick, s));
         return s.rain();
+    }
+
+    // ------------------------------------------------------------------
+    // Where a player stands
+    // ------------------------------------------------------------------
+
+    /**
+     * The weather at an eye position, as the player there feels it.
+     *
+     * @param weather     the regional weather of the place
+     * @param wind        the local wind
+     * @param temperature air temperature (degC) at the eye's altitude
+     * @param humidity    relative humidity (0..1)
+     */
+    public record Local(WeatherModel.Sample weather, LocalWind.Result wind, float temperature, float humidity) {
+    }
+
+    /** The weather at eye position (x, eyeY, z) of the overworld now (server thread). */
+    public static Local local(ServerLevel level, double x, double eyeY, double z) {
+        WeatherModel.Sample s = at(level, x, z);
+        double mpb = RES / WorldScaleManager.getCurrentScale();
+        int seaY = HeightConverter.seaLevel();
+        float day = dayPhase(level);
+        float altitude = (float) (Math.max(0, eyeY - seaY) * mpb);
+        LocalWind.Result w = LocalWind.compute(surroundings(level), x, eyeY, z, s.windU(), s.windV(),
+                s.rain(), s.thunder(), s.cloud(), day, altitude);
+
+        // deep under rock the air keeps the mean temperature of the surface above, day and night
+        boolean underground = w.enclosed() && !Float.isNaN(w.surfaceY()) && w.surfaceY() > eyeY + 4;
+        if (underground) altitude = (float) (Math.max(0, w.surfaceY() - seaY) * mpb);
+
+        float precip = CLIMATE.precipitation(x * mpb, z * mpb);
+        float temp = CLIMATE.temperature(x * mpb, z * mpb);
+        float elev = CLIMATE.elevation(x * mpb, z * mpb);
+        if (Float.isNaN(precip)) precip = 700f;
+        if (Float.isNaN(temp)) temp = 10f;
+        if (Float.isNaN(elev)) elev = altitude;
+        // the climate is given at the mean ground of its 8 km cell: the lapse rate (as the terrain
+        // model's, steeper in dry air) carries it to the eye
+        float lapse = Math.max(-9.8f, Math.min(-4f, -6.5f + 0.0015f * precip)) / 1000f;
+        float base = temp + lapse * (altitude - elev);
+        float spell = s.tempAnomaly() - s.diurnal();
+        float mean = base + (underground ? 0.3f * spell : spell);
+        float now = mean + (underground ? 0f : s.diurnal());
+
+        // the day's moisture held fixed (its dew point), relative humidity follows the temperature:
+        // high at dawn, lowest in the afternoon, saturated in rain
+        float rh = underground ? Math.max(s.humidity(), 0.8f)
+                : (float) Math.min(1.0, saturation(dewPoint(mean, s.humidity())) / saturation(now));
+        if (!w.roofed() && s.rain() > 0.15f) rh = Math.max(rh, 0.88f + 0.1f * s.rain());
+        rh = Math.max(0.05f, Math.min(1f, rh));
+        return new Local(s, w, now, rh);
+    }
+
+    /** Saturation vapour pressure (hPa) at a temperature (degC), Magnus formula. */
+    private static double saturation(double t) {
+        return 6.112 * Math.exp(17.62 * t / (243.12 + t));
+    }
+
+    private static double dewPoint(double t, double rh) {
+        double g = Math.log(Math.max(0.01, rh)) + 17.62 * t / (243.12 + t);
+        return 243.12 * g / (17.62 - g);
+    }
+
+    /** The blocks around a player as {@link LocalWind} sees them: loaded chunks, else the terrain model's tiles. */
+    private static LocalWind.Surroundings surroundings(ServerLevel level) {
+        int scale = WorldScaleManager.getCurrentScale();
+        int seaY = HeightConverter.seaLevel();
+        return new LocalWind.Surroundings() {
+            @Override
+            public float top(int x, int z) {
+                if (level.hasChunk(x >> 4, z >> 4)) return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                var tile = LocalTerrainProvider.peekTile(x, z);
+                if (tile == null) return Float.NaN;
+                int r = Math.floorMod(z, tile.height), c = Math.floorMod(x, tile.width);
+                return Math.max(HeightConverter.convertToMinecraftHeight(tile.heightmap[r][c], scale) + 1, seaY);
+            }
+
+            @Override
+            public int skyLight(int x, int y, int z) {
+                return level.getBrightness(LightLayer.SKY, new BlockPos(x, y, z));
+            }
+        };
     }
 
     // ------------------------------------------------------------------
@@ -200,9 +291,11 @@ public final class WeatherService {
         if (level == null || level.getGameTime() % SEND_EVERY != 0) return;
         for (ServerPlayer p : level.players()) {
             if (!ServerPlayNetworking.canSend(p, WeatherPayload.TYPE)) continue;
-            WeatherModel.Sample s = at(level, p.getX(), p.getZ());
+            Local l = local(level, p.getX(), p.getEyeY(), p.getZ());
+            WeatherModel.Sample s = l.weather();
             ServerPlayNetworking.send(p, new WeatherPayload(s.rain(), s.thunder(), s.cloud(),
-                    s.tempAnomaly() * MC_PER_DEGREE, s.windU(), s.windV()));
+                    s.tempAnomaly() * MC_PER_DEGREE, s.windU(), s.windV(),
+                    l.wind().u(), l.wind().v(), l.wind().gustiness(), l.temperature(), l.humidity()));
         }
     }
 

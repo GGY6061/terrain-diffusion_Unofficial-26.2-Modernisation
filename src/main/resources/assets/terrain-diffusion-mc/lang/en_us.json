@@ -166,5 +166,15 @@
   "biome.terrain-diffusion-mc.oak_barrens": "Oak Barrens",
   "biome.terrain-diffusion-mc.quaking_aspen_grove": "Quaking Aspen Grove",
   "biome.terrain-diffusion-mc.black_spruce_muskeg": "Black Spruce Muskeg",
-  "biome.terrain-diffusion-mc.grassy_gum_woodland": "Grassy Gum Woodland"
+  "biome.terrain-diffusion-mc.grassy_gum_woodland": "Grassy Gum Woodland",
+  "terrain-diffusion-mc.settings.title": "Terrain Diffusion Settings",
+  "terrain-diffusion-mc.settings.weather_display": "Weather display",
+  "terrain-diffusion-mc.settings.weather_display.tooltip": "Temperature, wind and humidity where you stand, shown left of the hotbar in Terrain Diffusion worlds.",
+  "terrain-diffusion-mc.settings.temperature_unit": "Temperature",
+  "terrain-diffusion-mc.settings.wind_unit": "Wind speed",
+  "terrain-diffusion-mc.settings.wind_arrow": "Wind arrow",
+  "terrain-diffusion-mc.settings.wind_arrow.tooltip": "Relative to view: the arrow points the way the wind blows as you look (up: wind at your back). North up: like a map.",
+  "key.category.terrain-diffusion-mc.main": "Terrain Diffusion",
+  "key.terrain-diffusion-mc.toggle_weather_display": "Show/hide weather display",
+  "key.terrain-diffusion-mc.open_settings": "Open Terrain Diffusion settings"
 }

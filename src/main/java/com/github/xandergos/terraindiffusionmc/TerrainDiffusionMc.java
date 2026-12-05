@@ -109,17 +109,25 @@ public class TerrainDiffusionMc implements ModInitializer {
                     + "see weather.regional in the config)."));
             return 0;
         }
-        var s = WeatherService.at(src.getLevel(), src.getPosition().x, src.getPosition().z);
-        double speed = Math.hypot(s.windU(), s.windV());
-        // compass direction the wind blows from (x east, z south)
-        String[] names = {"east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"};
-        double from = Math.atan2(-s.windV(), -s.windU());
-        String dir = names[Math.floorMod((int) Math.round(from / (Math.PI / 4)), 8)];
-        String msg = String.format("Rain %d%%, thunder %d%%, cloud %d%%, %+.1f °C against the usual, wind %.0f m/s from the %s",
-                Math.round(s.rain() * 100), Math.round(s.thunder() * 100), Math.round(s.cloud() * 100),
-                s.tempAnomaly(), speed, dir);
+        double eyeY = src.getEntity() != null ? src.getEntity().getEyeY() : src.getPosition().y;
+        var l = WeatherService.local(src.getLevel(), src.getPosition().x, eyeY, src.getPosition().z);
+        var s = l.weather();
+        String msg = String.format("%.1f °C (%+.1f against the usual), humidity %d%%, rain %d%%, thunder %d%%, cloud %d%%; "
+                        + "wind here %.1f m/s from the %s, gustiness %.2f%s; regional wind %.1f m/s from the %s",
+                l.temperature(), s.tempAnomaly(), Math.round(l.humidity() * 100), Math.round(s.rain() * 100),
+                Math.round(s.thunder() * 100), Math.round(s.cloud() * 100),
+                Math.hypot(l.wind().u(), l.wind().v()), compassFrom(l.wind().u(), l.wind().v()), l.wind().gustiness(),
+                l.wind().enclosed() ? " (enclosed)" : l.wind().roofed() ? " (under cover)" : "",
+                Math.hypot(s.windU(), s.windV()), compassFrom(s.windU(), s.windV()));
         src.sendSuccess(() -> Component.literal(msg), false);
         return 1;
+    }
+
+    /** Compass direction a wind (x east, z south) blows from. */
+    private static String compassFrom(double u, double v) {
+        String[] names = {"east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"};
+        double from = Math.atan2(-v, -u);
+        return names[Math.floorMod((int) Math.round(from / (Math.PI / 4)), 8)];
     }
 
     private static int executeExplore(CommandContext<CommandSourceStack> ctx) {

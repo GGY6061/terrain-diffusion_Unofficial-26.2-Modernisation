@@ -58,6 +58,19 @@ fabricApi {
     }
 }
 
+// Mod Menu's API (two interfaces) for compiling ModMenuIntegration: neither packaged nor a
+// dependency. When Mod Menu is installed it supplies the real ones; without it the "modmenu"
+// entrypoint is never loaded.
+sourceSets {
+    modmenuStubs {
+        java { srcDir 'stubs/modmenu' }
+        compileClasspath += sourceSets.client.compileClasspath
+    }
+    client {
+        compileClasspath += sourceSets.modmenuStubs.output
+    }
+}
+
 repositories {
     // Add repositories to retrieve artifacts from in here.
     // You should only use this when depending on other mods because

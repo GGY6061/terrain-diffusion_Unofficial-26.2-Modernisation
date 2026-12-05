@@ -3,9 +3,14 @@ package com.github.xandergos.terraindiffusionmc.client;
 import com.github.xandergos.terraindiffusionmc.weather.ClientWeather;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherPayload;
 import net.fabricmc.api.ClientModInitializer;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.PresetEditor;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
@@ -55,6 +60,23 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
             if (client.level != null && !client.isPaused()) ClientWeather.tick();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientWeather.reset());
+
+        // the weather display left of the hotbar, its settings, and keys for both (unbound by default)
+        ClientSettings.load();
+        HudElementRegistry.attachElementBefore(VanillaHudElements.HOTBAR,
+                Identifier.fromNamespaceAndPath("terrain-diffusion-mc", "weather"), new WeatherHud());
+        KeyMapping.Category category = KeyMapping.Category.register(
+                Identifier.fromNamespaceAndPath("terrain-diffusion-mc", "main"));
+        KeyMapping toggleDisplay = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.terrain-diffusion-mc.toggle_weather_display", InputConstants.UNKNOWN.getValue(), category));
+        KeyMapping openSettings = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.terrain-diffusion-mc.open_settings", InputConstants.UNKNOWN.getValue(), category));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (toggleDisplay.consumeClick()) ClientSettings.setWeatherDisplay(!ClientSettings.weatherDisplay());
+            while (openSettings.consumeClick()) {
+                client.gui.setScreen(new TerrainDiffusionSettingsScreen(client.gui.screen()));
+            }
+        });
     }
 
     /**
