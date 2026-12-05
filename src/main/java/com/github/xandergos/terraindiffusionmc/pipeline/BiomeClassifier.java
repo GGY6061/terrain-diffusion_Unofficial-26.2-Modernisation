@@ -109,6 +109,43 @@ public final class BiomeClassifier {
                 out[idx] = classifyPixel(p).id();
             }
         }
+        return despeckle(out, H, W);
+    }
+
+    /**
+     * Absorbs isolated specks (a pixel sharing its biome with at most 4 of its 5x5 neighbourhood)
+     * into the dominant surrounding biome. Biomes are sampled once per 4x4 blocks in game, so a
+     * one-block speck would otherwise become a stray biome cell. Narrow strips (beaches, riparian
+     * corridors two or more pixels wide) keep enough neighbours to survive.
+     */
+    static short[] despeckle(short[] ids, int H, int W) {
+        if (H < 5 || W < 5) return ids;
+        short[] out = ids.clone();
+        int[] count = new int[TDBiome.count() + 2];
+        short[] touched = new short[25];
+        for (int r = 0; r < H; r++) {
+            for (int c = 0; c < W; c++) {
+                int nt = 0;
+                for (int dr = -2; dr <= 2; dr++) {
+                    int rr = Math.max(0, Math.min(H - 1, r + dr));
+                    for (int dc = -2; dc <= 2; dc++) {
+                        int cc = Math.max(0, Math.min(W - 1, c + dc));
+                        short id = ids[rr * W + cc];
+                        if (count[id]++ == 0) touched[nt++] = id;
+                    }
+                }
+                short own = ids[r * W + c];
+                if (count[own] <= 4) {
+                    short best = own;
+                    int bestCount = 0;
+                    for (int k = 0; k < nt; k++) {
+                        if (count[touched[k]] > bestCount) { bestCount = count[touched[k]]; best = touched[k]; }
+                    }
+                    if (bestCount >= 10) out[r * W + c] = best;
+                }
+                for (int k = 0; k < nt; k++) count[touched[k]] = 0;
+            }
+        }
         return out;
     }
 
@@ -294,6 +331,8 @@ public final class BiomeClassifier {
 
     static TDBiome azonal(Pixel x) {
         boolean flat = x.slope < 0.03f;
+        // flat over ~1 km, not just at this pixel: wetlands follow valley floors and basins
+        boolean lowland = x.relief < 20f && x.slope < 0.06f && x.tpiL < 3f;
         boolean veryFlat = x.slope < 0.012f;
 
         // ---- volcanic provinces ----
@@ -313,8 +352,9 @@ public final class BiomeClassifier {
             return SLOT_CANYONS;
         // badlands: dissected soft rock in dry country - gullied hills, not whole mountain ranges
         if ((x.province == Province.SOFT_SEDIMENT || x.province == Province.SANDSTONE)
-                && x.dry < 0.7f && x.t > 6f && x.slope > 0.08f && x.slope < 0.9f
-                && x.elev < 2200f && x.relief > 25f && x.relief < 260f) return BADLANDS;
+                && x.dry < 0.7f && x.t > 6f && x.slope > 0.12f && x.slope < 0.9f
+                && x.elev < 2200f && x.relief > 25f && x.relief < 260f
+                && x.patch + 0.4f * x.detail > 0f) return BADLANDS;
 
         // ---- inselbergs: isolated steep domes rising from plains ----
         if (x.tpiL > 70f && x.slope > 0.22f && x.t > 11f && x.dry < 1.8f && x.relief < 260f
@@ -326,10 +366,11 @@ public final class BiomeClassifier {
                 && x.elev < 2400f && x.relief < 220f
                 && (x.tpiS > 4f || x.slope > 0.06f)) return KARST_STONE_FOREST;
 
-        // ---- wetlands in flat depressions ----
-        if (flat && x.tMax >= TREELINE_TMAX) {
-            float wet = (x.dry - 1.2f) * 0.6f - 0.025f * x.tpiL - 0.05f * x.tpiS + 0.35f * x.patch
-                    + (x.coastalAir() ? 0.25f : 0f) - 6f * x.slope;
+        // ---- wetlands in flat depressions and valley floors (never on gentle hillsides) ----
+        if (lowland && x.tMax >= TREELINE_TMAX) {
+            // wetness saturates: beyond ~2.2x the dry threshold, topography decides what floods
+            float wet = (Math.min(x.dry, 2.2f) - 1.2f) * 0.6f - 0.025f * x.tpiL - 0.02f * x.tpiS + 0.35f * x.patch
+                    + (x.coastalAir() ? 0.25f : 0f) - 0.02f * x.relief;
             if (wet > WETLAND_SCORE) return wetland(x, wet);
         }
 
@@ -386,7 +427,7 @@ public final class BiomeClassifier {
 
     static TDBiome desert(Pixel x) {
         if (x.elev > 3000f && x.t < 14f) return PUNA_DESERT;                 // high plateau deserts
-        if (x.t < -2f) return POLAR_DESERT;
+        if (x.t < -2f && x.tMax < 8f) return POLAR_DESERT;                  // no warm month
         boolean coastalFog = x.coastalAir() || (x.tStd < 4f && x.t > 12f && x.t < 24f && x.elev < 500f);
         if (coastalFog && x.t > 8f) return COASTAL_DESERT;
         if (x.tMin < 2f || x.t < 15f) return COLD_DESERT;
@@ -444,7 +485,10 @@ public final class BiomeClassifier {
     static TDBiome humid(Pixel x) {
         if (x.tropical()) {
             if (x.montane() && x.dry > 2.0f && x.t < 23f) return CLOUD_FOREST;
-            if (x.pCv > 75f || x.dry < 2.3f) return MONSOON_FOREST;
+            // monsoon (dry deciduous) forest needs a real dry season
+            if (x.pCv > 70f || (x.dry < 2.3f && x.pCv > 45f)) return MONSOON_FOREST;
+            // moderately wet, evenly rainy tropical margins: subtropical moist forest, not rainforest
+            if (x.dry < 2.3f) return x.t < 23f ? SUBTROPICAL_EVERGREEN_FOREST : MONSOON_FOREST;
             return TROPICAL_RAINFOREST;
         }
         if (x.t >= 14f) {
