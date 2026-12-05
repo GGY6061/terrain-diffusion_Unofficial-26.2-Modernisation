@@ -222,9 +222,13 @@ public final class RiverRouter {
     // Hydraulic geometry shared by the router and the carver
     // ------------------------------------------------------------------
 
-    /** Corridor depth class (samples) of a crossing carrying discharge q. */
+    /**
+     * Corridor depth class (samples) of a crossing carrying discharge q: the straight stretch
+     * either side of a crossing reaches {@code band - 0.5} samples in, just past the channel and
+     * banks, and the crossing keeps {@code band} samples from the cell's corners.
+     */
     static int band(float q) {
-        return q < 150f ? 1 : (q < 1500f ? 2 : (q < 12000f ? 3 : 4));
+        return Math.max(1, interiorMargin(q));
     }
 
     static float halfWidthM(float q) {
@@ -235,11 +239,14 @@ public final class RiverRouter {
         return Math.max(40f, Math.min(250f, 2f * hw + 40f));
     }
 
-    /** Samples a river's centre line keeps from the cell's edges: enough for its channel and banks. */
+    /**
+     * Rows of samples by the cell's edges a river's centre line keeps out of: enough for its
+     * channel and banks (a sample's centre lies half a sample in from its edge).
+     */
     static int interiorMargin(float q) {
         float hw = halfWidthM(q);
         float reach = hw + bankM(hw) + 20f;
-        return Math.max(1, Math.min(4, (int) Math.ceil(reach / SAMPLE_M - 0.5f)));
+        return Math.max(0, Math.min(4, (int) Math.ceil(reach / SAMPLE_M - 0.5f)));
     }
 
     // ------------------------------------------------------------------
@@ -1228,9 +1235,10 @@ public final class RiverRouter {
             }
 
             /**
-             * Bends the interior side to side: amplitude about a channel width, wavelength about
-             * twelve widths (as meanders scale with their river), less on steep ground, and never
-             * closer to the cell's edges than the river's banks reach.
+             * Bends the interior side to side: amplitude about a channel width (at least 80 m, as
+             * small streams wander across their valley floor too), wavelength about twelve widths
+             * (as meanders scale with their river), less on steep ground, and never closer to the
+             * cell's edges than the river's banks reach.
              */
             void meander() {
                 int a = interiorStart, b = interiorEnd;
@@ -1242,7 +1250,7 @@ public final class RiverRouter {
                 float[] s = new float[n];
                 for (int k = 1; k < n; k++) s[k] = s[k - 1] + (float) Math.hypot(r[k] - r[k - 1], c[k] - c[k - 1]);
                 float[] nr = r.clone(), nc = c.clone();
-                float taper = 300f / SAMPLE_M;
+                float taper = 200f / SAMPLE_M;
                 for (int k = a + 1; k < b; k++) {
                     float dr = r[k + 1] - r[k - 1], dc = c[k + 1] - c[k - 1];
                     float len = (float) Math.hypot(dr, dc);
@@ -1250,7 +1258,7 @@ public final class RiverRouter {
                     float ds = Math.max(1e-3f, s[k + 1] - s[k - 1]) * SAMPLE_M;
                     float slope = Math.abs(lv[k - 1] - lv[k + 1]) / ds;
                     float flat = Math.max(0.1f, Math.min(1f, 1f - slope / 0.008f));
-                    float amp = Math.min(350f, 1.2f * widthM + 40f) * flat / SAMPLE_M;
+                    float amp = Math.min(350f, Math.max(80f, 1.2f * widthM + 40f)) * flat / SAMPLE_M;
                     // stay clear of the cell edges by the river's reach
                     float hw = halfWidthM(q[k]);
                     float reach = (hw + bankM(hw)) / SAMPLE_M;
