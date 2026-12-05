@@ -150,6 +150,20 @@ def check_refs():
             raise KeyError(f"{k}: unknown configured feature {v['feature']}")
 
 
+def check_tree_soil():
+    """Any placed feature that runs a tree configured feature directly must test for soil
+    under the stem itself. Without it a stem positioned on a heightmap that sees leaves grows
+    out of the crown below, and clumps stack into towers of trees."""
+    tree_prefix = NS + ":tree/"
+    for k, v in REG.placed.items():
+        f = v["feature"]
+        if not (isinstance(f, str) and f.startswith(tree_prefix)):
+            continue
+        pl = json.dumps(v["placement"])
+        if NS + ":tree_soil" not in pl and "minecraft:leaves" not in pl:
+            raise ValueError(f"{k}: places {f} without a soil (or not-on-leaves) check")
+
+
 # ---------------------------------------------------------------------------
 # Tags
 # ---------------------------------------------------------------------------
@@ -356,6 +370,7 @@ def main():
     biome_list = BI.build_all()
     check_steps(biome_list)
     check_refs()
+    check_tree_soil()
 
     for fid, body in REG.configured.items():
         write_json(id_to_path(RES, "configured_feature", fid), body)

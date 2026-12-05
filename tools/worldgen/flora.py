@@ -187,7 +187,10 @@ def tree(name, trunk, leaf, trunk_placer, foliage_placer, size=None, decorators=
     if root_placer:
         cfg["root_placer"] = root_placer
     cf = REG.cf("tree/" + name, "tree", cfg)
-    placement = [filt(p_tag(SOIL_TAG, (0, -1, 0)))] if soil_check else []
+    # without a soil check (mangroves rooting in water) a stem must at least never stand on a
+    # crown or trunk, or a tree placed on a leaf-seeing heightmap grows out of another tree
+    placement = [filt(p_tag(SOIL_TAG, (0, -1, 0)))] if soil_check else \
+        [filt(p_all(p_not(p_tag("leaves", (0, -1, 0))), p_not(p_tag("logs", (0, -1, 0)))))]
     TREES[name] = REG.pf("tree/" + name, cf, placement)
     return TREES[name]
 

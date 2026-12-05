@@ -989,7 +989,8 @@ def extra_trees():
     REG_snag = REG.cf("tree/snag", "block_column", {
         "allowed_placement": P_AIR, "direction": "up", "prioritize_tip": False,
         "layers": [{"height": uniform(3, 7), "provider": simple(log("stripped_spruce_log"))}]})
-    TREES["snag"] = REG.pf("tree/snag", REG_snag, [filt(p_solid((0, -1, 0)))])
+    TREES["snag"] = REG.pf("tree/snag", REG_snag, [filt(p_all(p_solid((0, -1, 0)), p_not(p_tag("leaves", (0, -1, 0))),
+                                                              p_not(p_tag("logs", (0, -1, 0)))))])
     # whitebark / limber pine at tree line
     t("limber_pine", log("spruce_log"), L("spruce_leaves"), F.bending(4, 2, 0, 1, 2, 3), F.spread_fp(2, 2, 40),
       F.two_layers(1, 0, 1))
