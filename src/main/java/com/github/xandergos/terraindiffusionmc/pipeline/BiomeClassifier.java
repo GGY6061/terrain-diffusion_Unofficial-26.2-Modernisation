@@ -49,6 +49,8 @@ public final class BiomeClassifier {
     private static final FastNoiseLite PROVINCE_WARP = fbm(67890, 2);
     private static final FastNoiseLite REALM = cellular(78901);
     private static final FastNoiseLite VOLCANIC_DETAIL = fbm(89012, 3);
+    private static final FastNoiseLite SEASON_NOISE = fbm(90123, 3);
+    private static final FastNoiseLite CONTACT_WARP = fbm(11223, 3);
 
     private static FastNoiseLite fbm(int seed, int octaves) {
         FastNoiseLite n = new FastNoiseLite(seed);
@@ -141,14 +143,17 @@ public final class BiomeClassifier {
             float tNoise = TEMP_NOISE.GetNoise((float) (mx / 9000.0), (float) (mz / 9000.0));
             float mNoise = MOIST_NOISE.GetNoise((float) (mx / 7000.0), (float) (mz / 7000.0));
             this.t = climate[idx] + 0.8f * tNoise;
-            this.tStd = Math.max(0f, climate[n + idx] / 100f);
             this.p = Math.max(0f, climate[2 * n + idx]) * (1f + 0.12f * mNoise);
-            this.pCv = climate[3 * n + idx];
+            // The seasonality channels are very smooth (bilinear from ~8 km cells), so a threshold on
+            // them would draw long straight borders along the interpolation creases: roughen them.
+            float sNoise = SEASON_NOISE.GetNoise((float) (mx / 1800.0), (float) (mz / 1800.0));
+            this.pCv = climate[3 * n + idx] + 4f * sNoise;
+            this.pth = 20f * Math.max(t, 0f) + 140f;
+            this.dry = p / pth;
+            this.tStd = correctedSeasonality(Math.max(0f, climate[n + idx] / 100f), t, dry) - 0.3f * sNoise;
             float amp = 1.414f * tStd;
             this.tMax = t + amp;
             this.tMin = t - amp;
-            this.pth = 20f * Math.max(t, 0f) + 140f;
-            this.dry = p / pth;
             if (terrain != null && terrain.length >= 4 * n) {
                 this.tpiS = terrain[idx];
                 this.tpiL = terrain[n + idx];
@@ -164,9 +169,14 @@ public final class BiomeClassifier {
             this.volcanic = VOLCANIC_DETAIL.GetNoise((float) (mx / 3000.0), (float) (mz / 3000.0));
         }
 
+        /**
+         * Mediterranean climate signature: mild, frost-free winters, moderate seasonality and
+         * strongly seasonal rain of moderate total. (The model gives no rain timing, so
+         * monsoon climates are kept out by the frost-free/moderate-total limits only.)
+         */
         boolean mediterranean() {
-            return t >= 9f && t <= 21f && tMin > -1.5f && tStd >= 2.0f && tStd <= 8.5f
-                    && pCv >= 48f && p < 1300f;
+            return t >= 11f && t <= 21f && tMin > 1f && tStd >= 2.5f && tStd <= 7f
+                    && pCv >= 65f && p > 250f && p < 1100f;
         }
 
         boolean tropical() {
@@ -182,11 +192,30 @@ public final class BiomeClassifier {
         }
     }
 
+    /**
+     * The model's temperature seasonality (SD of monthly means) sits near 6 °C across all hot
+     * climates, wet or dry, where real values run from ~0.5 °C in the wet tropics to 5-7 °C in
+     * hot deserts. Remove that warm-climate bias (none at or below 2 °C, up to 4.5 °C in hot
+     * humid climates, less where it is arid) so tropical, oceanic and Mediterranean climates
+     * are recognised. Calibrated against the model's land distribution.
+     */
+    static float correctedSeasonality(float sdRaw, float t, float dry) {
+        float bias = Math.min(4.5f, Math.max(0f, 0.25f * (t - 2f)));
+        if (dry < 0.5f) bias *= 0.3f;
+        else if (dry < 1.0f) bias *= 0.7f;
+        return Math.max(0.4f, sdRaw - bias);
+    }
+
     static Province province(double mx, double mz) {
         float wx = (float) (mx / 1000.0), wz = (float) (mz / 1000.0);
-        float warp = 6f * PROVINCE_WARP.GetNoise(wx / 18f, wz / 18f);
-        float v = PROVINCE.GetNoise((wx + warp) / 22f, (wz - warp) / 22f);   // ~22 km cells
-        if (v < -0.84f) return Province.VOLCANIC;
+        // Voronoi cells give straight contacts: warp them at regional (18 km) and outcrop (1.5 km)
+        // scale, independently in x and z, so geological borders wander like real ones.
+        float ux = wx + 6f * PROVINCE_WARP.GetNoise(wx / 18f, wz / 18f)
+                + 0.6f * CONTACT_WARP.GetNoise(wx / 1.5f, wz / 1.5f);
+        float uz = wz + 6f * PROVINCE_WARP.GetNoise(wx / 18f + 71.3f, wz / 18f - 37.9f)
+                + 0.6f * CONTACT_WARP.GetNoise(wx / 1.5f - 53.1f, wz / 1.5f + 91.7f);
+        float v = PROVINCE.GetNoise(ux / 22f, uz / 22f);   // ~22 km cells
+        if (v < -0.90f) return Province.VOLCANIC;
         if (v < -0.62f) return Province.SANDSTONE;
         if (v < -0.36f) return Province.LIMESTONE;
         if (v < -0.12f) return Province.GRANITE;
@@ -282,16 +311,19 @@ public final class BiomeClassifier {
         // ---- sandstone and soft-sediment country ----
         if (x.province == Province.SANDSTONE && x.dry < 0.85f && x.t > 4f && x.elev > 600f && x.slope < 0.3f)
             return SLOT_CANYONS;
+        // badlands: dissected soft rock in dry country - gullied hills, not whole mountain ranges
         if ((x.province == Province.SOFT_SEDIMENT || x.province == Province.SANDSTONE)
-                && x.dry < 0.95f && x.t > 5f && x.slope > 0.07f) return BADLANDS;
+                && x.dry < 0.7f && x.t > 6f && x.slope > 0.08f && x.slope < 0.9f
+                && x.elev < 2200f && x.relief > 25f && x.relief < 260f) return BADLANDS;
 
         // ---- inselbergs: isolated steep domes rising from plains ----
         if (x.tpiL > 70f && x.slope > 0.22f && x.t > 11f && x.dry < 1.8f && x.relief < 260f
                 && (x.province == Province.GRANITE || x.province == Province.SANDSTONE || x.detail > 0.35f))
             return INSELBERGS;
 
-        // ---- limestone karst ----
+        // ---- limestone karst: stone forests and towers on plateaus and lowlands, not whole ranges ----
         if (x.province == Province.LIMESTONE && x.dry > 1.1f && x.t > 9f && x.tMax > 16f
+                && x.elev < 2400f && x.relief < 220f
                 && (x.tpiS > 4f || x.slope > 0.06f)) return KARST_STONE_FOREST;
 
         // ---- wetlands in flat depressions ----
@@ -331,7 +363,7 @@ public final class BiomeClassifier {
         boolean alpine = x.montane() || x.tStd < 4f;
         if (alpine) {
             if (x.slope > 0.7f) return ALPINE_SCREE;
-            if (x.tStd < 4.5f && x.t > 0f && x.elev > 3000f) {           // tropical high Andes / Altiplano
+            if (x.elev > 3000f && x.t > 0f && x.t + 0.0062f * x.elev > 22f) {   // tropical high Andes / Altiplano
                 if (x.dry < 0.9f) return PUNA_DESERT;
                 return ALPINE_TUNDRA;
             }
@@ -353,7 +385,7 @@ public final class BiomeClassifier {
     }
 
     static TDBiome desert(Pixel x) {
-        if (x.elev > 3000f && x.tStd < 5f && x.t < 14f) return PUNA_DESERT;
+        if (x.elev > 3000f && x.t < 14f) return PUNA_DESERT;                 // high plateau deserts
         if (x.t < -2f) return POLAR_DESERT;
         boolean coastalFog = x.coastalAir() || (x.tStd < 4f && x.t > 12f && x.t < 24f && x.elev < 500f);
         if (coastalFog && x.t > 8f) return COASTAL_DESERT;
@@ -419,10 +451,13 @@ public final class BiomeClassifier {
             if (x.montane() && x.dry > 2.5f) return CLOUD_FOREST;
             if (x.dry > 3.0f && x.tStd < 5f && x.t < 17f) return VALDIVIAN_RAINFOREST;
             if (x.mediterranean()) return MEDITERRANEAN_WOODLAND;
+            // laurel / evergreen oak forest needs mild winters; hot-summer continental climates
+            // with frosty winters carry deciduous hardwoods instead
+            if (x.tMin < 2f) return x.montane() ? MONTANE_CONIFER_FOREST : TEMPERATE_DECIDUOUS_FOREST;
             return SUBTROPICAL_EVERGREEN_FOREST;
         }
         if (x.t >= 4f) {
-            if (x.dry > 3.0f && x.tStd < 6.5f) {
+            if (x.dry > 3.5f && x.tStd < 5.5f) {
                 if (x.realm != Realm.HOLARCTIC && x.t >= 8f) return VALDIVIAN_RAINFOREST;
                 if (x.t >= 9f && x.tStd < 4.5f && x.pCv > 50f) return REDWOOD_RAINFOREST;
                 return PERHUMID_RAINFOREST;
