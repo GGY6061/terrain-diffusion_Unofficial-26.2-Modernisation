@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/black_spruce",
+        "weight": 6
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/spruce_stunted",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/larch",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/birch",
+        "weight": 1
+      }
+    ]
+  }
+}

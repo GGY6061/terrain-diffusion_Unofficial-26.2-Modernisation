@@ -230,7 +230,7 @@ def build_trees():
          two_layers(2, 0, 2))
     # Sitka spruce giant (perhumid rainforest emergent)
     tree("sitka_spruce", log("spruce_log"), L("spruce_leaves"), giant(20, 6, 14), mega_pine_fp(12, 17),
-         two_layers(1, 1, 2), decorators=[d_ground(simple(S("podzol", snowy=False)))], ignore_vines=False)
+         two_layers(1, 1, 2), decorators=[d_ground(simple(S("podzol", snowy=False)))], ignore_vines=True)
     # Western red cedar: buttressed reddish trunk, broad drooping crown
     tree("red_cedar", log("mangrove_log"), L("spruce_leaves"), giant(14, 4, 8), mega_pine_fp(9, 14, 1),
          two_layers(1, 1, 2), decorators=[d_ground(simple(S("podzol", snowy=False)))])
@@ -249,10 +249,10 @@ def build_trees():
          two_layers(0, 0, 0))
     # bald cypress draped in Spanish moss
     tree("bald_cypress", log("spruce_log"), L("oak_leaves"), straight(10, 5, 2), spread_fp(3, 3, 60),
-         two_layers(2, 0, 2), decorators=[d_hanging_moss(0.25, 0.3, 0.0)], ignore_vines=False)
+         two_layers(2, 0, 2), decorators=[d_hanging_moss(0.25, 0.3, 0.0)], ignore_vines=True)
     # podocarp emergent (rimu / kahikatea) in warm-temperate rainforest
     tree("podocarp", log("jungle_log"), L("spruce_leaves"), straight(16, 6, 3), spread_fp(3, 4, 60),
-         two_layers(2, 0, 2), decorators=[d_vine_trunk()], ignore_vines=False)
+         two_layers(2, 0, 2), decorators=[d_vine_trunk()], ignore_vines=True)
 
     # ---------------- Temperate broadleaf ----------------
     tree("oak", log("oak_log"), L("oak_leaves"), straight(5, 3, 0), blob(2, 3), two_layers(1, 0, 1),
@@ -273,7 +273,7 @@ def build_trees():
          decorators=[d_litter()])
     # willow with weeping vines
     tree("willow", log("oak_log"), L("oak_leaves"), bending(4, 2, 0, 1, 2, 3), blob(3, 3), two_layers(1, 0, 1),
-         decorators=[d_vine_leaves(0.45)], ignore_vines=False)
+         decorators=[d_vine_leaves(0.45)], ignore_vines=True)
     # Fremont / eastern cottonwood
     tree("cottonwood", log("oak_log"), L("oak_leaves"), fancy_tp(7, 9, 0), fancy_fp(3, 4, 4), two_layers(0, 0, 0),
          decorators=[d_litter()])
@@ -283,24 +283,24 @@ def build_trees():
     # ---------------- Evergreen broadleaf / subtropical ----------------
     # southern live oak: low, massive, spreading, with Spanish moss
     tree("live_oak", log("oak_log"), L("dark_oak_leaves"), dark_oak_tp(4, 2, 1), dark_oak_fp(),
-         three_layers(1, 1, 0, 1, 2), decorators=[d_hanging_moss(0.18, 0.2, 0.0)], ignore_vines=False)
+         three_layers(1, 1, 0, 1, 2), decorators=[d_hanging_moss(0.18, 0.2, 0.0)], ignore_vines=True)
     # laurel / camphor / magnolia: glossy evergreen
     tree("laurel", log("oak_log"), L("jungle_leaves"), straight(6, 3, 1), blob(3, 3), two_layers(1, 0, 1),
-         decorators=[d_vine_trunk()], ignore_vines=False)
+         decorators=[d_vine_trunk()], ignore_vines=True)
     tree("laurel_big", log("oak_log"), L("jungle_leaves"), fancy_tp(6, 8, 0), fancy_fp(3, 4, 4), two_layers(0, 0, 0),
-         decorators=[d_vine_trunk()], ignore_vines=False)
+         decorators=[d_vine_trunk()], ignore_vines=True)
     # southern beech (Nothofagus) - small dark leaves, gnarled
     tree("southern_beech", log("dark_oak_log"), L("dark_oak_leaves"), bending(8, 4, 0, 1, 3, 5), spread_fp(3, 3, 70),
-         two_layers(1, 0, 1), decorators=[d_vine_trunk(), d_hanging_moss(0.08, 0.3, 0.0)], ignore_vines=False)
+         two_layers(1, 0, 1), decorators=[d_vine_trunk(), d_hanging_moss(0.08, 0.3, 0.0)], ignore_vines=True)
     # tree fern (Dicksonia / Cyathea): fibrous trunk, flat frond crown
     tree("tree_fern", log("dark_oak_log"), L("jungle_leaves"), straight(3, 3, 0), acacia_fp(2, 0),
-         two_layers(1, 0, 1), decorators=[d_vine_trunk()], ignore_vines=False)
+         two_layers(1, 0, 1), decorators=[d_vine_trunk()], ignore_vines=True)
     # montane cloud-forest tree: twisted, moss- and lichen-laden
     tree("cloud_tree", log("jungle_log"), L("jungle_leaves"), bending(5, 3, 0, 1, 3, 4), spread_fp(3, 3, 65),
          two_layers(1, 0, 1), decorators=[d_vine_trunk(), d_vine_leaves(0.2), d_hanging_moss(0.2, 0.5, 0.1)],
-         ignore_vines=False)
+         ignore_vines=True)
     tree("cloud_tree_tall", log("jungle_log"), L("jungle_leaves"), straight(10, 5, 1), blob(3, 3),
-         two_layers(1, 0, 1), decorators=[d_vine_trunk(), d_hanging_moss(0.15, 0.4, 0.0)], ignore_vines=False)
+         two_layers(1, 0, 1), decorators=[d_vine_trunk(), d_hanging_moss(0.15, 0.4, 0.0)], ignore_vines=True)
     # eucalyptus with pale smooth bark (mallee is multi-stemmed: placed in clusters)
     tree("mallee_eucalypt", log("stripped_birch_log"), L("acacia_leaves"), forking(3, 2, 1), spread_fp(2, 2, 30),
          two_layers(1, 0, 1))
@@ -309,11 +309,11 @@ def build_trees():
 
     # ---------------- Tropical ----------------
     tree("kapok", log("jungle_log"), L("jungle_leaves"), mega_jungle(22, 4, 14), jungle_fp(3, 2),
-         two_layers(1, 1, 2), decorators=[d_vine_trunk(), d_vine_leaves(0.25), d_cocoa(0.15)], ignore_vines=False)
+         two_layers(1, 1, 2), decorators=[d_vine_trunk(), d_vine_leaves(0.25), d_cocoa(0.15)], ignore_vines=True)
     tree("rainforest_tree", log("jungle_log"), L("jungle_leaves"), straight(8, 8, 2), blob(2, 3),
-         two_layers(1, 0, 1), decorators=[d_vine_trunk(), d_vine_leaves(0.25), d_cocoa(0.2)], ignore_vines=False)
+         two_layers(1, 0, 1), decorators=[d_vine_trunk(), d_vine_leaves(0.25), d_cocoa(0.2)], ignore_vines=True)
     tree("rainforest_understory", log("jungle_log"), L("jungle_leaves"), straight(4, 3, 0), blob(2, 2),
-         two_layers(1, 0, 1), decorators=[d_vine_trunk()], ignore_vines=False)
+         two_layers(1, 0, 1), decorators=[d_vine_trunk()], ignore_vines=True)
     tree("palm", log("jungle_log"), L("jungle_leaves"), straight(7, 5, 0), acacia_fp(2, 0), two_layers(1, 0, 1))
     # teak / sal: tall deciduous monsoon trees with large leaves
     tree("teak", log("oak_log"), L("jungle_leaves"), fancy_tp(7, 7, 0), fancy_fp(3, 4, 4), two_layers(0, 0, 0),

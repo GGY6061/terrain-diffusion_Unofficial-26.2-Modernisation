@@ -7,6 +7,7 @@
     "terrain-diffusion-mc:shrub_tundra",
     "terrain-diffusion-mc:forest_tundra",
     "terrain-diffusion-mc:peat_bog",
-    "terrain-diffusion-mc:fen"
+    "terrain-diffusion-mc:fen",
+    "terrain-diffusion-mc:lichen_woodland"
   ]
 }

@@ -4,15 +4,15 @@
     "features": [
       {
         "data": "terrain-diffusion-mc:tree/rainforest_tree",
-        "weight": 6
+        "weight": 5
       },
       {
         "data": "terrain-diffusion-mc:tree/laurel_big",
-        "weight": 1
+        "weight": 2
       },
       {
         "data": "terrain-diffusion-mc:tree/fig",
-        "weight": 1
+        "weight": 2
       },
       {
         "data": "terrain-diffusion-mc:tree/palm",

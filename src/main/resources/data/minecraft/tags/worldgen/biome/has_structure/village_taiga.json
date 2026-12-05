@@ -6,6 +6,7 @@
     "terrain-diffusion-mc:forest_tundra",
     "terrain-diffusion-mc:subalpine_forest",
     "terrain-diffusion-mc:hemiboreal_forest",
-    "terrain-diffusion-mc:montane_conifer_forest"
+    "terrain-diffusion-mc:montane_conifer_forest",
+    "terrain-diffusion-mc:lichen_woodland"
   ]
 }

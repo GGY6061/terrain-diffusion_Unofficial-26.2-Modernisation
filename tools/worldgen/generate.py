@@ -195,6 +195,10 @@ TAG_ALIASES = {"has_structure/stronghold": None}  # stronghold uses #is_overworl
 def write_tags(biome_list):
     for name, values in BLOCK_TAGS.items():
         write_json(os.path.join(RES, "data", NS, "tags", "block", name + ".json"), {"replace": False, "values": values})
+    # merged into vanilla's tag: hanging moss under one crown must not stop the next tree's trunk
+    # (vines already are replaceable and every tree here ignores them)
+    write_json(os.path.join(RES, "data", "minecraft", "tags", "block", "replaceable_by_trees.json"),
+               {"replace": False, "values": ["minecraft:pale_hanging_moss"]})
 
     groups: dict[str, list[str]] = {}
     for b in biome_list:
@@ -278,6 +282,7 @@ MAP_COLOR_OVERRIDES = {
     "hot_desert": "#f2d39a", "cold_desert": "#d9c7a0", "coastal_desert": "#e8dcb8", "polar_desert": "#d8d8d0",
     "puna_desert": "#c9b28c", "salt_flats": "#f4f4ee", "badlands": "#c8643c", "slot_canyons": "#b4502a",
     "basalt_plains": "#4a4650", "lava_tubes": "#6a3a3a", "geothermal_fields": "#d9d24a",
+    "oak_savanna": "#a9b84c", "aspen_parkland": "#b5c77e", "lichen_woodland": "#8ca08a", "eucalypt_forest": "#5c8a6a",
 }
 
 

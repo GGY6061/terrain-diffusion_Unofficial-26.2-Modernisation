@@ -77,6 +77,10 @@
     "terrain-diffusion-mc:mediterranean_woodland",
     "terrain-diffusion-mc:pinyon_juniper_woodland",
     "terrain-diffusion-mc:mixed_grass_prairie",
-    "terrain-diffusion-mc:salt_marsh"
+    "terrain-diffusion-mc:salt_marsh",
+    "terrain-diffusion-mc:oak_savanna",
+    "terrain-diffusion-mc:aspen_parkland",
+    "terrain-diffusion-mc:lichen_woodland",
+    "terrain-diffusion-mc:eucalypt_forest"
   ]
 }

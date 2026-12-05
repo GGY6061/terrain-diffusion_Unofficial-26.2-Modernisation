@@ -81,5 +81,9 @@
   "biome.terrain-diffusion-mc.mediterranean_woodland": "Mediterranean Woodland (Maquis)",
   "biome.terrain-diffusion-mc.pinyon_juniper_woodland": "Pinyon-Juniper Woodland",
   "biome.terrain-diffusion-mc.mixed_grass_prairie": "Mixed-Grass Prairie",
-  "biome.terrain-diffusion-mc.salt_marsh": "Salt Marsh"
+  "biome.terrain-diffusion-mc.salt_marsh": "Salt Marsh",
+  "biome.terrain-diffusion-mc.oak_savanna": "Oak Savanna",
+  "biome.terrain-diffusion-mc.aspen_parkland": "Aspen Parkland",
+  "biome.terrain-diffusion-mc.lichen_woodland": "Lichen Woodland (Open Taiga)",
+  "biome.terrain-diffusion-mc.eucalypt_forest": "Eucalypt Forest"
 }

@@ -54,7 +54,8 @@
       "terrain-diffusion-mc:mixed_grass_prairie/short_grass",
       "terrain-diffusion-mc:mixed_grass_prairie/dry",
       "terrain-diffusion-mc:mixed_grass_prairie/forbs",
-      "terrain-diffusion-mc:mixed_grass_prairie/sunflowers"
+      "terrain-diffusion-mc:mixed_grass_prairie/sunflowers",
+      "terrain-diffusion-mc:mixed_grass_prairie/lone_trees"
     ],
     [
       "minecraft:freeze_top_layer"

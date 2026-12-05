@@ -10,6 +10,8 @@
     "terrain-diffusion-mc:shrub_tundra",
     "terrain-diffusion-mc:alpine_tundra",
     "terrain-diffusion-mc:forest_tundra",
-    "terrain-diffusion-mc:subalpine_forest"
+    "terrain-diffusion-mc:subalpine_forest",
+    "terrain-diffusion-mc:aspen_parkland",
+    "terrain-diffusion-mc:lichen_woodland"
   ]
 }

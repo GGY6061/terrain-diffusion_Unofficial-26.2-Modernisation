@@ -1,9 +1,9 @@
 # Terrain Diffusion biomes
 
 Terrain Diffusion worlds use none of Minecraft's vanilla biomes. Every
-overworld column gets one of **77 biomes** from this mod:
+overworld column gets one of **81 biomes** from this mod:
 - the **60 biomes** of the 11 requested groups
-- **17 transitional biomes**: seas, coasts, timberline belts and a few vegetation belts between zones, so neighbouring zones blend instead of meeting at a hard edge
+- **21 transitional biomes**: seas, coasts, timberline belts and vegetation belts between zones, so neighbouring zones blend instead of meeting at a hard edge
 
 The data pack (biomes, features, surface rules, tags, translations) and the
 Java `TDBiome` enum are **generated**. Edit the Python sources in
@@ -34,7 +34,7 @@ The generator:
 | Wetlands | Mangrove Forest, Peat Bog, Freshwater Marsh, Deepwater Swamp, Fen |
 | Polar & Ice | Ice Sheet, Ice Shelf, Pack Ice, Nunataks |
 | Azonal & Geological | Geothermal Fields, Basalt / Ash Plains, Lava Tubes, Riparian Forest, Alluvial Fan, Badlands, Slot Canyons, Karst (Stone Forests), Salt Flats (Playa), Inselbergs |
-| Transitional (added) | Coral Reef, Tropical / Temperate / Cold / Polar Sea, Sandy Beach, Shingle Beach, Sea Cliffs, Alpine Scree, Alpine Glacier, Subalpine Forest, Hemiboreal Mixed Forest, Montane Conifer Forest, Mediterranean Woodland (Maquis), Pinyon-Juniper Woodland, Mixed-Grass Prairie, Salt Marsh |
+| Transitional (added) | Coral Reef, Tropical / Temperate / Cold / Polar Sea, Sandy Beach, Shingle Beach, Sea Cliffs, Alpine Scree, Alpine Glacier, Subalpine Forest, Hemiboreal Mixed Forest, Montane Conifer Forest, Mediterranean Woodland (Maquis), Pinyon-Juniper Woodland, Mixed-Grass Prairie, Salt Marsh, Oak Savanna, Aspen Parkland, Lichen Woodland (Open Taiga), Eucalypt Forest |
 
 ## How a biome is chosen
 
@@ -69,6 +69,15 @@ The decision order is:
 4. azonal landforms (volcanic, karst, canyons, wetlands in flat hollows, riparian corridors)
 5. the tree line and its ecotone
 6. the zonal climate biomes: desert, then semi-arid, then semi-humid, then humid
+
+The later transitional biomes sit on these borders:
+
+| Biome | Where |
+|---|---|
+| Oak Savanna | the wet side of the prairie in continental climates (aridity ratio about 1.5–1.75), where open-grown oaks return before the closed deciduous forest |
+| Aspen Parkland | the same border on the cold side (mean below about 5 °C), and the dry continental edge of the taiga: aspen groves in fescue grassland with willow sloughs |
+| Lichen Woodland | between the forest-tundra and the closed continental taiga (warmest month about 12.5–14 °C): widely spaced black spruce over reindeer lichen |
+| Eucalypt Forest | warm-temperate, nearly frost-free country of the Australasian realm, in place of laurel and oak forest; the wettest gullies keep subtropical rainforest |
 
 Elevation enters through real temperature, because the model's climate
 already includes altitude cooling. Vanilla's own altitude cooling is
@@ -133,11 +142,16 @@ were calibrated by simulating that rule against each tree's crown size.
 
 | Biomes | Canopy cover |
 |---|---|
-| Tropical, cloud, Valdivian and temperate rainforests; temperate deciduous and subtropical evergreen forest | 85–92%, about 7–9 canopy trees per chunk |
+| Tropical, cloud, Valdivian and temperate rainforests; temperate deciduous and subtropical evergreen forest | 80–93%, about 8 canopy trees per chunk (15 in tropical rainforest) |
 | Boreal (patchy: closed spruce stands and open lichen woodland), hemiboreal, monsoon and riparian forest | 75–85% |
-| Deepwater swamp, subalpine and montane conifer forest | 60–70% |
-| Mallee, Mediterranean woodland, wooded savanna, chaparral | 40–65% |
-| Pinyon-juniper, thorn savanna, forest-tundra, shrub-steppe | 20–35% |
+| Eucalypt forest (open gum crowns), deepwater swamp, subalpine and montane conifer forest | 58–70% |
+| Mallee, Mediterranean woodland, wooded savanna, oak savanna, aspen parkland, chaparral | 30–60% |
+| Lichen woodland, pinyon-juniper, thorn savanna, forest-tundra, shrub-steppe, open savanna | 12–35% |
+| Prairies, heath, bogs and fens | a lone tree or a willow carr here and there |
+
+Two rules keep trees on the ground in Minecraft 26.x:
+- **Soil.** In 26.x the `#minecraft:dirt` block tag no longer contains grass, podzol or mycelium. Every tree is therefore checked against `#minecraft:substrate_overworld` (dirt, mud, moss and grass blocks). The generator refuses any data that still uses `#minecraft:dirt` for this, and any tree placement that has no soil check.
+- **Vines.** Every tree uses `ignore_vines`, as vanilla jungle trees do, so vines hanging from a neighbour's crown do not stop a tree from growing in a gap. Pale hanging moss can be replaced by trees for the same reason.
 
 Two kinds of planting use the worldgen heightmap (`OCEAN_FLOOR_WG`), which
 is not updated during decoration:

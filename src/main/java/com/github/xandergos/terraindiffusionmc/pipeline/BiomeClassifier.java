@@ -306,6 +306,9 @@ public final class BiomeClassifier {
             if (x.dry < 0.6f) return COLD_STEPPE;
             return FOREST_TUNDRA;
         }
+        // open lichen woodland between the forest-tundra and the closed continental taiga
+        if (x.tMax < 14.2f + 0.6f * x.patch && !x.montane() && x.tStd > 7f && x.dry >= 0.8f && x.dry < 3.0f)
+            return LICHEN_WOODLAND;
         return zonal(x);
     }
 
@@ -483,16 +486,32 @@ public final class BiomeClassifier {
             if (x.elev > 1500f) return MONTANE_SAVANNA;
             return x.dry < 1.25f ? OPEN_SAVANNA : WOODED_SAVANNA;
         }
+        // dry sclerophyll gum forest in the frost-light warm-temperate Australasian realm
+        if (eucalypt(x) && x.dry >= 1.3f) return EUCALYPT_FOREST;
+        float edge = 1.48f + 0.08f * x.patch;   // wet side of the prairie, where trees come back
         if (x.t >= 15f) {
             if (x.tMin > 6f) return x.dry < 1.3f ? OPEN_SAVANNA : WOODED_SAVANNA;
+            if (x.dry >= edge) return OAK_SAVANNA;   // cross timbers / post-oak savanna
             return x.dry < 1.3f ? MIXED_GRASS_PRAIRIE : TALLGRASS_PRAIRIE;
         }
         if (x.montane()) return montaneForest(x);
         if (x.t >= 3f) {
-            if (x.tStd > 7f) return x.dry < 1.3f ? MIXED_GRASS_PRAIRIE : TALLGRASS_PRAIRIE;
+            if (x.tStd > 7f) {
+                // prairie-forest border: oak savanna on the warm side, aspen parkland on the cold side
+                if (x.dry >= edge) return x.t < 5.5f ? ASPEN_PARKLAND : OAK_SAVANNA;
+                if (x.t < 4.5f && x.dry >= 1.15f) return ASPEN_PARKLAND;
+                return x.dry < 1.3f ? MIXED_GRASS_PRAIRIE : TALLGRASS_PRAIRIE;
+            }
             return x.t >= 7f ? TEMPERATE_DECIDUOUS_FOREST : HEMIBOREAL_FOREST;
         }
+        // dry continental edge of the taiga: aspen and birch groves in grassland (forest-steppe)
+        if (x.tStd > 7f && x.dry < 1.35f + 0.08f * x.patch) return ASPEN_PARKLAND;
         return BOREAL_FOREST;
+    }
+
+    /** Warm-temperate, nearly frost-free country of the Australasian realm, where gums replace oaks and laurels. */
+    static boolean eucalypt(Pixel x) {
+        return x.realm == Realm.AUSTRALASIAN && x.t >= 11f && x.tMin > 1f && !x.tropical();
     }
 
     /** Mountain forest below the subalpine belt: pine/fir in temperate ranges, larch-spruce taiga in cold ones. */
@@ -514,9 +533,15 @@ public final class BiomeClassifier {
             if (x.montane() && x.dry > 2.5f) return CLOUD_FOREST;
             if (x.dry > 3.0f && x.tStd < 5f && x.t < 17f) return VALDIVIAN_RAINFOREST;
             if (x.mediterranean()) return MEDITERRANEAN_WOODLAND;
+            // wet sclerophyll gum forest; the wettest gullies keep subtropical rainforest
+            if (eucalypt(x) && x.dry < 2.8f) return EUCALYPT_FOREST;
             // laurel / evergreen oak forest needs mild winters; hot-summer continental climates
             // with frosty winters carry deciduous hardwoods instead
-            if (x.tMin < 2f) return x.montane() ? MONTANE_CONIFER_FOREST : TEMPERATE_DECIDUOUS_FOREST;
+            if (x.tMin < 2f) {
+                if (x.montane()) return MONTANE_CONIFER_FOREST;
+                if (x.tStd > 6f && x.dry < 1.75f + 0.08f * x.patch) return OAK_SAVANNA;
+                return TEMPERATE_DECIDUOUS_FOREST;
+            }
             return SUBTROPICAL_EVERGREEN_FOREST;
         }
         if (x.t >= 4f) {
@@ -530,11 +555,15 @@ public final class BiomeClassifier {
             }
             if (x.tStd < 5.5f && x.tMax < 16.5f && x.dry > 1.8f && x.elev > 150f && x.elev < 1100f
                     && x.tpiS > -2f && x.patch > -0.15f) return HEATHLAND;
+            if (eucalypt(x) && x.tMax >= 15f) return EUCALYPT_FOREST;
             if (x.montane()) return montaneForest(x);
+            // forest side of the prairie border
+            if (x.tStd > 7f && x.dry < 1.75f + 0.08f * x.patch) return x.t < 5.5f ? ASPEN_PARKLAND : OAK_SAVANNA;
             return x.t >= 7f ? TEMPERATE_DECIDUOUS_FOREST : HEMIBOREAL_FOREST;
         }
         if (x.dry > 3.0f && x.tStd < 7f) return BOREAL_RAINFOREST;
         if (x.montane()) return SUBALPINE_FOREST;
+        if (x.tStd > 7f && x.dry < 1.7f + 0.08f * x.patch) return ASPEN_PARKLAND;
         if (x.tMax >= 17f && x.t >= 1.5f) return HEMIBOREAL_FOREST;
         return BOREAL_FOREST;
     }

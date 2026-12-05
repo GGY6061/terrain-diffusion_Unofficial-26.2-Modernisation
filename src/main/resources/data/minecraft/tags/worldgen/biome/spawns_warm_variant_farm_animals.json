@@ -13,6 +13,7 @@
     "terrain-diffusion-mc:flooded_savanna",
     "terrain-diffusion-mc:mangrove_forest",
     "terrain-diffusion-mc:badlands",
-    "terrain-diffusion-mc:mediterranean_woodland"
+    "terrain-diffusion-mc:mediterranean_woodland",
+    "terrain-diffusion-mc:eucalypt_forest"
   ]
 }

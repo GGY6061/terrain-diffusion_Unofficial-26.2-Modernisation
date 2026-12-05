@@ -5,6 +5,7 @@
     "terrain-diffusion-mc:high_arctic_tundra",
     "terrain-diffusion-mc:shrub_tundra",
     "terrain-diffusion-mc:forest_tundra",
-    "terrain-diffusion-mc:ice_sheet"
+    "terrain-diffusion-mc:ice_sheet",
+    "terrain-diffusion-mc:lichen_woodland"
   ]
 }

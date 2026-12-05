@@ -88,7 +88,11 @@ public enum TDBiome {
     MEDITERRANEAN_WOODLAND("mediterranean_woodland", Group.TRANSITIONAL, false, "Mediterranean Woodland (Maquis)", 0x8A8A3A),
     PINYON_JUNIPER_WOODLAND("pinyon_juniper_woodland", Group.TRANSITIONAL, false, "Pinyon-Juniper Woodland", 0x9A8058),
     MIXED_GRASS_PRAIRIE("mixed_grass_prairie", Group.TRANSITIONAL, false, "Mixed-Grass Prairie", 0xC2CF6A),
-    SALT_MARSH("salt_marsh", Group.TRANSITIONAL, false, "Salt Marsh", 0x5AA59A);
+    SALT_MARSH("salt_marsh", Group.TRANSITIONAL, false, "Salt Marsh", 0x5AA59A),
+    OAK_SAVANNA("oak_savanna", Group.TRANSITIONAL, false, "Oak Savanna", 0xA9B84C),
+    ASPEN_PARKLAND("aspen_parkland", Group.TRANSITIONAL, false, "Aspen Parkland", 0xB5C77E),
+    LICHEN_WOODLAND("lichen_woodland", Group.TRANSITIONAL, false, "Lichen Woodland (Open Taiga)", 0x8CA08A),
+    EUCALYPT_FOREST("eucalypt_forest", Group.TRANSITIONAL, false, "Eucalypt Forest", 0x5C8A6A);
 
     public enum Group { MEDITERRANEAN, TEMPERATE_RAINFOREST, STEPPE, DESERT, FOREST, PLAINS, TUNDRA, SAVANNA, WETLAND, POLAR, AZONAL, TRANSITIONAL }
 

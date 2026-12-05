@@ -14,6 +14,8 @@
     "terrain-diffusion-mc:riparian_forest",
     "terrain-diffusion-mc:subalpine_forest",
     "terrain-diffusion-mc:hemiboreal_forest",
-    "terrain-diffusion-mc:montane_conifer_forest"
+    "terrain-diffusion-mc:montane_conifer_forest",
+    "terrain-diffusion-mc:lichen_woodland",
+    "terrain-diffusion-mc:eucalypt_forest"
   ]
 }

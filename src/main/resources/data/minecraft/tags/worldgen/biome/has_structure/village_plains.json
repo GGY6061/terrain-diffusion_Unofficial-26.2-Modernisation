@@ -12,6 +12,9 @@
     "terrain-diffusion-mc:heathland",
     "terrain-diffusion-mc:subalpine_meadow",
     "terrain-diffusion-mc:mediterranean_woodland",
-    "terrain-diffusion-mc:mixed_grass_prairie"
+    "terrain-diffusion-mc:mixed_grass_prairie",
+    "terrain-diffusion-mc:oak_savanna",
+    "terrain-diffusion-mc:aspen_parkland",
+    "terrain-diffusion-mc:eucalypt_forest"
   ]
 }

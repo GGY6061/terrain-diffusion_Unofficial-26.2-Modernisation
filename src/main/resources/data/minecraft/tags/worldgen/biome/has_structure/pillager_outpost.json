@@ -16,11 +16,14 @@
     "terrain-diffusion-mc:mediterranean_woodland",
     "terrain-diffusion-mc:pinyon_juniper_woodland",
     "terrain-diffusion-mc:mixed_grass_prairie",
+    "terrain-diffusion-mc:oak_savanna",
+    "terrain-diffusion-mc:aspen_parkland",
     "terrain-diffusion-mc:fynbos",
     "terrain-diffusion-mc:temperate_deciduous_forest",
     "terrain-diffusion-mc:wet_meadow",
     "terrain-diffusion-mc:heathland",
     "terrain-diffusion-mc:subalpine_meadow",
+    "terrain-diffusion-mc:eucalypt_forest",
     "terrain-diffusion-mc:cold_desert",
     "terrain-diffusion-mc:mallee",
     "terrain-diffusion-mc:wooded_savanna",
@@ -31,6 +34,7 @@
     "terrain-diffusion-mc:perhumid_rainforest",
     "terrain-diffusion-mc:forest_tundra",
     "terrain-diffusion-mc:subalpine_forest",
-    "terrain-diffusion-mc:montane_conifer_forest"
+    "terrain-diffusion-mc:montane_conifer_forest",
+    "terrain-diffusion-mc:lichen_woodland"
   ]
 }

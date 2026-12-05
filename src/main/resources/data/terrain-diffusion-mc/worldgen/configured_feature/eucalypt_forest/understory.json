@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_protea",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/tree_fern",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_laurel",
+        "weight": 2
+      }
+    ]
+  }
+}

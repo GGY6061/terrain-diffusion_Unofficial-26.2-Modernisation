@@ -101,7 +101,7 @@ SLOPE_JITTER = 0.12
 
 _FOREST_GROUPS = {2, 5}
 _FOREST_EXTRA = {"hemiboreal_forest", "montane_conifer_forest", "subalpine_forest", "mediterranean_woodland",
-                 "riparian_forest", "wooded_savanna", "cloud_forest"}
+                 "riparian_forest", "wooded_savanna", "cloud_forest", "eucalypt_forest", "lichen_woodland"}
 _COLD_GROUPS = {7, 10}
 _COLD_EXTRA = {"alpine_scree", "alpine_glacier", "alpine_steppe", "subalpine_meadow"}
 _DRY_GROUPS = {4}
