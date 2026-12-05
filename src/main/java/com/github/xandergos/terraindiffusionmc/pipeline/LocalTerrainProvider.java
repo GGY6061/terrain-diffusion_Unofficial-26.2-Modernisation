@@ -245,6 +245,22 @@ public final class LocalTerrainProvider {
     // =========================================================================
 
     private HeightmapData handle1x(int i1, int j1, int i2, int j2) {
+        NativeBiomes nb = classifyNative(i1, j1, i2, j2);
+        return buildHeightmapData(nb.elev(), nb.biomes(), i2 - i1, j2 - j1);
+    }
+
+    /** Elevation (m) and biome ids of a window at native model resolution. */
+    public record NativeBiomes(float[] elev, short[] biomes, int height, int width) {}
+
+    /**
+     * Classifies a window of native pixels (i = Z, j = X) exactly as a scale-1 world would, for the
+     * explorer's biome map. Runs on the inference thread.
+     */
+    public static NativeBiomes getPipelineBiomes(int i1, int j1, int i2, int j2) throws Exception {
+        return submitToInferenceThread(() -> getInstance().classifyNative(i1, j1, i2, j2));
+    }
+
+    private NativeBiomes classifyNative(int i1, int j1, int i2, int j2) {
         int H = i2 - i1, W = j2 - j1;
 
         // Landform metrics need a wide elevation window; the slope stencil needs 1 pixel.
@@ -260,7 +276,7 @@ public final class LocalTerrainProvider {
         float[] climate  = out[1];
 
         short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, terrain, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION);
-        return buildHeightmapData(elevFlat, biomeFlat, H, W);
+        return new NativeBiomes(elevFlat, biomeFlat, H, W);
     }
 
     // =========================================================================

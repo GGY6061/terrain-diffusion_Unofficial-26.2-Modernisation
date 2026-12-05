@@ -239,6 +239,36 @@ GROUP_NAMES = {1: "MEDITERRANEAN", 2: "TEMPERATE_RAINFOREST", 3: "STEPPE", 4: "D
                7: "TUNDRA", 8: "SAVANNA", 9: "WETLAND", 10: "POLAR", 11: "AZONAL", 12: "TRANSITIONAL"}
 
 
+# Map colours for the explorer's biome map: one hue family per group, members spread in hue and
+# lightness so neighbours stay distinguishable; natural colours for water, ice, sand and rock.
+GROUP_HSV = {1: (32, 0.62, 0.78, 22), 2: (162, 0.62, 0.62, 26), 3: (50, 0.55, 0.82, 16), 4: (38, 0.42, 0.93, 14),
+             5: (112, 0.65, 0.62, 34), 6: (78, 0.62, 0.80, 26), 7: (255, 0.22, 0.78, 30), 8: (24, 0.70, 0.86, 20),
+             9: (188, 0.70, 0.72, 26), 10: (210, 0.10, 0.97, 18), 11: (318, 0.62, 0.84, 90), 12: (140, 0.45, 0.70, 60)}
+MAP_COLOR_OVERRIDES = {
+    "tropical_sea": "#1f5fa8", "temperate_sea": "#22508f", "cold_sea": "#253f72", "polar_sea": "#3a4a6e",
+    "coral_reef": "#2fc4c4", "pack_ice": "#bfd0e6", "ice_shelf": "#e3ecfa", "ice_sheet": "#fafcff",
+    "nunataks": "#8d8f99", "alpine_glacier": "#d4e7f7", "sandy_beach": "#efe0a0", "shingle_beach": "#aaa595",
+    "sea_cliffs": "#8a7f70", "alpine_scree": "#9a9a92", "subalpine_forest": "#2f6b4a",
+    "hemiboreal_forest": "#4e8a3c", "montane_conifer_forest": "#2e5e5a", "mediterranean_woodland": "#8a8a3a",
+    "pinyon_juniper_woodland": "#9a8058", "mixed_grass_prairie": "#c2cf6a", "salt_marsh": "#5aa59a",
+    "hot_desert": "#f2d39a", "cold_desert": "#d9c7a0", "coastal_desert": "#e8dcb8", "polar_desert": "#d8d8d0",
+    "puna_desert": "#c9b28c", "salt_flats": "#f4f4ee", "badlands": "#c8643c", "slot_canyons": "#b4502a",
+    "basalt_plains": "#4a4650", "lava_tubes": "#6a3a3a", "geothermal_fields": "#d9d24a",
+}
+
+
+def map_color(b, index_in_group, group_size):
+    import colorsys
+    if b.key in MAP_COLOR_OVERRIDES:
+        return int(MAP_COLOR_OVERRIDES[b.key][1:], 16)
+    h, sat, val, spread = GROUP_HSV[b.group]
+    f = 0.0 if group_size <= 1 else index_in_group / (group_size - 1) - 0.5
+    hue = ((h + f * spread) % 360) / 360.0
+    v = max(0.25, min(1.0, val + (0.12 if index_in_group % 2 else -0.08)))
+    r, g, bl = colorsys.hsv_to_rgb(hue, sat, v)
+    return (int(r * 255) << 16) | (int(g * 255) << 8) | int(bl * 255)
+
+
 def write_java_enum(biome_list):
     lines = [
         "package com.github.xandergos.terraindiffusionmc.worldgen;",
@@ -257,8 +287,15 @@ def write_java_enum(biome_list):
         "public enum TDBiome {",
     ]
     body = []
+    members = {}
     for b in biome_list:
-        body.append(f'    {b.key.upper()}("{b.key}", Group.{GROUP_NAMES[b.group]}, {str(b.ocean).lower()})')
+        members.setdefault(b.group, []).append(b.key)
+    for b in biome_list:
+        grp = members[b.group]
+        color = map_color(b, grp.index(b.key), len(grp))
+        name = b.name.replace("\\", "\\\\").replace('"', '\\"')
+        body.append(f'    {b.key.upper()}("{b.key}", Group.{GROUP_NAMES[b.group]}, {str(b.ocean).lower()}, '
+                    f'"{name}", 0x{color:06X})')
     lines.append(",\n".join(body) + ";")
     lines += [
         "",
@@ -276,11 +313,17 @@ def write_java_enum(biome_list):
         "    public final Group group;",
         "    public final boolean ocean;",
         "    public final ResourceKey<Biome> key;",
+        "    /** English display name. */",
+        "    public final String displayName;",
+        "    /** RGB colour used for this biome on the explorer's biome map. */",
+        "    public final int mapColor;",
         "",
-        "    TDBiome(String path, Group group, boolean ocean) {",
+        "    TDBiome(String path, Group group, boolean ocean, String displayName, int mapColor) {",
         "        this.path = path;",
         "        this.group = group;",
         "        this.ocean = ocean;",
+        "        this.displayName = displayName;",
+        "        this.mapColor = mapColor;",
         f'        this.key = ResourceKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath("{NS}", path));',
         "    }",
         "",

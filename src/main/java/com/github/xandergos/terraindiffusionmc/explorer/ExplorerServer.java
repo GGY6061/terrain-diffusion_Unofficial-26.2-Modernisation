@@ -5,9 +5,12 @@ import com.github.xandergos.terraindiffusionmc.infinitetensor.FloatTensor;
 import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
+import com.github.xandergos.terraindiffusionmc.worldgen.TDBiome;
 import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Embedded terrain explorer HTTP server. Java port of
@@ -47,6 +51,20 @@ public final class ExplorerServer {
 
     private static volatile HttpServer SERVER;
     private static volatile int SERVER_PORT = -1;
+
+    /** The running game server, for player positions (null when no world is loaded). */
+    private static volatile MinecraftServer GAME_SERVER;
+    private static volatile List<Map<String, Object>> lastPlayers = List.of();
+
+    /** Biome classification of the last detail window, shared by the PNG and the id endpoint. */
+    private static final Object BIOME_CACHE_LOCK = new Object();
+    private static String biomeCacheKey;
+    private static LocalTerrainProvider.NativeBiomes biomeCache;
+
+    public static void setGameServer(MinecraftServer server) {
+        GAME_SERVER = server;
+        lastPlayers = List.of();
+    }
 
     private ExplorerServer() {}
 
@@ -71,6 +89,9 @@ public final class ExplorerServer {
         server.createContext("/api/coarse_stats", ExplorerServer::handleCoarseStats);
         server.createContext("/api/detail.png", ExplorerServer::handleDetailPng);
         server.createContext("/api/detail_raw", ExplorerServer::handleDetailRaw);
+        server.createContext("/api/detail_biomes", ExplorerServer::handleDetailBiomes);
+        server.createContext("/api/biomes", ExplorerServer::handleBiomeList);
+        server.createContext("/api/players", ExplorerServer::handlePlayers);
         // Single-thread executor matches Python's threaded=False
         server.setExecutor(Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "terrain-explorer-http");
@@ -314,6 +335,15 @@ public final class ExplorerServer {
             int centerJ = cj * 256 + panJ;
             int half    = detailSize / 2;
 
+            if (mode.equals("biome")) {
+                LocalTerrainProvider.NativeBiomes nb = detailBiomes(centerI - half, centerJ - half, detailSize);
+                byte[] png = toPng(biomeRgba(nb), nb.height(), nb.width());
+                ex.getResponseHeaders().set("Content-Type", "image/png");
+                ex.sendResponseHeaders(200, png.length);
+                ex.getResponseBody().write(png);
+                return;
+            }
+
             float[][] out = LocalTerrainProvider.getPipelineData(
                     centerI - half, centerJ - half, centerI + half, centerJ + half,
                     mode.equals("temperature"));
@@ -414,6 +444,130 @@ public final class ExplorerServer {
         } finally {
             ex.close();
         }
+    }
+
+    // =========================================================================
+    // Biome map and players
+    // =========================================================================
+
+    /** GET /api/biomes → [{id, key, name, group, color}] for legends and tooltips. */
+    private static void handleBiomeList(HttpExchange ex) throws IOException {
+        if (!ex.getRequestMethod().equalsIgnoreCase("GET")) { send405(ex); return; }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (TDBiome b : TDBiome.values()) {
+            Map<String, Object> e = new LinkedHashMap<>();
+            e.put("id", (int) b.id());
+            e.put("key", b.path);
+            e.put("name", b.displayName);
+            e.put("group", b.group.name());
+            e.put("color", String.format("#%06x", b.mapColor));
+            list.add(e);
+        }
+        sendJson(ex, 200, list);
+    }
+
+    /**
+     * GET /api/detail_biomes — biome id per native pixel of the detail window (uint8, row-major).
+     * Same query parameters as /api/detail.png. Headers: X-Height, X-Width.
+     */
+    private static void handleDetailBiomes(HttpExchange ex) throws IOException {
+        if (!ex.getRequestMethod().equalsIgnoreCase("GET")) { send405(ex); return; }
+        try {
+            Map<String, String> q = parseQuery(ex.getRequestURI());
+            int detailSize = getInt(q, "detail_size", 1024);
+            int centerI = getInt(q, "ci", 0) * 256 + getInt(q, "pan_i", 0);
+            int centerJ = getInt(q, "cj", 0) * 256 + getInt(q, "pan_j", 0);
+            LocalTerrainProvider.NativeBiomes nb = detailBiomes(centerI - detailSize / 2, centerJ - detailSize / 2, detailSize);
+            short[] ids = nb.biomes();
+            byte[] payload = new byte[ids.length];
+            for (int i = 0; i < ids.length; i++) payload[i] = (byte) ids[i];
+            ex.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            ex.getResponseHeaders().set("X-Height", String.valueOf(nb.height()));
+            ex.getResponseHeaders().set("X-Width", String.valueOf(nb.width()));
+            ex.getResponseHeaders().set("Access-Control-Expose-Headers", "X-Height, X-Width");
+            ex.sendResponseHeaders(200, payload.length);
+            ex.getResponseBody().write(payload);
+        } catch (Exception e) {
+            LOG.error("detail_biomes error", e);
+            sendError(ex, 400, e.getMessage());
+        } finally {
+            ex.close();
+        }
+    }
+
+    private static LocalTerrainProvider.NativeBiomes detailBiomes(int i1, int j1, int size) throws Exception {
+        String key = LocalTerrainProvider.getSeed() + ":" + i1 + ":" + j1 + ":" + size;
+        synchronized (BIOME_CACHE_LOCK) {
+            if (key.equals(biomeCacheKey)) return biomeCache;
+        }
+        LocalTerrainProvider.NativeBiomes nb = LocalTerrainProvider.getPipelineBiomes(i1, j1, i1 + size, j1 + size);
+        synchronized (BIOME_CACHE_LOCK) {
+            biomeCacheKey = key;
+            biomeCache = nb;
+        }
+        return nb;
+    }
+
+    /** Biome colours shaded by a north-west light so the relief stays readable. */
+    private static float[][] biomeRgba(LocalTerrainProvider.NativeBiomes nb) {
+        int H = nb.height(), W = nb.width();
+        float[] e = nb.elev();
+        short[] ids = nb.biomes();
+        float[][] rgba = new float[4][H * W];
+        float px = NATIVE_RESOLUTION;
+        for (int r = 0; r < H; r++) {
+            for (int c = 0; c < W; c++) {
+                int i = r * W + c;
+                TDBiome b = TDBiome.byId(ids[i]);
+                int rgb = b != null ? b.mapColor : 0xFF00FF;
+                float dx = (e[r * W + Math.min(W - 1, c + 1)] - e[r * W + Math.max(0, c - 1)]) / (2f * px);
+                float dz = (e[Math.min(H - 1, r + 1) * W + c] - e[Math.max(0, r - 1) * W + c]) / (2f * px);
+                float shade = e[i] < 0f ? 1f : 1f - 1.6f * (dx + dz) / (float) Math.sqrt(1f + dx * dx + dz * dz);
+                shade = Math.max(0.55f, Math.min(1.3f, shade));
+                rgba[0][i] = ((rgb >> 16) & 0xFF) / 255f * shade;
+                rgba[1][i] = ((rgb >> 8) & 0xFF) / 255f * shade;
+                rgba[2][i] = (rgb & 0xFF) / 255f * shade;
+                rgba[3][i] = 1f;
+            }
+        }
+        return rgba;
+    }
+
+    /**
+     * GET /api/players → {scale, players:[{name, x, y, z, yaw, dimension}]}. Positions are block
+     * coordinates; the page converts them with the world scale (native pixel = block / scale).
+     */
+    private static void handlePlayers(HttpExchange ex) throws IOException {
+        if (!ex.getRequestMethod().equalsIgnoreCase("GET")) { send405(ex); return; }
+        MinecraftServer server = GAME_SERVER;
+        List<Map<String, Object>> players = lastPlayers;
+        if (server != null) {
+            try {
+                players = server.submit(() -> {
+                    List<Map<String, Object>> out = new ArrayList<>();
+                    for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                        Map<String, Object> e = new LinkedHashMap<>();
+                        e.put("name", p.getName().getString());
+                        e.put("x", Math.round(p.getX() * 10.0) / 10.0);
+                        e.put("y", Math.round(p.getY() * 10.0) / 10.0);
+                        e.put("z", Math.round(p.getZ() * 10.0) / 10.0);
+                        e.put("yaw", Math.round(p.getYRot() * 10.0) / 10.0);
+                        e.put("dimension", p.level().dimension().identifier().toString());
+                        out.add(e);
+                    }
+                    return out;
+                }).get(750, TimeUnit.MILLISECONDS);
+                lastPlayers = players;
+            } catch (Exception e) {
+                // server busy or paused: answer with the last known positions
+            }
+        } else {
+            players = List.of();
+        }
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("scale", WorldScaleManager.getCurrentScale());
+        resp.put("players", players);
+        sendJson(ex, 200, resp);
     }
 
     // =========================================================================

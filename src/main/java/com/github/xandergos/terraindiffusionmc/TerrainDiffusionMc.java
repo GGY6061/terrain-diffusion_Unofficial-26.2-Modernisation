@@ -51,7 +51,10 @@ public class TerrainDiffusionMc implements ModInitializer {
         ModelAssetManager.ensureAssetsReady();
         PipelineModels.load();
 
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> LocalTerrainProvider.clearCache());
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            LocalTerrainProvider.clearCache();
+            ExplorerServer.setGameServer(server);
+        });
 
         ServerLevelEvents.LOAD.register((server, world) -> {
             if (world.dimension() == Level.OVERWORLD) {
@@ -60,7 +63,10 @@ public class TerrainDiffusionMc implements ModInitializer {
             }
         });
 
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> ExplorerServer.stop());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            ExplorerServer.stop();
+            ExplorerServer.setGameServer(null);
+        });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore))

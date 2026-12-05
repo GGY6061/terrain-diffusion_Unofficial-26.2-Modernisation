@@ -498,6 +498,55 @@
   }
   .coord-tp:hover { border-color: var(--accent); }
   .coord-tp-copied { border-color: #22c55e !important; color: #22c55e; }
+
+  /* ── Player markers ── */
+  .player-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .player-marker {
+    position: absolute;
+    width: 0; height: 0;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+  }
+  .player-marker .pm-arrow {
+    position: absolute;
+    left: -7px; top: -9px;
+    width: 14px; height: 18px;
+    clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
+    background: #facc15;
+    filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000);
+    transform-origin: 50% 50%;
+  }
+  .player-marker .pm-name {
+    position: absolute;
+    left: 10px; top: -8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+    text-shadow: 0 0 3px #000, 0 0 2px #000;
+  }
+
+  /* ── Biome legend ── */
+  .biome-legend {
+    position: absolute;
+    left: 8px; bottom: 8px;
+    max-height: 60%;
+    overflow-y: auto;
+    background: rgba(10, 12, 22, 0.82);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 11px;
+    line-height: 1.55;
+    display: none;
+    z-index: 4;
+    pointer-events: auto;
+  }
+  .biome-legend .bl-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .biome-legend .bl-sw { width: 11px; height: 11px; border-radius: 2px; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.4); }
+  .biome-legend .bl-pct { color: var(--muted); margin-left: auto; padding-left: 8px; font-family: monospace; }
+  .biome-legend { cursor: pointer; }
+  .biome-legend .bl-more { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -562,6 +611,7 @@
         <button id="coarse-zoom-in">Zoom In</button>
         <button id="coarse-zoom-out">Zoom Out</button>
         <span class="coord-scale-lbl" id="coarse-zoom-label">100x100</span>
+        <button id="btn-find-player" title="Centre both maps on your player">Find me</button>
         <span class="panel-info" id="coarse-info">click a tile to load detail</span>
       </div>
       <div class="nav-grid">
@@ -570,6 +620,7 @@
         <div class="map-container" id="coarse-container">
           <img id="coarse-img" class="map-img" alt="coarse map">
           <div class="tile-marker" id="tile-marker"></div>
+          <div class="player-layer" id="coarse-players"></div>
           <div class="spinner" id="coarse-spinner"></div>
           <div class="map-placeholder" id="coarse-placeholder">Loading…</div>
         </div>
@@ -585,6 +636,7 @@
         <button class="active" id="mode-relief">Relief</button>
         <button id="mode-elevation">Elevation</button>
         <button id="mode-temperature">Temperature</button>
+        <button id="mode-biome">Biomes</button>
         <span class="panel-info" id="detail-info">click coarse map to load</span>
       </div>
       <div class="nav-grid">
@@ -592,6 +644,8 @@
         <button class="pan-btn btn-left"  id="detail-left">←</button>
         <div class="map-container" id="detail-container">
           <img id="detail-img" class="map-img" alt="detail map" style="display:none">
+          <div class="player-layer" id="detail-players"></div>
+          <div class="biome-legend" id="biome-legend"></div>
           <div class="spinner" id="detail-spinner"></div>
           <div class="map-placeholder" id="detail-placeholder">Click coarse map to generate</div>
         </div>
@@ -637,6 +691,11 @@
     detailPanI: 0,
     detailPanJ: 0,
     detailMode: 'relief',
+    detailBiomes: null,
+    biomeInfo: {},
+    players: [],
+    playerScale: 1,
+    legendExpanded: false,
   };
 
   // ── DOM refs ──
@@ -665,6 +724,9 @@
   const coordScaleFill  = document.getElementById('coord-scale-fill');
   const coordScaleLbl   = document.getElementById('coord-scale-lbl');
   const coordBlockSize  = document.getElementById('coord-block-size');
+  const coarsePlayers   = document.getElementById('coarse-players');
+  const detailPlayers   = document.getElementById('detail-players');
+  const biomeLegend     = document.getElementById('biome-legend');
 
   function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
@@ -845,12 +907,117 @@
   function loadDetail() {
     if (state.detailCI === null) return;
     state.detailRaw = null;
+    state.detailBiomes = null;
+    biomeLegend.style.display = 'none';
     detailImg.style.display = 'block';
     detailImg.classList.add('loading');
     detailSpinner.classList.add('active');
     detailPlaceholder.style.display = 'none';
     detailImg.src = detailUrl();
     detailInfo.textContent = `ci=${state.detailCI}, cj=${state.detailCJ} | pan=(${state.detailPanI},${state.detailPanJ})`;
+    renderPlayers();
+  }
+
+  async function loadDetailBiomes() {
+    if (state.detailCI === null || state.detailMode !== 'biome') return;
+    const { detailCI: ci, detailCJ: cj, detailPanI: pi, detailPanJ: pj, seed } = state;
+    try {
+      const res = await fetch(`/api/detail_biomes?ci=${ci}&cj=${cj}&detail_size=${DETAIL_SIZE}&pan_i=${pi}&pan_j=${pj}&_s=${seed}`);
+      const h = parseInt(res.headers.get('X-Height'));
+      const w = parseInt(res.headers.get('X-Width'));
+      const ids = new Uint8Array(await res.arrayBuffer());
+      // ignore a late answer for a window the user has already left
+      if (ci !== state.detailCI || cj !== state.detailCJ || pi !== state.detailPanI || pj !== state.detailPanJ) return;
+      state.detailBiomes = { ids, h, w };
+      buildBiomeLegend();
+    } catch (_) {}
+  }
+
+  function buildBiomeLegend() {
+    const b = state.detailBiomes;
+    if (!b) { biomeLegend.style.display = 'none'; return; }
+    const counts = new Map();
+    for (let i = 0; i < b.ids.length; i++) counts.set(b.ids[i], (counts.get(b.ids[i]) || 0) + 1);
+    const all = [...counts.entries()].sort((a, c) => c[1] - a[1]);
+    const LEGEND_ROWS = 8;
+    const rows = state.legendExpanded ? all : all.slice(0, LEGEND_ROWS);
+    const more = all.length - rows.length;
+    biomeLegend.title = 'Click to ' + (state.legendExpanded ? 'collapse' : 'show all biomes');
+    biomeLegend.innerHTML = rows.map(([id, n]) => {
+      const info = state.biomeInfo[id] || { name: `#${id}`, color: '#ff00ff' };
+      const pct = 100 * n / b.ids.length;
+      return `<div class="bl-row"><span class="bl-sw" style="background:${info.color}"></span>` +
+             `<span>${escapeHtml(info.name)}</span><span class="bl-pct">${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%</span></div>`;
+    }).join('') + (more > 0 ? `<div class="bl-row bl-more">+ ${more} more…</div>` : '');
+    biomeLegend.style.display = 'block';
+  }
+
+  // ── Players ──
+  function markerHtml(p) {
+    const rot = (p.yaw + 180) % 360;
+    return `<div class="pm-arrow" style="transform: rotate(${rot}deg)"></div><span class="pm-name">${escapeHtml(p.name)}</span>`;
+  }
+
+  function escapeHtml(t) {
+    return String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  }
+
+  function placeMarkers(layer, players, toPct) {
+    layer.innerHTML = '';
+    players.forEach(p => {
+      const pos = toPct(p);
+      if (!pos || pos.left < 0 || pos.left > 100 || pos.top < 0 || pos.top > 100) return;
+      const m = document.createElement('div');
+      m.className = 'player-marker';
+      m.style.left = pos.left + '%';
+      m.style.top = pos.top + '%';
+      m.title = `${p.name}  x=${Math.round(p.x)} y=${Math.round(p.y)} z=${Math.round(p.z)}`;
+      m.innerHTML = markerHtml(p);
+      layer.appendChild(m);
+    });
+  }
+
+  function renderPlayers() {
+    const scale = state.playerScale || 1;
+    const here = state.players.filter(p => p.dimension === 'minecraft:overworld');
+    const { coarseOffsetI: oi, coarseOffsetJ: oj, coarseWindow: w } = state;
+    placeMarkers(coarsePlayers, here, p => {
+      const ci = p.z / scale / 256, cj = p.x / scale / 256;
+      return { top: (ci - (oi - w)) / (2 * w) * 100, left: (cj - (oj - w)) / (2 * w) * 100 };
+    });
+    if (state.detailCI === null) { detailPlayers.innerHTML = ''; return; }
+    const i0 = state.detailCI * 256 + state.detailPanI - DETAIL_SIZE / 2;
+    const j0 = state.detailCJ * 256 + state.detailPanJ - DETAIL_SIZE / 2;
+    placeMarkers(detailPlayers, here, p => ({
+      top: (p.z / scale - i0) / DETAIL_SIZE * 100,
+      left: (p.x / scale - j0) / DETAIL_SIZE * 100,
+    }));
+  }
+
+  async function pollPlayers() {
+    try {
+      const res = await fetch('/api/players');
+      const data = await res.json();
+      state.players = data.players || [];
+      state.playerScale = data.scale || state.coordScale || 1;
+      renderPlayers();
+    } catch (_) {}
+  }
+
+  function findPlayer() {
+    const p = state.players.find(q => q.dimension === 'minecraft:overworld');
+    if (!p) { statusBar.textContent = 'No player in the overworld'; return; }
+    const scale = state.playerScale || 1;
+    const i = Math.round(p.z / scale), j = Math.round(p.x / scale);
+    state.coarseOffsetI = Math.floor(i / 256);
+    state.coarseOffsetJ = Math.floor(j / 256);
+    state.detailCI = Math.floor(i / 256);
+    state.detailCJ = Math.floor(j / 256);
+    state.detailPanI = i - state.detailCI * 256;
+    state.detailPanJ = j - state.detailCJ * 256;
+    loadCoarse();
+    loadDetail();
+    statusBar.textContent = `${p.name} at x=${Math.round(p.x)} y=${Math.round(p.y)} z=${Math.round(p.z)}`;
   }
 
   async function loadDetailRaw() {
@@ -877,6 +1044,7 @@
     const { coarseOffsetI: oi, coarseOffsetJ: oj, coarseWindow: w } = state;
     coarseInfo.textContent = `ci=[${oi-w}…${oi+w}], cj=[${oj-w}…${oj+w}]`;
     updateTileMarker();
+    renderPlayers();
     loadCoarseData();
   };
   coarseImg.onerror = () => {
@@ -888,6 +1056,7 @@
     detailImg.classList.remove('loading');
     detailSpinner.classList.remove('active');
     loadDetailRaw();
+    loadDetailBiomes();
   };
   detailImg.onerror = () => {
     detailImg.classList.remove('loading');
@@ -963,6 +1132,11 @@
     const idx = row * w + col;
     let html = `<div class="ht-row"><span class="ht-label">Elevation</span><span class="ht-val">${elev[idx]} m</span></div>`;
     if (temp) html += `<div class="ht-row"><span class="ht-label">Temperature</span><span class="ht-val">${temp[idx].toFixed(2)}°</span></div>`;
+    const bm = state.detailBiomes;
+    if (bm && bm.h === h && bm.w === w) {
+      const info = state.biomeInfo[bm.ids[idx]];
+      if (info) html += `<div class="ht-row"><span class="ht-label">Biome</span><span class="ht-val">${escapeHtml(info.name)}</span></div>`;
+    }
     showTooltip(e, html);
   });
   detailImg.addEventListener('mouseleave', hideTooltip);
@@ -994,10 +1168,11 @@
   }
 
   // ── Detail mode ──
-  ['relief', 'elevation', 'temperature'].forEach(mode => {
+  const DETAIL_MODES = ['relief', 'elevation', 'temperature', 'biome'];
+  DETAIL_MODES.forEach(mode => {
     document.getElementById(`mode-${mode}`).addEventListener('click', () => {
       state.detailMode = mode;
-      ['relief','elevation','temperature'].forEach(m =>
+      DETAIL_MODES.forEach(m =>
         document.getElementById(`mode-${m}`).classList.toggle('active', m === mode));
       loadDetail();
     });
@@ -1039,6 +1214,9 @@
     detailPlaceholder.style.display = '';
     detailInfo.textContent = 'click coarse map to load';
     tileMarker.style.display = 'none';
+    state.detailBiomes = null;
+    biomeLegend.style.display = 'none';
+    detailPlayers.innerHTML = '';
   }
 
   // ── Filter toggle ──
@@ -1076,6 +1254,8 @@
   document.getElementById('coarse-right').addEventListener('click', () => { state.coarseOffsetJ += COARSE_PAN_STEP; loadCoarse(); });
   document.getElementById('coarse-zoom-in').addEventListener('click', () => setCoarseWindow(Math.round(state.coarseWindow * 0.8)));
   document.getElementById('coarse-zoom-out').addEventListener('click', () => setCoarseWindow(Math.round(state.coarseWindow * 1.25)));
+  document.getElementById('btn-find-player').addEventListener('click', findPlayer);
+  biomeLegend.addEventListener('click', () => { state.legendExpanded = !state.legendExpanded; buildBiomeLegend(); });
 
   coarseContainer.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -1104,6 +1284,12 @@
       updateCoarseZoomLabel();
       statusBar.textContent = `Connected — seed ${data.seed} | scale ${data.scale}×`;
       loadCoarse();
+      try {
+        const biomes = await (await fetch('/api/biomes')).json();
+        biomes.forEach(b => { state.biomeInfo[b.id] = b; });
+      } catch (_) {}
+      pollPlayers();
+      setInterval(pollPlayers, 2000);
     } catch (e) {
       statusBar.textContent = 'Failed to connect to server';
     }
