@@ -4,6 +4,7 @@
   "package": "com.github.xandergos.terraindiffusionmc.mixin.client",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ClientLevelDataMixin",
     "CreateWorldScreenWorldTabMixin"
   ],
   "injectors": {

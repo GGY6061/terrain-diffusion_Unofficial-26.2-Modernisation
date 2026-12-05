@@ -496,7 +496,8 @@ public final class ExplorerServer {
     }
 
     private static LocalTerrainProvider.NativeBiomes detailBiomes(int i1, int j1, int size) throws Exception {
-        String key = LocalTerrainProvider.getSeed() + ":" + i1 + ":" + j1 + ":" + size;
+        String key = LocalTerrainProvider.getSeed() + ":" + i1 + ":" + j1 + ":" + size + ":"
+                + com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.disabledSet();
         synchronized (BIOME_CACHE_LOCK) {
             if (key.equals(biomeCacheKey)) return biomeCache;
         }

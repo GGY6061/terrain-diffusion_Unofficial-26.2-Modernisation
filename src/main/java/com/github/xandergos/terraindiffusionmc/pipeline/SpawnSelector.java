@@ -29,7 +29,7 @@ public final class SpawnSelector {
 
     /**
      * Finds the nearest fully-land coarse pixel to (0, 0) and converts it to a block-space
-     * {@link BlockPos}. Falls back to (0, 64, 0) if no suitable pixel is found within the
+     * {@link BlockPos}. Falls back to block (0, 0) at its surface if no suitable pixel is found within the
      * configured maximum search region.
      */
     public static BlockPos findSpawnBlockPos() {
@@ -71,22 +71,22 @@ public final class SpawnSelector {
     }
 
     /**
-     * Returns the Minecraft block Y for the given block (X, Z), clamped to at least 64.
-     * Falls back to 64 if the heightmap cannot be fetched.
+     * Returns the Minecraft block Y for the given block (X, Z), clamped to at least one block above sea level.
+     * Falls back to sea level + 1 if the heightmap cannot be fetched.
      */
     private static int heightmapY(int blockX, int blockZ) {
         try {
             LocalTerrainProvider.HeightmapData data =
                     LocalTerrainProvider.getInstance().fetchHeightmap(blockZ, blockX, blockZ + 1, blockX + 1);
-            return Math.max(HeightConverter.convertToMinecraftHeight(data.heightmap[0][0]), 64);
+            return Math.max(HeightConverter.convertToMinecraftHeight(data.heightmap[0][0]), HeightConverter.seaLevel() + 1);
         } catch (Exception e) {
             LOG.error("SpawnSelector: failed to fetch heightmap at ({}, {})", blockX, blockZ, e);
-            return 64;
+            return HeightConverter.seaLevel() + 1;
         }
     }
 
     /**
-     * Returns a spawn position at block (0, 0) using the heightmap Y, clamped to at least 64.
+     * Returns a spawn position at block (0, 0) using the heightmap Y, clamped to at least one block above sea level.
      */
     private static BlockPos fallbackToOrigin() {
         LOG.warn("SpawnSelector: falling back to origin (0, ?, 0)");

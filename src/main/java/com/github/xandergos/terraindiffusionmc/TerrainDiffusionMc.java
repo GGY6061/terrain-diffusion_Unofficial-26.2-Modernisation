@@ -42,6 +42,10 @@ public class TerrainDiffusionMc implements ModInitializer {
         LOG.info("Initializing terrain-diffusion-mc");
         Registry.register(BuiltInRegistries.BIOME_SOURCE, Identifier.fromNamespaceAndPath(MOD_ID, "terrain_diffusion"), TerrainDiffusionBiomeSource.CODEC);
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "terrain_diffusion"), TerrainDiffusionDensityFunction.CODEC);
+        Registry.register(BuiltInRegistries.MATERIAL_RULE, Identifier.fromNamespaceAndPath(MOD_ID, "slope"),
+                com.github.xandergos.terraindiffusionmc.worldgen.TDSurfaceRules.SlopeRuleSource.CODEC);
+        Registry.register(BuiltInRegistries.MATERIAL_RULE, Identifier.fromNamespaceAndPath(MOD_ID, "strata"),
+                com.github.xandergos.terraindiffusionmc.worldgen.TDSurfaceRules.StrataRuleSource.CODEC);
         registerFeature("surface_pools", new SurfacePoolsFeature());
         registerFeature("dunes", new DunesFeature());
         registerFeature("channels", new ChannelsFeature());

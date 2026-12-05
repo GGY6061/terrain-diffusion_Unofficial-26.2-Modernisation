@@ -1,11 +1,17 @@
 package com.github.xandergos.terraindiffusionmc.client;
 
+import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+import com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles;
+import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleSelectionState;
+import com.github.xandergos.terraindiffusionmc.worldgen.TDBiome;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.core.Holder;
@@ -15,84 +21,144 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * World creation settings screen for selecting the initial terrain scale of a world.
+ * World creation settings for Terrain Diffusion: the terrain scale, and switches for the
+ * azonal and geological biomes.
  *
- * <p>26.2 confirmed API (via decompiled MC 26.2 jar):
- * <ul>
- *   <li>{@code CreateWorldScreen.getUiState()} → {@code WorldCreationUiState} (replaces
- *       old {@code getWorldCreator()}).</li>
- *   <li>{@code WorldCreationUiState.updateDimensions(DimensionsUpdater)} where
- *       {@code DimensionsUpdater} extends {@code BiFunction<RegistryAccess.Frozen,
- *       WorldDimensions, WorldDimensions>} — replaces old {@code applyModifier}.</li>
- *   <li>{@code WorldDimensions} is in {@code net.minecraft.world.level.levelgen}
- *       (not {@code .dimension}). Constructor takes
- *       {@code Map<ResourceKey<LevelStem>, LevelStem>}.</li>
- *   <li>{@code LevelStem} (replaces Yarn {@code DimensionOptions}): {@code type()}
- *       → {@code Holder<DimensionType>}, {@code generator()} → {@code ChunkGenerator}.</li>
- *   <li>{@code Screen.close()} → {@code Screen.onClose()} in Mojang mappings.</li>
- *   <li>26.2 GUI reorg: {@code Minecraft.setScreen} → {@code Minecraft.gui.setScreen}.</li>
- * </ul>
+ * <p>Scales 1 to 6 only swap the overworld dimension type (its height). Scales 7 and 8 lower
+ * the sea level to fit 10 km of relief under the Y 2031 limit, so they also swap the
+ * generator's noise settings ({@code terrain_diffusion_scale_7/8}).
+ *
+ * <p>26.2 API: {@code CreateWorldScreen.getUiState().updateDimensions(...)} edits the
+ * {@code WorldDimensions}; {@code LevelStem(type, generator)}; {@code Minecraft.gui.setScreen}.
  */
 public final class WorldScaleSettingsScreen extends Screen {
     private static final String MOD_ID = "terrain-diffusion-mc";
     private static final int TEXT_FIELD_WIDTH = 80;
-    private static final int TEXT_FIELD_HEIGHT = 20;
-    private static final int BUTTON_WIDTH = 80;
-    private static final int BUTTON_HEIGHT = 20;
+    private static final int ROW_HEIGHT = 20;
+    private static final int ROW_STEP = 22;
+    private static final int TOGGLE_WIDTH = 150;
+    private static final int BUTTON_WIDTH = 100;
 
+    private static final Component SCALE_HELP = Component.literal("World scale: 1-6, or 7 and 8 (taller, experimental)");
     private static final Component LABEL_TEXT = Component.literal("World Scale");
-    private static final Component DESCRIPTION_TEXT = Component.literal("Enter an integer value (1-6)");
-    private static final Component ERROR_TEXT = Component.literal("Scale must be an integer between 1 and 6")
-            .withStyle(ChatFormatting.RED);
+    private static final Component BIOMES_HEADER = Component.literal("Azonal & geological biomes");
+    private static final Component ERROR_TEXT = Component.literal("Scale must be an integer between 1 and "
+            + WorldScaleManager.MAX_SCALE).withStyle(ChatFormatting.RED);
 
     private final Screen parentScreen;
+    private final Set<TDBiome> disabled;
     private EditBox scaleTextField;
+    private StringWidget infoTextWidget;
     private StringWidget validationTextWidget;
 
     public WorldScaleSettingsScreen(Screen parentScreen) {
         super(Component.translatable("terrain-diffusion-mc.world_settings.title"));
         this.parentScreen = parentScreen;
+        this.disabled = EnumSet.noneOf(TDBiome.class);
+        this.disabled.addAll(AzonalBiomeToggles.getPendingOrEmpty());
     }
 
     @Override
     protected void init() {
         int centerX = this.width / 2;
-        int centerY = this.height / 2;
+        int top = Math.max(26, this.height / 2 - 112);
 
-        addCenteredTextWidget(this.title, centerX, 20, 0xFFFFFF);
+        addCenteredText(this.title, centerX, Math.max(6, top - 18), 0xFFFFFF);
+        addCenteredText(SCALE_HELP, centerX, top, 0xAAAAAA);
 
-        addCenteredTextWidget(DESCRIPTION_TEXT, centerX, centerY - 34, 0xAAAAAA);
-        addCenteredTextWidget(LABEL_TEXT, centerX, centerY - 22, 0xFFFFFF);
-
-        scaleTextField = new EditBox(this.font,
-                centerX - TEXT_FIELD_WIDTH / 2, centerY - 10,
-                TEXT_FIELD_WIDTH, TEXT_FIELD_HEIGHT,
-                LABEL_TEXT);
+        scaleTextField = new EditBox(this.font, centerX - TEXT_FIELD_WIDTH / 2, top + 12,
+                TEXT_FIELD_WIDTH, ROW_HEIGHT, LABEL_TEXT);
         scaleTextField.setValue(String.valueOf(WorldScaleSelectionState.getPendingScaleOrDefault()));
-        scaleTextField.setResponder(value -> validationTextWidget.setMessage(Component.empty()));
         this.addRenderableWidget(scaleTextField);
         this.setInitialFocus(scaleTextField);
 
+        infoTextWidget = new StringWidget(0, top + 36, this.width, 9, Component.empty(), this.font);
+        this.addRenderableWidget(infoTextWidget);
+        scaleTextField.setResponder(value -> {
+            setCentered(validationTextWidget, Component.empty());
+            updateInfo(value);
+        });
+
+        addCenteredText(BIOMES_HEADER, centerX, top + 52, 0xFFFFFF);
+        int rowY = top + 64;
+        int leftX = centerX - TOGGLE_WIDTH - 4;
+        for (int i = 0; i < AzonalBiomeToggles.TOGGLEABLE.size(); i++) {
+            TDBiome biome = AzonalBiomeToggles.TOGGLEABLE.get(i);
+            int x = (i % 2 == 0) ? leftX : centerX + 4;
+            int y = rowY + (i / 2) * ROW_STEP;
+            CycleButton<Boolean> toggle = CycleButton.onOffBuilder(!disabled.contains(biome))
+                    .create(x, y, TOGGLE_WIDTH, ROW_HEIGHT, Component.literal(biome.displayName),
+                            (button, on) -> {
+                                if (on) disabled.remove(biome); else disabled.add(biome);
+                            });
+            toggle.setTooltip(Tooltip.create(Component.literal(
+                    "Off: land that would be " + biome.displayName
+                            + " gets the surrounding climate biome instead.")));
+            this.addRenderableWidget(toggle);
+        }
+        int afterToggles = rowY + ((AzonalBiomeToggles.TOGGLEABLE.size() + 1) / 2) * ROW_STEP;
+
+        validationTextWidget = new StringWidget(0, afterToggles + 2, this.width, 9, Component.empty(), this.font);
+        this.addRenderableWidget(validationTextWidget);
+
+        int buttonY = Math.min(this.height - ROW_HEIGHT - 4, afterToggles + 14);
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onDonePressed())
-                .bounds(centerX - BUTTON_WIDTH - 5, centerY + 20, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(centerX - BUTTON_WIDTH - 4, buttonY, BUTTON_WIDTH, ROW_HEIGHT)
                 .build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
-                .bounds(centerX + 5, centerY + 20, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(centerX + 4, buttonY, BUTTON_WIDTH, ROW_HEIGHT)
                 .build());
 
-        validationTextWidget = new StringWidget(0, centerY + 46, this.width, 9, Component.empty(), this.font);
-        this.addRenderableWidget(validationTextWidget);
+        updateInfo(scaleTextField.getValue());
     }
 
-    private void addCenteredTextWidget(Component text, int centerX, int y, int color) {
+    /** One line describing the chosen scale: metres per block and the build range. */
+    private void updateInfo(String raw) {
+        Component info;
+        try {
+            int scale = Integer.parseInt(raw.trim());
+            if (scale < 1 || scale > WorldScaleManager.MAX_SCALE) {
+                info = Component.empty();
+            } else {
+                float mPerBlock = WorldPipelineModelConfig.nativeResolution() / scale;
+                int sea = HeightConverter.defaultSeaLevelForScale(scale);
+                int minY = scale > WorldScaleManager.MAX_STANDARD_SCALE ? sea - 128 : -64;
+                String text = String.format("%.2f m per block, sea level Y %d, world Y %d to %d",
+                        mPerBlock, sea, minY, HeightConverter.defaultMaxYForScale(scale));
+                MutableComponent c = Component.literal(text).withStyle(ChatFormatting.GRAY);
+                if (scale == 8) {
+                    c.append(Component.literal("  (experimental)").withStyle(ChatFormatting.GOLD));
+                }
+                info = c;
+            }
+        } catch (NumberFormatException e) {
+            info = Component.empty();
+        }
+        setCentered(infoTextWidget, info);
+    }
+
+    /** StringWidget draws from its left edge, so dynamic lines are re-centred on every change. */
+    private void setCentered(StringWidget widget, Component text) {
+        widget.setMessage(text);
+        int textWidth = this.font.width(text);
+        widget.setWidth(Math.max(1, textWidth));
+        widget.setX(this.width / 2 - textWidth / 2);
+    }
+
+    private void addCenteredText(Component text, int centerX, int y, int color) {
         int textWidth = this.font.width(text);
         MutableComponent coloredText = text.copy().withStyle(style -> style.withColor(color));
         StringWidget widget = new StringWidget(centerX - textWidth / 2, y, textWidth, 9, coloredText, this.font);
@@ -108,31 +174,25 @@ public final class WorldScaleSettingsScreen extends Screen {
 
     private void onDonePressed() {
         String rawScaleValue = scaleTextField.getValue().trim();
-        if (rawScaleValue.isEmpty()) {
-            validationTextWidget.setMessage(ERROR_TEXT);
+        int selectedScale;
+        try {
+            selectedScale = Integer.parseInt(rawScaleValue);
+        } catch (NumberFormatException exception) {
+            setCentered(validationTextWidget, ERROR_TEXT);
             return;
         }
-        try {
-            int selectedScale = Integer.parseInt(rawScaleValue);
-            if (selectedScale < 1 || selectedScale > WorldScaleManager.MAX_SCALE) {
-                validationTextWidget.setMessage(ERROR_TEXT);
-                return;
-            }
-            applyWorldHeightForScale(selectedScale);
-            WorldScaleSelectionState.setPendingScale(selectedScale);
-            onClose();
-        } catch (NumberFormatException exception) {
-            validationTextWidget.setMessage(ERROR_TEXT);
+        if (selectedScale < 1 || selectedScale > WorldScaleManager.MAX_SCALE) {
+            setCentered(validationTextWidget, ERROR_TEXT);
+            return;
         }
+        applyWorldHeightForScale(selectedScale);
+        WorldScaleSelectionState.setPendingScale(selectedScale);
+        AzonalBiomeToggles.setPending(disabled);
+        onClose();
     }
 
     /**
-     * Applies a pre-registered dimension type variant for the chosen scale.
-     *
-     * <p>26.2: {@code getUiState().updateDimensions(BiFunction)} replaces the old
-     * {@code getWorldCreator().applyModifier(BiFunction)}. The lambda receives a
-     * {@code RegistryAccess.Frozen} and the current {@code WorldDimensions}, and
-     * returns a modified {@code WorldDimensions}.
+     * Applies the dimension type (and, for scales 7 and 8, the noise settings) of the chosen scale.
      */
     private void applyWorldHeightForScale(int selectedScale) {
         if (!(parentScreen instanceof CreateWorldScreen createWorldScreen)) {
@@ -140,19 +200,21 @@ public final class WorldScaleSettingsScreen extends Screen {
         }
 
         createWorldScreen.getUiState().updateDimensions((registryAccess, selectedDimensions) -> {
-            WorldDimensions updatedDimensions =
-                    updateOverworldDimensionType(
-                            registryAccess.lookup(Registries.DIMENSION_TYPE).orElseThrow(),
-                            selectedDimensions, selectedScale);
+            WorldDimensions updatedDimensions = updateOverworld(
+                    registryAccess.lookup(Registries.DIMENSION_TYPE).orElseThrow(),
+                    registryAccess.lookup(Registries.NOISE_SETTINGS).orElseThrow(),
+                    selectedDimensions, selectedScale);
             return updatedDimensions == null ? selectedDimensions : updatedDimensions;
         });
     }
 
     /**
-     * Replaces only the overworld dimension type entry with the scale-specific pre-registered one.
+     * Replaces the overworld's dimension type with the scale's, and its generator settings with
+     * the scale's (shared settings for 1-6, lowered sea level for 7 and 8).
      */
-    private WorldDimensions updateOverworldDimensionType(
+    private WorldDimensions updateOverworld(
             HolderGetter<DimensionType> dimensionTypeLookup,
+            HolderGetter<NoiseGeneratorSettings> noiseSettingsLookup,
             WorldDimensions selectedDimensions,
             int selectedScale
     ) {
@@ -169,10 +231,22 @@ public final class WorldScaleSettingsScreen extends Screen {
             return null;
         }
 
-        LevelStem updatedOverworldOptions = new LevelStem(
-                selectedDimensionTypeEntry,
-                overworldOptions.generator()
-        );
+        ChunkGenerator generator = overworldOptions.generator();
+        if (generator instanceof NoiseBasedChunkGenerator noiseGenerator) {
+            String settingsPath = selectedScale > WorldScaleManager.MAX_STANDARD_SCALE
+                    ? "terrain_diffusion_scale_" + selectedScale : "terrain_diffusion";
+            ResourceKey<NoiseGeneratorSettings> settingsKey = ResourceKey.create(
+                    Registries.NOISE_SETTINGS, Identifier.fromNamespaceAndPath(MOD_ID, settingsPath));
+            Holder<NoiseGeneratorSettings> settings = noiseSettingsLookup.get(settingsKey).orElse(null);
+            if (settings == null) {
+                return null;
+            }
+            if (!noiseGenerator.generatorSettings().is(settingsKey)) {
+                generator = new NoiseBasedChunkGenerator(noiseGenerator.getBiomeSource(), settings);
+            }
+        }
+
+        LevelStem updatedOverworldOptions = new LevelStem(selectedDimensionTypeEntry, generator);
 
         Map<ResourceKey<LevelStem>, LevelStem> updatedDimensionMap =
                 new HashMap<>(selectedDimensions.dimensions());

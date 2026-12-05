@@ -136,12 +136,13 @@ public class TerrainDiffusionDensityFunction implements DensityFunction {
 
     @Override
     public double minValue() {
-        return -64;
+        // targetHeight - y over the whole 4064-block range Minecraft allows
+        return -4064;
     }
 
     @Override
     public double maxValue() {
-        return 1024;
+        return 4064;
     }
 
     @Override

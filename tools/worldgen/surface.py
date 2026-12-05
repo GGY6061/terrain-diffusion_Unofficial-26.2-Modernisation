@@ -5,7 +5,9 @@ Surface-rule builder. Each biome describes its ground as a few layers:
   under      the soil layer below it (depth follows the surface-depth noise)
   deep       optional thick layer below that (sandstone under sand, ice under firn,
              basalt under lava fields, terracotta bands in badlands ...)
-  steep      what shows on steep slopes (bedrock outcrops instead of soil)
+  steep      the biome's rock: bare on cliffs, and as outcrops in the scree band
+  scree      loose talus on slopes too steep for soil but not yet cliffs (derived from
+             the rock unless given)
   wet_top    the floor under water (sea/lake beds)
   wet_under  the layer below a water floor
 
@@ -89,7 +91,88 @@ def water(offset=0):
     return {"type": "minecraft:water", "offset": int(offset), "surface_depth_multiplier": 0, "add_stone_depth": False}
 
 
-STEEP = {"type": "minecraft:steep"}
+# ---------------------------------------------------------------------------
+# Slopes (terrain-diffusion-mc:slope, rise over run in blocks; 1.0 = 45 degrees)
+# ---------------------------------------------------------------------------
+# Soil holds on gentle ground; past roughly 30-40 degrees it thins to talus (scree) with rock
+# outcrops, and past roughly 40-50 degrees the bedrock is bare. Wet, rooted forest soils hold
+# longest; frost-shattered alpine and polar ground and dry desert ground the least.
+SLOPE_JITTER = 0.12
+
+_FOREST_GROUPS = {2, 5}
+_FOREST_EXTRA = {"hemiboreal_forest", "montane_conifer_forest", "subalpine_forest", "mediterranean_woodland",
+                 "riparian_forest", "wooded_savanna", "cloud_forest"}
+_COLD_GROUPS = {7, 10}
+_COLD_EXTRA = {"alpine_scree", "alpine_glacier", "alpine_steppe", "subalpine_meadow"}
+_DRY_GROUPS = {4}
+_DRY_EXTRA = {"salt_flats", "alluvial_fan", "sandy_beach", "thorn_savanna"}
+_ROCKY = {"badlands", "slot_canyons", "inselbergs", "karst_stone_forest", "sea_cliffs", "nunataks", "shingle_beach"}
+_VOLCANIC = {"geothermal_fields", "basalt_plains", "lava_tubes"}
+
+
+def slope_limits(key, group):
+    """(scree_from, bare_rock_from) as rise over run."""
+    if key in _ROCKY:
+        return 0.42, 0.65          # 23 / 33 degrees: rock country
+    if key in _VOLCANIC:
+        return 0.55, 0.85
+    if group in _COLD_GROUPS or key in _COLD_EXTRA:
+        return 0.50, 0.80          # 27 / 39 degrees: frost-shattered, thin soils
+    if group in _DRY_GROUPS or key in _DRY_EXTRA:
+        return 0.58, 0.85          # 30 / 40 degrees: sand and dry soils slide at their angle of repose
+    if group in _FOREST_GROUPS or key in _FOREST_EXTRA:
+        return 0.80, 1.10          # 39 / 48 degrees: roots hold soil on steep ground
+    return 0.70, 0.95              # 35 / 43.5 degrees: grass, shrub and wetland soils
+
+
+def slope(lo, rule, hi=None, jitter=SLOPE_JITTER):
+    r = {"type": "terrain-diffusion-mc:slope", "min_slope": float(lo), "jitter": float(jitter), "then_run": rule}
+    if hi is not None:
+        r["max_slope"] = float(hi)
+    return r
+
+
+# Bedrock geology (worldgen/Geology.java): province strata, basement and ores, in real metres.
+STRATA = {"type": "terrain-diffusion-mc:strata"}
+
+
+def _keeps_own_rock(steep):
+    """Glacier ice and badlands banding stay as they are; every other cliff shows the strata."""
+    txt = repr(steep)
+    return steep == BANDS or "packed_ice" in txt or "blue_ice" in txt
+
+
+def cliff_rock(steep, forest):
+    """Bare rock: the strata, with moss patches on humid cliffs."""
+    from wg import S
+    if _keeps_own_rock(steep):
+        return layer(steep)
+    if forest or "mossy_cobblestone" in repr(steep):
+        return r_seq([r_if(fine(0.5), r_block(S("moss_block"))), STRATA])
+    return STRATA
+
+
+def auto_scree(steep, forest):
+    """Talus for a rock palette: loose fragments of that rock with outcrops of the rock itself."""
+    from wg import S
+    txt = repr(steep)
+    rock = steep if _keeps_own_rock(steep) else STRATA
+    if steep == BANDS:
+        return [(S("red_sand"), fine(0.05)), (S("coarse_dirt"), fine(-1.0, -0.7)), BANDS]
+    if "packed_ice" in txt or "blue_ice" in txt:
+        return [(S("gravel"), fine(0.45)), rock]
+    if "red_sandstone" in txt or "terracotta" in txt:
+        return [(S("red_sand"), fine(-0.1)), (S("coarse_dirt"), fine(-1.0, -0.6)), rock]
+    if "sandstone" in txt:
+        return [(S("sand"), fine(-0.1)), (S("gravel"), fine(-1.0, -0.7)), rock]
+    if "basalt" in txt or "blackstone" in txt:
+        return [(S("gravel"), fine(0.1)), (S("tuff"), fine(-1.0, -0.5)), rock]
+    if "calcite" in txt:
+        return [(S("gravel"), fine(0.2)), (S("calcite"), fine(-1.0, -0.5)), rock]
+    if forest or "mossy_cobblestone" in txt:
+        return [(S("coarse_dirt"), fine(0.3)), (S("moss_block"), fine(-1.0, -0.55)), (S("gravel"), fine(-0.55, -0.3)),
+                rock]
+    return [(S("gravel"), fine(0.2)), (S("cobblestone"), fine(-1.0, -0.6)), (S("coarse_dirt"), fine(-0.6, -0.35)), rock]
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +182,8 @@ STEEP = {"type": "minecraft:steep"}
 def r_block(state):
     if state == BANDS:
         return {"type": "minecraft:bandlands"}
+    if isinstance(state, dict) and "type" in state and "Name" not in state:
+        return state   # already a rule (e.g. STRATA)
     return {"type": "minecraft:block", "result_state": state}
 
 
@@ -126,26 +211,31 @@ def layer(entries):
 
 class Surface:
     def __init__(self, top, under=None, deep=None, deep_depth=0, steep=None, steep_under=True,
-                 wet_top=None, wet_under=None, under_extra=0):
+                 wet_top=None, wet_under=None, under_extra=0, scree=None):
         self.top = top
         self.under = under if under is not None else S("dirt")
         self.deep = deep
         self.deep_depth = deep_depth
         self.steep = steep
         self.steep_under = steep_under
+        self.scree = scree
         self.wet_top = wet_top if wet_top is not None else [(S("gravel"), fine(0.25)), S("sand")]
         self.wet_under = wet_under if wet_under is not None else self.wet_top
         self.under_extra = under_extra
 
-    def rule(self):
+    def rule(self, key="", group=0):
         top_rules = [r_if(c_not(water(0)), layer(self.wet_top))]
-        if self.steep is not None:
-            top_rules.append(r_if(STEEP, layer(self.steep)))
-        top_rules.append(layer(self.top))
-
         under_rules = [r_if(c_not(water(0)), layer(self.wet_under))]
-        if self.steep is not None and self.steep_under:
-            under_rules.append(r_if(STEEP, layer(self.steep)))
+        if self.steep is not None:
+            scree_from, rock_from = slope_limits(key, group)
+            forest = group in _FOREST_GROUPS or key in _FOREST_EXTRA
+            scree = self.scree if self.scree is not None else auto_scree(self.steep, forest)
+            top_rules.append(slope(rock_from, cliff_rock(self.steep, forest)))
+            top_rules.append(slope(scree_from, layer(scree)))
+            if self.steep_under:
+                # soil is thin on steep ground: rock right under the scree
+                under_rules.append(slope(scree_from, layer(self.steep) if _keeps_own_rock(self.steep) else STRATA))
+        top_rules.append(layer(self.top))
         under_rules.append(layer(self.under))
 
         seq = [
@@ -157,15 +247,17 @@ class Surface:
         return r_seq(seq)
 
 
-def full_rule(biome_surfaces: list[tuple[str, Surface]]):
-    """The noise-settings surface rule: bedrock floor, per-biome ground near the surface, deepslate below y=8."""
-    per_biome = [r_if({"type": "minecraft:biome", "biome_is": [bid]}, surf.rule()) for bid, surf in biome_surfaces]
+def full_rule(biome_surfaces):
+    """The noise-settings surface rule: bedrock floor, per-biome ground near the surface, strata everywhere below.
+
+    biome_surfaces: (biome id, Surface, key, group) tuples."""
+    per_biome = [r_if({"type": "minecraft:biome", "biome_is": [bid]}, surf.rule(key, group))
+                 for bid, surf, key, group in biome_surfaces]
     return r_seq([
         r_if({"type": "minecraft:vertical_gradient", "random_name": "minecraft:bedrock_floor",
               "true_at_and_below": {"above_bottom": 0}, "false_at_and_above": {"above_bottom": 5}},
              r_block(S("bedrock"))),
         r_if({"type": "minecraft:above_preliminary_surface"}, r_seq(per_biome)),
-        r_if({"type": "minecraft:vertical_gradient", "random_name": "minecraft:deepslate",
-              "true_at_and_below": {"absolute": 0}, "false_at_and_above": {"absolute": 8}},
-             r_block(S("deepslate", axis="y"))),
+        # rock layers, ores and the deepslate crust (which starts 63 blocks below sea level)
+        STRATA,
     ])

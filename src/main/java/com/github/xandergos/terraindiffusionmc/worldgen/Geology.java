@@ -1,0 +1,510 @@
+package com.github.xandergos.terraindiffusionmc.worldgen;
+
+import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
+import com.github.xandergos.terraindiffusionmc.pipeline.BiomeClassifier;
+import com.github.xandergos.terraindiffusionmc.pipeline.BiomeClassifier.Province;
+import com.github.xandergos.terraindiffusionmc.pipeline.FastNoiseLite;
+import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
+import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
+import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * Bedrock geology of Terrain Diffusion worlds: rock layers and the ores they carry.
+ *
+ * <h2>Structure</h2>
+ * Every column belongs to one of the classifier's geological provinces (about 22 km across,
+ * see {@link BiomeClassifier#province}). A province has a <em>cover</em> of sedimentary or
+ * volcanic formations over a crystalline <em>basement</em>. All thicknesses are real metres
+ * and are converted with the world scale, so a 150 m limestone is 10 blocks thick at scale 2
+ * and 30 at scale 6, and the same layer sits at the same real elevation at every scale.
+ * <ul>
+ *   <li>Formations repeat with depth as a stacked sequence (as basins do), fold gently over
+ *       kilometres, and are lifted under high ground (60% of the ~1 km mean elevation), so
+ *       mountain cores expose deeper formations and the basement.</li>
+ *   <li>Within a formation, metre-scale beds alternate between its main and secondary rock and
+ *       pinch out laterally; thin marker beds (coal seams, ironstone, chert, red interbeds)
+ *       recur at their own spacing and come and go along strike.</li>
+ *   <li>The basement is foliated gneiss and schist (granite, diorite, andesite, deepslate) in
+ *       steeply dipping bands whose strike wanders, cut by granite plutons, quartz veins and
+ *       banded iron formations.</li>
+ *   <li>The lower crust keeps vanilla's deepslate, starting 63 blocks below sea level, with
+ *       the usual deep ores.</li>
+ * </ul>
+ *
+ * <h2>Ores</h2>
+ * Ores follow their host rocks, as in nature, instead of vanilla's uniform height bands:
+ * coal in coal measures (seams that crop out along valley sides and mountain flanks);
+ * iron in ironstone beds, limestones and banded iron formations; copper in red beds and
+ * volcanic andesite (porphyry); redstone (as cinnabar) in volcanic tuff and breccia; lapis
+ * in marble; gold in quartz veins of the basement; diamonds in kimberlite pipes of old
+ * shields and in the deep crust; emeralds in basement pegmatites above 1500 m. Every region
+ * keeps the deep-crust ores, so no region is without iron, gold, redstone or diamonds.
+ */
+public final class Geology {
+    private Geology() {
+    }
+
+    // ------------------------------------------------------------------
+    // Ores
+    // ------------------------------------------------------------------
+
+    enum Ore {
+        COAL(Blocks.COAL_ORE, Blocks.DEEPSLATE_COAL_ORE),
+        IRON(Blocks.IRON_ORE, Blocks.DEEPSLATE_IRON_ORE),
+        COPPER(Blocks.COPPER_ORE, Blocks.DEEPSLATE_COPPER_ORE),
+        GOLD(Blocks.GOLD_ORE, Blocks.DEEPSLATE_GOLD_ORE),
+        REDSTONE(Blocks.REDSTONE_ORE, Blocks.DEEPSLATE_REDSTONE_ORE),
+        LAPIS(Blocks.LAPIS_ORE, Blocks.DEEPSLATE_LAPIS_ORE),
+        DIAMOND(Blocks.DIAMOND_ORE, Blocks.DEEPSLATE_DIAMOND_ORE),
+        EMERALD(Blocks.EMERALD_ORE, Blocks.DEEPSLATE_EMERALD_ORE);
+
+        final BlockState stone, deep;
+
+        Ore(Block stone, Block deep) {
+            this.stone = stone.defaultBlockState();
+            this.deep = deep.defaultBlockState();
+        }
+
+        BlockState in(boolean deepHost) {
+            return deepHost ? deep : stone;
+        }
+    }
+
+    /** Ore disseminated in pockets through a host: {@code density} is the fraction of host blocks. */
+    record OreSpec(Ore ore, float density) {
+    }
+
+    /**
+     * A recurring thin bed: one every {@code spacing} m (never closer than 3 blocks),
+     * {@code thick} m thick (at least one block), present along {@code presence} of its extent.
+     * {@code ore} beds are seams: {@code mix} of their blocks are ore, the rest host rock.
+     */
+    record Bed(BlockState state, Ore ore, float spacing, float thick, float presence, float mix) {
+        static Bed rock(BlockState s, float spacing, float thick, float presence) {
+            return new Bed(s, null, spacing, thick, presence, 1f);
+        }
+
+        static Bed seam(Ore ore, BlockState host, float spacing, float thick, float presence, float mix) {
+            return new Bed(host, ore, spacing, thick, presence, mix);
+        }
+    }
+
+    record Formation(String name, float thick, BlockState main, BlockState alt, float altFrac, Bed[] beds,
+                     OreSpec[] ores) {
+    }
+
+    /** Province column: repeating cover formations over a basement. */
+    record Sequence(float cover, float foldAmp, Formation[] formations, float period, OreSpec[] basementOres,
+                    float plutonThreshold, float bifChance, float veinChance, float pipeChance, boolean oceanic) {
+    }
+
+    private static BlockState s(Block b) {
+        return b.defaultBlockState();
+    }
+
+    private static final BlockState STONE = s(Blocks.STONE), ANDESITE = s(Blocks.ANDESITE), DIORITE = s(Blocks.DIORITE),
+            GRANITE = s(Blocks.GRANITE), TUFF = s(Blocks.TUFF), CALCITE = s(Blocks.CALCITE),
+            DEEPSLATE = Blocks.DEEPSLATE.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y),
+            SANDSTONE = s(Blocks.SANDSTONE), SMOOTH_SANDSTONE = s(Blocks.SMOOTH_SANDSTONE),
+            RED_SANDSTONE = s(Blocks.RED_SANDSTONE), SMOOTH_RED_SANDSTONE = s(Blocks.SMOOTH_RED_SANDSTONE),
+            TERRACOTTA = s(Blocks.TERRACOTTA), RED_T = s(Blocks.DYED_TERRACOTTA.red()), ORANGE_T = s(Blocks.DYED_TERRACOTTA.orange()),
+            BROWN_T = s(Blocks.DYED_TERRACOTTA.brown()), GRAY_T = s(Blocks.DYED_TERRACOTTA.gray()),
+            LIGHT_GRAY_T = s(Blocks.DYED_TERRACOTTA.lightGray()), WHITE_T = s(Blocks.DYED_TERRACOTTA.white()),
+            GREEN_T = s(Blocks.DYED_TERRACOTTA.green()), PACKED_MUD = s(Blocks.PACKED_MUD), CLAY = s(Blocks.CLAY),
+            BASALT = Blocks.BASALT.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y),
+            SMOOTH_BASALT = s(Blocks.SMOOTH_BASALT), BLACKSTONE = s(Blocks.BLACKSTONE),
+            POLISHED_DIORITE = s(Blocks.POLISHED_DIORITE);
+
+    private static Formation f(String name, float thick, BlockState main, BlockState alt, float altFrac,
+                               Bed[] beds, OreSpec... ores) {
+        return new Formation(name, thick, main, alt, altFrac, beds, ores);
+    }
+
+    private static Bed[] beds(Bed... b) {
+        return b;
+    }
+
+    private static OreSpec o(Ore ore, float percent) {
+        return new OreSpec(ore, percent / 100f);
+    }
+
+    private static Sequence seq(float cover, float foldAmp, Formation[] fs, OreSpec[] basementOres,
+                                float pluton, float bif, float vein, float pipe, boolean oceanic) {
+        float p = 0f;
+        for (Formation x : fs) p += x.thick;
+        return new Sequence(cover, foldAmp, fs, p, basementOres, pluton, bif, vein, pipe, oceanic);
+    }
+
+    private static final OreSpec[] BASEMENT_ORES = {o(Ore.IRON, 0.35f), o(Ore.GOLD, 0.06f), o(Ore.COPPER, 0.12f),
+            o(Ore.REDSTONE, 0.06f), o(Ore.LAPIS, 0.02f)};
+
+    /** Colorado-Plateau style: flat-lying, strongly coloured sandstones, shales and limestones. */
+    private static final Sequence SANDSTONE_SEQ = seq(2600f, 40f, new Formation[]{
+            f("cap limestone", 70, DIORITE, CALCITE, 0.35f, beds()),
+            f("white sandstone", 110, SANDSTONE, SMOOTH_SANDSTONE, 0.3f, beds()),
+            f("red shale", 80, RED_T, TERRACOTTA, 0.3f, beds()),
+            f("red sandstone", 220, RED_SANDSTONE, SMOOTH_RED_SANDSTONE, 0.25f,
+                    beds(Bed.rock(ORANGE_T, 30, 3, 0.7f)), o(Ore.COPPER, 0.25f)),
+            f("grey limestone", 150, STONE, ANDESITE, 0.3f, beds(), o(Ore.IRON, 0.3f)),
+            f("green shale", 90, TUFF, GREEN_T, 0.25f, beds(), o(Ore.IRON, 0.15f)),
+            f("coal shale", 160, LIGHT_GRAY_T, GRAY_T, 0.3f,
+                    beds(Bed.seam(Ore.COAL, GRAY_T, 45, 2.5f, 0.6f, 0.85f))),
+            f("brown sandstone", 70, BROWN_T, SANDSTONE, 0.4f, beds()),
+    }, BASEMENT_ORES, 0.35f, 0.02f, 0.25f, 0f, false);
+
+    /** Carbonate platform (karst country): thick limestones, dolomite, marl, marble at depth. */
+    private static final Sequence LIMESTONE_SEQ = seq(2000f, 160f, new Formation[]{
+            f("massive limestone", 220, STONE, DIORITE, 0.2f, beds(Bed.rock(TUFF, 35, 1, 0.5f)), o(Ore.IRON, 0.15f)),
+            f("chalk", 90, CALCITE, DIORITE, 0.25f, beds()),
+            f("marl", 40, WHITE_T, LIGHT_GRAY_T, 0.4f, beds()),
+            f("dolomite", 150, ANDESITE, STONE, 0.3f, beds(), o(Ore.IRON, 0.4f)),
+            f("shale", 45, GRAY_T, TUFF, 0.2f, beds(Bed.seam(Ore.COAL, GRAY_T, 45, 1.5f, 0.3f, 0.8f))),
+            f("marble", 60, CALCITE, POLISHED_DIORITE, 0.2f, beds(), o(Ore.LAPIS, 0.5f)),
+    }, BASEMENT_ORES, 0.35f, 0.02f, 0.25f, 0f, false);
+
+    /** Foreland/coal basin: mudstones, red beds and cyclic coal measures with ironstone. */
+    private static final Sequence SOFT_SEQ = seq(3000f, 120f, new Formation[]{
+            f("mudstone", 70, PACKED_MUD, BROWN_T, 0.3f, beds()),
+            f("red beds", 160, RED_T, RED_SANDSTONE, 0.35f, beds(), o(Ore.COPPER, 0.15f)),
+            f("coal measures", 480, GRAY_T, SANDSTONE, 0.25f, beds(
+                    Bed.seam(Ore.COAL, GRAY_T, 40, 2f, 0.7f, 0.9f),
+                    Bed.seam(Ore.IRON, BROWN_T, 65, 1.5f, 0.5f, 0.4f))),
+            f("limestone", 110, STONE, ANDESITE, 0.2f, beds(), o(Ore.IRON, 0.25f)),
+            f("siltstone", 140, BROWN_T, LIGHT_GRAY_T, 0.3f, beds(), o(Ore.IRON, 0.3f)),
+    }, BASEMENT_ORES, 0.35f, 0.02f, 0.25f, 0f, false);
+
+    /** Volcanic pile: basalt and andesite flows, tuff and breccia; porphyry copper, cinnabar. */
+    private static final Sequence VOLCANIC_SEQ = seq(1600f, 25f, new Formation[]{
+            f("basalt flow", 35, BASALT, SMOOTH_BASALT, 0.15f, beds(), o(Ore.IRON, 0.15f)),
+            f("tuff", 14, TUFF, TUFF, 0f, beds(), o(Ore.REDSTONE, 0.8f)),
+            f("basalt flow", 50, BASALT, SMOOTH_BASALT, 0.12f, beds(), o(Ore.IRON, 0.15f)),
+            f("flow top", 5, RED_T, BLACKSTONE, 0.3f, beds()),
+            f("andesite", 40, ANDESITE, TUFF, 0.2f, beds(), o(Ore.COPPER, 0.7f), o(Ore.GOLD, 0.05f)),
+            f("breccia", 20, BLACKSTONE, TUFF, 0.3f, beds(), o(Ore.REDSTONE, 0.3f)),
+    }, new OreSpec[]{o(Ore.COPPER, 0.4f), o(Ore.GOLD, 0.08f), o(Ore.IRON, 0.2f), o(Ore.REDSTONE, 0.15f)},
+            0.5f, 0f, 0.15f, 0f, false);
+
+    /** Crystalline shield: thin cover over gneiss, plutons, quartz-gold veins, BIF, kimberlites. */
+    private static final Sequence GRANITE_SEQ = seq(120f, 60f, new Formation[]{
+            f("arkose", 60, GRANITE, ANDESITE, 0.4f, beds()),
+            f("shale", 60, STONE, TUFF, 0.2f, beds()),
+    }, new OreSpec[]{o(Ore.IRON, 0.35f), o(Ore.GOLD, 0.1f), o(Ore.COPPER, 0.08f), o(Ore.REDSTONE, 0.05f),
+            o(Ore.LAPIS, 0.03f)}, 0.0f, 0.06f, 0.5f, 0.3f, false);
+
+    /** Ordinary continental platform: grey shales, sandstones and limestones over basement. */
+    private static final Sequence ORDINARY_SEQ = seq(1300f, 220f, new Formation[]{
+            f("shale", 110, STONE, TUFF, 0.2f, beds(Bed.seam(Ore.COAL, TUFF, 110, 1.5f, 0.35f, 0.8f)),
+                    o(Ore.IRON, 0.15f), o(Ore.COAL, 0.2f)),
+            f("sandstone", 70, ANDESITE, STONE, 0.3f, beds(), o(Ore.COPPER, 0.2f)),
+            f("limestone", 100, STONE, DIORITE, 0.3f, beds(), o(Ore.IRON, 0.5f)),
+            f("mudstone", 60, TUFF, STONE, 0.4f, beds(), o(Ore.IRON, 0.2f)),
+            f("arkose", 30, GRANITE, ANDESITE, 0.5f, beds()),
+    }, BASEMENT_ORES, 0.35f, 0.02f, 0.25f, 0.12f, false);
+
+    /** Ocean floor: pelagic clay over basaltic crust. */
+    private static final Sequence OCEANIC_SEQ = seq(220f, 20f, new Formation[]{
+            f("pelagic clay", 220, CLAY, PACKED_MUD, 0.3f, beds()),
+    }, new OreSpec[]{o(Ore.COPPER, 0.2f), o(Ore.GOLD, 0.03f), o(Ore.IRON, 0.15f)}, 1.1f, 0f, 0f, 0f, true);
+
+    /** Deep crust (deepslate) everywhere: the familiar deep ores. */
+    private static final OreSpec[] DEEP_ORES = {o(Ore.IRON, 0.25f), o(Ore.REDSTONE, 0.3f), o(Ore.GOLD, 0.1f),
+            o(Ore.LAPIS, 0.06f), o(Ore.DIAMOND, 0.035f)};
+
+    private static Sequence sequenceFor(Province p) {
+        return switch (p) {
+            case SANDSTONE -> SANDSTONE_SEQ;
+            case LIMESTONE -> LIMESTONE_SEQ;
+            case SOFT_SEDIMENT -> SOFT_SEQ;
+            case VOLCANIC -> VOLCANIC_SEQ;
+            case GRANITE -> GRANITE_SEQ;
+            default -> ORDINARY_SEQ;
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // Noise
+    // ------------------------------------------------------------------
+
+    private static FastNoiseLite noise(int seed, int octaves) {
+        FastNoiseLite n = new FastNoiseLite(seed);
+        n.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+        n.SetFrequency(1f);
+        if (octaves > 1) {
+            n.SetFractalType(FastNoiseLite.FractalType.FBm);
+            n.SetFractalOctaves(octaves);
+        }
+        return n;
+    }
+
+    private static final FastNoiseLite FOLD = noise(31337, 3);
+    private static final FastNoiseLite STRIKE = noise(42424, 2);
+    private static final FastNoiseLite PLUTON = noise(51515, 3);
+    private static final FastNoiseLite FOLIATION_WARP = noise(60606, 2);
+    private static final FastNoiseLite PRESENCE = noise(70717, 2);
+
+    static long mix(long z) {
+        z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L;
+        z = (z ^ (z >>> 27)) * 0x94d049bb133111ebL;
+        return z ^ (z >>> 31);
+    }
+
+    static long hash(long seed, int a, int b, int c, int salt) {
+        long h = seed ^ (a * 0x9E3779B97F4A7C15L) ^ (b * 0xC2B2AE3D27D4EB4FL) ^ (c * 0x165667B19E3779F9L)
+                ^ ((long) salt * 0x27D4EB2F165667C5L);
+        return mix(h);
+    }
+
+    static float u01(long h) {
+        return (h >>> 40) / (float) (1L << 24);
+    }
+
+    /** Smooth 2D value noise (bilinear, -1..1) for lateral pinch-outs. */
+    static float value2(long seed, float x, float z, int salt) {
+        int x0 = (int) Math.floor(x), z0 = (int) Math.floor(z);
+        float fx = x - x0, fz = z - z0;
+        fx = fx * fx * (3 - 2 * fx);
+        fz = fz * fz * (3 - 2 * fz);
+        float a = u01(hash(seed, x0, 0, z0, salt)), b = u01(hash(seed, x0 + 1, 0, z0, salt));
+        float c = u01(hash(seed, x0, 0, z0 + 1, salt)), d = u01(hash(seed, x0 + 1, 0, z0 + 1, salt));
+        float v = a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+        return v * 2f - 1f;
+    }
+
+    /**
+     * Ore pockets: each 6x4x6-block cell holds at most one ragged blob of radius 1-2.6
+     * (about 20 blocks); the chance of a blob is set so ore makes up {@code density} of the host.
+     */
+    static boolean pocket(long seed, int x, int y, int z, int salt, float density) {
+        final int cs = 6, cy = 4;
+        int cx = Math.floorDiv(x, cs), cyy = Math.floorDiv(y, cy), cz = Math.floorDiv(z, cs);
+        long h = hash(seed, cx, cyy, cz, salt);
+        float chance = density * (cs * cy * cs) / 20f;
+        if (u01(h) >= chance) return false;
+        long h2 = mix(h + 1);
+        float px = cx * cs + 1.5f + u01(h2) * (cs - 3);
+        float pz = cz * cs + 1.5f + u01(mix(h2 + 2)) * (cs - 3);
+        float py = cyy * cy + 1f + u01(mix(h2 + 3)) * (cy - 2);
+        float r = 1.0f + 1.6f * u01(mix(h2 + 4));
+        float dx = x + 0.5f - px, dy = (y + 0.5f - py) * 1.4f, dz = z + 0.5f - pz;
+        if (dx * dx + dy * dy + dz * dz > r * r) return false;
+        return u01(hash(seed, x, y, z, salt + 7)) < 0.78f;
+    }
+
+    // ------------------------------------------------------------------
+    // Columns
+    // ------------------------------------------------------------------
+
+    /** Geology of one block column; build once per column, then query each height. */
+    public static final class Column {
+        final long seed;
+        final int x, z;
+        final float res;
+        final int sea;
+        final Sequence seq;
+        final float datum;
+        final float cosS, sinS;
+        final float foliationWarp;
+        final boolean pluton;
+        final boolean inPipe;
+        final int deepTop;
+
+        public Column(int x, int z) {
+            this.x = x;
+            this.z = z;
+            this.seed = LocalTerrainProvider.getSeed() * 0x5DEECE66DL + 0x2545F491L;
+            this.res = WorldPipelineModelConfig.nativeResolution() / WorldScaleManager.getCurrentScale();
+            this.sea = HeightConverter.seaLevel();
+            double mx = x * (double) res, mz = z * (double) res;
+
+            float surfaceM = 0f, regionalM = 0f;
+            LocalTerrainProvider provider = LocalTerrainProvider.getInstance();
+            if (provider != null) {
+                int tile = TerrainDiffusionConfig.tileSize();
+                int shift = Integer.numberOfTrailingZeros(tile);
+                int bx = (x >> shift) << shift, bz = (z >> shift) << shift;
+                LocalTerrainProvider.HeightmapData d = provider.fetchHeightmap(bz, bx, bz + tile, bx + tile);
+                if (d != null && d.heightmap != null) {
+                    int lx = Math.max(0, Math.min(d.width - 1, x - bx));
+                    int lz = Math.max(0, Math.min(d.height - 1, z - bz));
+                    surfaceM = d.heightmap[lz][lx];
+                    regionalM = d.regional != null ? d.regional[lz][lx] : surfaceM;
+                }
+            }
+
+            Province province = BiomeClassifier.province(mx, mz);
+            this.seq = regionalM < -900f ? OCEANIC_SEQ : sequenceFor(province);
+
+            float uplift = 0.6f * Math.max(0f, regionalM);
+            float fold = seq.foldAmp * (FOLD.GetNoise((float) (mx / 9000.0), (float) (mz / 9000.0))
+                    + 0.35f * FOLD.GetNoise((float) (mx / 2200.0) + 13.1f, (float) (mz / 2200.0) - 7.7f));
+            this.datum = uplift + fold;
+
+            float strike = (float) Math.PI * STRIKE.GetNoise((float) (mx / 30000.0), (float) (mz / 30000.0));
+            this.cosS = (float) Math.cos(strike);
+            this.sinS = (float) Math.sin(strike);
+            this.foliationWarp = 60f * FOLIATION_WARP.GetNoise((float) (mx / 900.0), (float) (mz / 900.0));
+            this.pluton = PLUTON.GetNoise((float) (mx / 2600.0), (float) (mz / 2600.0)) > seq.plutonThreshold;
+
+            // kimberlite pipes: one candidate per 1.5 km cell, 4-8 blocks across
+            boolean pipe = false;
+            if (seq.pipeChance > 0f) {
+                int cellM = 1500;
+                int pcx = (int) Math.floor(mx / cellM), pcz = (int) Math.floor(mz / cellM);
+                for (int ox = -1; ox <= 1 && !pipe; ox++) {
+                    for (int oz = -1; oz <= 1 && !pipe; oz++) {
+                        long h = hash(seed, pcx + ox, 77, pcz + oz, 991);
+                        if (u01(h) >= seq.pipeChance) continue;
+                        double cxm = (pcx + ox + 0.15 + 0.7 * u01(mix(h + 1))) * cellM;
+                        double czm = (pcz + oz + 0.15 + 0.7 * u01(mix(h + 2))) * cellM;
+                        float radius = 2f + 2f * u01(mix(h + 3));   // blocks
+                        double dx = (mx - cxm) / res, dz = (mz - czm) / res;
+                        pipe = dx * dx + dz * dz < radius * radius;
+                    }
+                }
+            }
+            this.inPipe = pipe;
+            this.deepTop = sea - 63;
+        }
+
+        /** Rock (or ore) at height y in this column. */
+        public BlockState blockAt(int y) {
+            boolean deep = y < deepTop || (y < deepTop + 8 && u01(hash(seed, x, y, z, 5)) * 8f > (y - deepTop));
+            double eBottom = (y - sea) * (double) res;
+            double mid = eBottom + 0.5 * res;
+
+            if (inPipe) {
+                // kimberlite: diamonds richer with depth
+                float depthFactor = (float) Math.max(0.3, Math.min(2.0, (sea - y) / 64.0 + 0.6));
+                if (pocket(seed, x, y, z, 401, 0.006f * depthFactor)) return Ore.DIAMOND.in(deep);
+                return deep ? DEEPSLATE : TUFF;
+            }
+            if (deep) return deepCrust(y);
+
+            double L = mid - datum;               // structural elevation (m)
+            if (L < -seq.cover) return basement(y, mid, L);
+            return cover(y, L);
+        }
+
+        private BlockState cover(int y, double L) {
+            double depth = -L;                    // metres below the structural datum (>= -inf)
+            double u = depth - Math.floor(depth / seq.period) * seq.period;   // 0..period within one cycle
+            Formation[] fs = seq.formations;
+            int fi = 0;
+            double top = 0;
+            while (fi < fs.length - 1 && u >= top + fs[fi].thick) {
+                top += fs[fi].thick;
+                fi++;
+            }
+            Formation f = fs[fi];
+            double o = u - top;                   // metres below the formation top
+            int cycle = (int) Math.floor(depth / seq.period);
+
+            for (int b = 0; b < f.beds.length; b++) {
+                Bed bed = f.beds[b];
+                int k = bedIndex(o, bed);
+                if (k == Integer.MIN_VALUE) continue;
+                int salt = 1000 + fi * 37 + b * 7 + cycle * 101;
+                float pres = PRESENCE.GetNoise((float) (x * res / 700.0) + k * 13.37f + salt * 0.01f,
+                        (float) (z * res / 700.0) - k * 7.11f);
+                if (pres * 0.5f + 0.5f > bed.presence) continue;
+                if (bed.ore != null) {
+                    return u01(hash(seed, x, y, z, salt)) < bed.mix ? bed.ore.stone : bed.state;
+                }
+                return bed.state;
+            }
+
+            for (int i = 0; i < f.ores.length; i++) {
+                OreSpec os = f.ores[i];
+                if (pocket(seed, x, y, z, 200 + os.ore.ordinal() * 13 + fi, os.density)) return os.ore.stone;
+            }
+
+            if (f.altFrac <= 0f) return f.main;
+            // metre-scale beds alternate between main and secondary rock and pinch out sideways
+            float bedT = Math.max(res, 4f);
+            int bedNo = (int) Math.floor(o / bedT) + cycle * 1000;
+            float lateral = value2(seed, x * res / 140f, z * res / 140f, bedNo);
+            float v = u01(hash(seed, bedNo, fi, 17, 3)) + 0.3f * lateral;
+            return v < f.altFrac ? f.alt : f.main;
+        }
+
+        /** Index of the bed overlapping this block, or MIN_VALUE. Beds start at the formation top. */
+        private int bedIndex(double o, Bed bed) {
+            double spacing = Math.max(bed.spacing, 3.0 * res);
+            double t = Math.max(bed.thick, res * 0.999);
+            double lo = o - 0.5 * res, hi = o + 0.5 * res;   // this block's span, metres below the formation top
+            double phase = 0.5 * spacing;
+            int k0 = (int) Math.floor((lo - t - phase) / spacing), k1 = (int) Math.floor((hi - phase) / spacing);
+            for (int k = Math.max(0, k0); k <= k1; k++) {
+                double s0 = phase + k * spacing;
+                if (s0 < hi && s0 + t > lo) return k;
+            }
+            return Integer.MIN_VALUE;
+        }
+
+        private BlockState basement(int y, double e, double L) {
+            if (seq.oceanic) {
+                int band = (int) Math.floor((L + 10000) / Math.max(res, 12.0));
+                for (OreSpec os : seq.basementOres) {
+                    if (pocket(seed, x, y, z, 300 + os.ore.ordinal() * 11, os.density)) return os.ore.stone;
+                }
+                return (band & 3) == 0 ? SMOOTH_BASALT : BASALT;
+            }
+            double mx = x * (double) res, mz = z * (double) res;
+            // steeply dipping foliation (about 57 degrees) along a wandering strike
+            double g = (mx * cosS + mz * sinS) * 0.84 + e * 0.54 + foliationWarp;
+            int band = (int) Math.floor(g / 25.0);
+            long bh = hash(seed, band, 0, 0, 61);
+
+            // banded iron formation: thin alternating iron-rich and jasper beds
+            if (u01(bh) < seq.bifChance) {
+                long hb = hash(seed, x, y, z, 62);
+                if (u01(hb) < 0.38f) return Ore.IRON.stone;
+                return (Math.floorMod(y, 2) == 0) ? RED_T : DEEPSLATE;
+            }
+
+            // quartz veins with gold, across the foliation
+            if (seq.veinChance > 0f) {
+                double v = (-mx * sinS + mz * cosS) + 0.3 * e;
+                double spacing = 180.0;
+                double rel = v - Math.floor(v / spacing) * spacing;
+                if (rel < Math.max(res * 0.999, 1.0)) {
+                    int vi = (int) Math.floor(v / spacing);
+                    if (u01(hash(seed, vi, 0, 0, 63)) < seq.veinChance
+                            && PRESENCE.GetNoise((float) (mx / 400.0) + vi, (float) (e / 400.0)) > -0.1f) {
+                        return u01(hash(seed, x, y, z, 64)) < 0.07f ? Ore.GOLD.stone : CALCITE;
+                    }
+                }
+            }
+
+            // pegmatite pockets with emerald in high mountains
+            if (e > 1500.0 && pocket(seed, x, y, z, 500, 0.0006f)) return Ore.EMERALD.stone;
+
+            for (OreSpec os : seq.basementOres) {
+                if (pocket(seed, x, y, z, 300 + os.ore.ordinal() * 11, os.density)) return os.ore.stone;
+            }
+            if (pluton) {
+                return u01(hash(seed, x >> 2, y >> 2, z >> 2, 65)) < 0.06f ? DIORITE : GRANITE;
+            }
+            float t = u01(bh);
+            if (t < 0.34f) return GRANITE;
+            if (t < 0.56f) return DIORITE;
+            if (t < 0.80f) return ANDESITE;
+            return DEEPSLATE;
+        }
+
+        private BlockState deepCrust(int y) {
+            for (OreSpec os : DEEP_ORES) {
+                if (pocket(seed, x, y, z, 600 + os.ore.ordinal() * 17, os.density)) return os.ore.deep;
+            }
+            // occasional tuff lenses, as in vanilla's deep layer
+            if (value2(seed, x / 9f, z / 9f, Math.floorDiv(y, 5)) > 0.72f) return TUFF;
+            return DEEPSLATE;
+        }
+    }
+}

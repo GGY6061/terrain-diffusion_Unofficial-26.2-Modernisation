@@ -24,7 +24,7 @@ import flora as F
 from flora import (RAW, LAKES, LOCAL, UG_STRUCT, SURF_STRUCT, ORES, UG_DECOR, SPRINGS, VEG, TOP,
                    PLANT, TREES, tree, patch, water_patch, trees, tree_clusters, boulders, stones, fallen_logs,
                    columns, ground_patch, disk, pools, custom, use, flowers)
-from surface import (Surface, BANDS, fine, mid, broad, pool, rockmix, stripe, STEEP, water, c_not, y_above)
+from surface import (Surface, BANDS, fine, mid, broad, pool, rockmix, stripe, water, c_not, y_above)
 
 # ---------------------------------------------------------------------------
 # Shared palettes
@@ -872,7 +872,7 @@ B("shingle_beach", "Shingle Beach", 12, temp=0.3, downfall=0.5, grass="#8a9a5a",
 
 B("sea_cliffs", "Sea Cliffs", 12, temp=0.6, downfall=0.6, grass="#7d9a4c", foliage="#668a42", dry="#8a7550",
   water="temp_sea", sky="coast", fog="coast", fog_end=480.0,
-  surface=Surface(top=[(S("stone"), STEEP), GRASS], under=DIRT,
+  surface=Surface(top=GRASS, under=DIRT,
                   steep=[(ROCK["chalk"], broad(0.3)), (ROCK["sandstone"], broad(-1.0, -0.35)), ROCK["grey"]],
                   wet_top=SEA_FLOOR["rocky"]),
   spawns=spawners("grassland"),
@@ -1060,16 +1060,9 @@ def standard_underground(b, mountain=False, extra_ore=None, lava_surface=False, 
         use(b, LAKES, "lake_lava_surface")
     use(b, LOCAL, "amethyst_geode")
     use(b, UG_STRUCT, "monster_room", "monster_room_deep")
-    ores = ["ore_dirt", "ore_gravel", "ore_granite_upper", "ore_granite_lower", "ore_diorite_upper",
-            "ore_diorite_lower", "ore_andesite_upper", "ore_andesite_lower", "ore_tuff", "ore_coal_upper",
-            "ore_coal_lower", "ore_iron_upper", "ore_iron_middle", "ore_iron_small", "ore_gold", "ore_gold_lower",
-            "ore_redstone", "ore_redstone_lower", "ore_diamond", "ore_diamond_medium", "ore_diamond_large",
-            "ore_diamond_buried", "ore_lapis", "ore_lapis_buried", "ore_copper"]
-    use(b, ORES, *ores)
-    if extra_ore:
-        use(b, ORES, *extra_ore)
-    if mountain:
-        use(b, ORES, "ore_emerald")
+    # Ores and rock types come from the bedrock geology (surface rule terrain-diffusion-mc:strata,
+    # worldgen/Geology.java): seams, beds and pockets in their host rocks, in real metres. Vanilla's
+    # uniform ore bands and granite/diorite/andesite/tuff blobs are therefore not placed.
     use(b, ORES, "underwater_magma", "disk_sand", "disk_clay", "disk_gravel")
     if mountain:
         use(b, UG_DECOR, "ore_infested")
@@ -1721,7 +1714,6 @@ def _(b):
     patch(b, "dry_grass", PLANT["dry_grass"], 0.8, tries=10)
     trees(b, "junipers", [("juniper", 1)], 0.05)
     patch(b, "prickly_pear", PLANT["cholla"], 0.2, tries=4, pred=p_tag("sand", (0, -1, 0)))
-    use(b, ORES, "ore_gold_extra")
 
 
 @veg("slot_canyons")
@@ -1734,7 +1726,6 @@ def _(b):
     trees(b, "junipers", [("juniper", 3), ("pinyon", 1)], 0.15)
     patch(b, "dry_grass", PLANT["dry_grass"], 0.6, tries=8)
     trees(b, "sage", [("sagebrush", 1)], 0.4)
-    use(b, ORES, "ore_gold_extra")
 
 
 @veg("karst_stone_forest")

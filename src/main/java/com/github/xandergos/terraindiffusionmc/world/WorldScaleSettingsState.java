@@ -2,6 +2,8 @@ package com.github.xandergos.terraindiffusionmc.world;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
@@ -22,22 +24,25 @@ public final class WorldScaleSettingsState extends SavedData {
     // as a single NBT compound, so a plain Codec is correct here.
     private static final Codec<WorldScaleSettingsState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.INT.optionalFieldOf("scale", WorldScaleManager.DEFAULT_SCALE).forGetter(WorldScaleSettingsState::getScale),
-            Codec.BOOL.optionalFieldOf("explicit_scale", false).forGetter(WorldScaleSettingsState::hasExplicitScale)
+            Codec.BOOL.optionalFieldOf("explicit_scale", false).forGetter(WorldScaleSettingsState::hasExplicitScale),
+            Codec.STRING.listOf().optionalFieldOf("disabled_biomes", List.of()).forGetter(WorldScaleSettingsState::getDisabledBiomes)
     ).apply(instance, WorldScaleSettingsState::new));
 
     private int scale;
     private boolean explicitScale;
+    private List<String> disabledBiomes;
 
-    private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale) {
+    private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale, List<String> disabledBiomes) {
         this.scale = WorldScaleManager.clampScale(configuredScale);
         this.explicitScale = hasExplicitScale;
+        this.disabledBiomes = new ArrayList<>(disabledBiomes);
     }
 
     /**
      * Creates a default state for worlds that do not yet have saved terrain diffusion settings.
      */
     public static WorldScaleSettingsState createDefault() {
-        return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false);
+        return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false, List.of());
     }
 
     /**
@@ -73,6 +78,21 @@ public final class WorldScaleSettingsState extends SavedData {
     public void setScale(int configuredScale) {
         this.scale = WorldScaleManager.clampScale(configuredScale);
         this.explicitScale = true;
+        setDirty();
+    }
+
+    /**
+     * Returns the keys (biome paths) of the azonal biomes switched off in this world.
+     */
+    public List<String> getDisabledBiomes() {
+        return disabledBiomes;
+    }
+
+    /**
+     * Stores the azonal biomes switched off in this world and marks the state dirty.
+     */
+    public void setDisabledBiomes(List<String> keys) {
+        this.disabledBiomes = new ArrayList<>(keys);
         setDirty();
     }
 }

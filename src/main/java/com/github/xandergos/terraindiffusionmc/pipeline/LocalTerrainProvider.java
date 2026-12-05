@@ -47,12 +47,19 @@ public final class LocalTerrainProvider {
     public static final class HeightmapData {
         public final short[][] heightmap;
         public final short[][] biomeIds;
+        /** Mean elevation (m) within ~1 km, for geology: how far the strata are uplifted. May be null. */
+        public final short[][] regional;
         public final int width;
         public final int height;
 
         public HeightmapData(short[][] heightmap, short[][] biomeIds, int width, int height) {
+            this(heightmap, biomeIds, null, width, height);
+        }
+
+        public HeightmapData(short[][] heightmap, short[][] biomeIds, short[][] regional, int width, int height) {
             this.heightmap = heightmap;
             this.biomeIds  = biomeIds;
+            this.regional  = regional;
             this.width     = width;
             this.height    = height;
         }
@@ -246,11 +253,11 @@ public final class LocalTerrainProvider {
 
     private HeightmapData handle1x(int i1, int j1, int i2, int j2) {
         NativeBiomes nb = classifyNative(i1, j1, i2, j2);
-        return buildHeightmapData(nb.elev(), nb.biomes(), i2 - i1, j2 - j1);
+        return buildHeightmapData(nb.elev(), nb.biomes(), nb.regional(), i2 - i1, j2 - j1);
     }
 
     /** Elevation (m) and biome ids of a window at native model resolution. */
-    public record NativeBiomes(float[] elev, short[] biomes, int height, int width) {}
+    public record NativeBiomes(float[] elev, short[] biomes, float[] regional, int height, int width) {}
 
     /**
      * Classifies a window of native pixels (i = Z, j = X) exactly as a scale-1 world would, for the
@@ -276,7 +283,7 @@ public final class LocalTerrainProvider {
         float[] climate  = out[1];
 
         short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, terrain, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION);
-        return new NativeBiomes(elevFlat, biomeFlat, H, W);
+        return new NativeBiomes(elevFlat, biomeFlat, regionalElevation(elevFlat, terrain, H * W), H, W);
     }
 
     // =========================================================================
@@ -331,7 +338,7 @@ public final class LocalTerrainProvider {
                 nH * scale, nW * scale);
 
         short[] biomeFlat = BiomeClassifier.classify(elevSmooth, climate, terrain, i1, j1, elevPadded, H, W, pixelSizeM);
-        return buildHeightmapData(elevOut, biomeFlat, H, W);
+        return buildHeightmapData(elevOut, biomeFlat, regionalElevation(elevSmooth, terrain, H * W), H, W);
     }
 
     // =========================================================================
@@ -434,15 +441,25 @@ public final class LocalTerrainProvider {
         return a;
     }
 
-    private static HeightmapData buildHeightmapData(float[] elevFlat, short[] biomeFlat, int H, int W) {
+    /** Elevation minus the 1 km topographic position index: the mean elevation within ~1 km. */
+    private static float[] regionalElevation(float[] elev, float[] terrain, int n) {
+        float[] out = new float[n];
+        for (int i = 0; i < n; i++) out[i] = elev[i] - terrain[n + i];
+        return out;
+    }
+
+    private static HeightmapData buildHeightmapData(float[] elevFlat, short[] biomeFlat, float[] regionalFlat,
+                                                    int H, int W) {
         short[][] heightmap = new short[H][W];
         short[][] biomeIds  = new short[H][W];
+        short[][] regional  = new short[H][W];
         for (int r = 0; r < H; r++)
             for (int c = 0; c < W; c++) {
                 float e = elevFlat[r * W + c];
                 heightmap[r][c] = (short) Math.max(-32768, Math.min(32767, (int) Math.floor(e)));
                 biomeIds[r][c]  = biomeFlat[r * W + c];
+                regional[r][c]  = (short) Math.max(-32768, Math.min(32767, Math.round(regionalFlat[r * W + c])));
             }
-        return new HeightmapData(heightmap, biomeIds, W, H);
+        return new HeightmapData(heightmap, biomeIds, regional, W, H);
     }
 }

@@ -1,5 +1,6 @@
 package com.github.xandergos.terraindiffusionmc.pipeline;
 
+import com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles;
 import com.github.xandergos.terraindiffusionmc.worldgen.TDBiome;
 
 import static com.github.xandergos.terraindiffusionmc.worldgen.TDBiome.*;
@@ -74,7 +75,8 @@ public final class BiomeClassifier {
     }
 
     /** Geological province of a location. */
-    enum Province { ORDINARY, VOLCANIC, SANDSTONE, LIMESTONE, GRANITE, SOFT_SEDIMENT }
+    /** Geological provinces (~22 km cells); also drive the strata and ores ({@code worldgen/Geology}). */
+    public enum Province { ORDINARY, VOLCANIC, SANDSTONE, LIMESTONE, GRANITE, SOFT_SEDIMENT }
 
     /** Floristic realm used to pick the regional flavour of Mediterranean scrub and temperate rainforest. */
     enum Realm { HOLARCTIC, CAPE, AUSTRALASIAN }
@@ -203,7 +205,7 @@ public final class BiomeClassifier {
             this.detail = DETAIL_NOISE.GetNoise((float) (mx / 700.0), (float) (mz / 700.0));
             this.province = province(mx, mz);
             this.realm = realm(mx, mz);
-            this.volcanic = VOLCANIC_DETAIL.GetNoise((float) (mx / 3000.0), (float) (mz / 3000.0));
+            this.volcanic = volcanicIntensity(mx, mz);
         }
 
         /**
@@ -243,7 +245,8 @@ public final class BiomeClassifier {
         return Math.max(0.4f, sdRaw - bias);
     }
 
-    static Province province(double mx, double mz) {
+    /** Province at world position (metres). Pure function of position. */
+    public static Province province(double mx, double mz) {
         float wx = (float) (mx / 1000.0), wz = (float) (mz / 1000.0);
         // Voronoi cells give straight contacts: warp them at regional (18 km) and outcrop (1.5 km)
         // scale, independently in x and z, so geological borders wander like real ones.
@@ -258,6 +261,11 @@ public final class BiomeClassifier {
         if (v < -0.12f) return Province.GRANITE;
         if (v < 0.06f) return Province.SOFT_SEDIMENT;
         return Province.ORDINARY;
+    }
+
+    /** Volcanic activity (-1..1) at world position (metres); geothermal above ~0.55. */
+    public static float volcanicIntensity(double mx, double mz) {
+        return VOLCANIC_DETAIL.GetNoise((float) (mx / 3000.0), (float) (mz / 3000.0));
     }
 
     static Realm realm(double mx, double mz) {
@@ -329,6 +337,11 @@ public final class BiomeClassifier {
         return null;
     }
 
+    /** Whether a toggleable azonal biome is switched on for this world. */
+    private static boolean on(TDBiome b) {
+        return AzonalBiomeToggles.enabled(b);
+    }
+
     static TDBiome azonal(Pixel x) {
         boolean flat = x.slope < 0.03f;
         // flat over ~1 km, not just at this pixel: wetlands follow valley floors and basins
@@ -337,34 +350,34 @@ public final class BiomeClassifier {
 
         // ---- volcanic provinces ----
         if (x.province == Province.VOLCANIC && x.tMax > 6f) {
-            if (x.volcanic > 0.55f && x.slope < 0.25f) return GEOTHERMAL_FIELDS;
-            if (x.slope < 0.12f && x.volcanic > 0.15f && x.volcanic <= 0.55f && x.dry < 3.5f) return LAVA_TUBES;
-            if (x.slope < 0.3f && x.dry < 3.0f) return BASALT_PLAINS;
+            if (x.volcanic > 0.55f && x.slope < 0.25f && on(GEOTHERMAL_FIELDS)) return GEOTHERMAL_FIELDS;
+            if (x.slope < 0.12f && x.volcanic > 0.15f && x.volcanic <= 0.55f && x.dry < 3.5f && on(LAVA_TUBES)) return LAVA_TUBES;
+            if (x.slope < 0.3f && x.dry < 3.0f && on(BASALT_PLAINS)) return BASALT_PLAINS;
         }
 
         // ---- arid landforms ----
-        if (x.dry < 0.45f && veryFlat && x.tpiL < -6f && x.tMax > 8f) return SALT_FLATS;
+        if (x.dry < 0.45f && veryFlat && x.tpiL < -6f && x.tMax > 8f && on(SALT_FLATS)) return SALT_FLATS;
         if (x.dry < 0.6f && x.slope >= 0.02f && x.slope < 0.12f && x.relief > 110f && x.tpiL > -60f && x.tpiL < 15f
-                && x.tMax > 12f) return ALLUVIAL_FAN;
+                && x.tMax > 12f && on(ALLUVIAL_FAN)) return ALLUVIAL_FAN;
 
         // ---- sandstone and soft-sediment country ----
         if (x.province == Province.SANDSTONE && x.dry < 0.85f && x.t > 4f && x.elev > 600f && x.slope < 0.3f
-                && x.patch + 0.3f * x.detail > -0.1f) return SLOT_CANYONS;
+                && x.patch + 0.3f * x.detail > -0.1f && on(SLOT_CANYONS)) return SLOT_CANYONS;
         // badlands: dissected soft rock in dry country - gullied hills, not whole mountain ranges
         if ((x.province == Province.SOFT_SEDIMENT || x.province == Province.SANDSTONE)
                 && x.dry < 0.7f && x.t > 6f && x.slope > 0.12f && x.slope < 0.9f
                 && x.elev < 2200f && x.relief > 25f && x.relief < 260f
-                && x.patch + 0.4f * x.detail > 0f) return BADLANDS;
+                && x.patch + 0.4f * x.detail > 0f && on(BADLANDS)) return BADLANDS;
 
         // ---- inselbergs: isolated steep domes rising from plains ----
         if (x.tpiL > 70f && x.slope > 0.22f && x.t > 11f && x.dry < 1.8f && x.relief < 260f
                 && (x.province == Province.GRANITE || x.province == Province.SANDSTONE || x.detail > 0.35f))
-            return INSELBERGS;
+            if (on(INSELBERGS)) return INSELBERGS;
 
         // ---- limestone karst: stone forests and towers on plateaus and lowlands, not whole ranges ----
         if (x.province == Province.LIMESTONE && x.dry > 1.1f && x.t > 9f && x.tMax > 16f
                 && x.elev < 2400f && x.relief < 220f
-                && (x.tpiS > 4f || x.slope > 0.06f)) return KARST_STONE_FOREST;
+                && (x.tpiS > 4f || x.slope > 0.06f) && on(KARST_STONE_FOREST)) return KARST_STONE_FOREST;
 
         // ---- wetlands in flat depressions and valley floors (never on gentle hillsides) ----
         if (lowland && x.tMax >= TREELINE_TMAX) {
@@ -376,7 +389,7 @@ public final class BiomeClassifier {
 
         // ---- riparian gallery forest in dry-land valley bottoms ----
         if (x.dry >= 0.3f && x.dry < 1.1f && x.t > 4f && x.tpiL < -25f && x.tpiS < -4f && x.slope < 0.08f
-                && x.relief > 35f) return RIPARIAN_FOREST;
+                && x.relief > 35f && on(RIPARIAN_FOREST)) return RIPARIAN_FOREST;
         return null;
     }
 

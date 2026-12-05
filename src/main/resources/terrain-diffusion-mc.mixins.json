@@ -5,7 +5,11 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "BiomeMixin",
-    "MinecraftServerMixin"
+    "MinecraftServerMixin",
+    "NoiseBasedChunkGeneratorMixin",
+    "OceanMonumentStructureMixin",
+    "VerticalAnchorAbsoluteMixin",
+    "WorldGenerationContextMixin"
   ],
   "injectors": {
     "defaultRequire": 1

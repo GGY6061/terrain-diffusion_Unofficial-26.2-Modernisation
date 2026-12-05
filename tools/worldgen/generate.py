@@ -4,6 +4,7 @@ Generate all Terrain Diffusion worldgen data:
 
   data/terrain-diffusion-mc/worldgen/{biome,configured_feature,placed_feature,noise}/...
   data/terrain-diffusion-mc/worldgen/noise_settings/terrain_diffusion.json  (surface rule rewritten)
+  data/terrain-diffusion-mc/worldgen/noise_settings/terrain_diffusion_scale_{7,8}.json  (lowered sea level)
   data/terrain-diffusion-mc/tags/block/*.json
   data/minecraft/tags/worldgen/biome/**.json      (structure / behaviour tags)
   data/minecraft/wolf_variant/*.json              (regional wolf coats in the new biomes)
@@ -368,8 +369,18 @@ def main():
     ns_path = os.path.join(RES, "data", NS, "worldgen", "noise_settings", "terrain_diffusion.json")
     with open(ns_path, encoding="utf-8") as f:
         settings = json.load(f)
-    settings["surface_rule"] = SF.full_rule([(b.id, b.surface) for b in biome_list])
+    settings["surface_rule"] = SF.full_rule([(b.id, b.surface, b.key, b.group) for b in biome_list])
+    # Scales 1-6 share these settings: sea level 63, generation from Y -64 up to the Y 2031 limit.
+    settings["sea_level"] = 63
+    settings["noise"]["min_y"], settings["noise"]["height"] = -64, 2096
     write_json(ns_path, settings)
+    # Scales 7 and 8 lower the sea level so 10 km of relief fits under Y 2031; the floor stays
+    # 128 blocks below sea level (see world/HeightConverter.java and world/SeaLevelShift.java).
+    for scale, sea, min_y in ((7, -320, -448), (8, -656, -784)):
+        variant = json.loads(json.dumps(settings))
+        variant["sea_level"] = sea
+        variant["noise"]["min_y"], variant["noise"]["height"] = min_y, 2032 - min_y
+        write_json(os.path.join(os.path.dirname(ns_path), f"terrain_diffusion_scale_{scale}.json"), variant)
 
     write_tags(biome_list)
     write_wolf_variants()
