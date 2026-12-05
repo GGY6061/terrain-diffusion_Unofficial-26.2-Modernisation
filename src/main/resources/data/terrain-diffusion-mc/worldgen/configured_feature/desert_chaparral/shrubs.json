@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_chamise",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/saxaul",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_scrub_oak",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_thorn",
+        "weight": 2
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "type": "terrain-diffusion-mc:channels",
+  "config": {
+    "scale": 0.006,
+    "width": 0.03,
+    "min_depth": 12,
+    "max_depth": 40,
+    "floor": {
+      "Name": "minecraft:red_sand"
+    },
+    "wall": {
+      "Name": "minecraft:red_sandstone"
+    },
+    "band_thickness": 1.5,
+    "bands": [
+      {
+        "Name": "minecraft:red_sandstone"
+      },
+      {
+        "Name": "minecraft:smooth_red_sandstone"
+      },
+      {
+        "Name": "minecraft:orange_terracotta"
+      },
+      {
+        "Name": "minecraft:red_sandstone"
+      },
+      {
+        "Name": "minecraft:cut_red_sandstone"
+      },
+      {
+        "Name": "minecraft:smooth_red_sandstone"
+      },
+      {
+        "Name": "minecraft:terracotta"
+      },
+      {
+        "Name": "minecraft:red_sandstone"
+      },
+      {
+        "Name": "minecraft:orange_terracotta"
+      },
+      {
+        "Name": "minecraft:smooth_red_sandstone"
+      }
+    ],
+    "biome": "terrain-diffusion-mc:slot_canyons",
+    "mode": "slot_canyon"
+  }
+}

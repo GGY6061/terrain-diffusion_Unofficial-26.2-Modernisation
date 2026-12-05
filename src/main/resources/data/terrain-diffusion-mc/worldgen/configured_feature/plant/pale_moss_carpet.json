@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:simple_block",
+  "config": {
+    "to_place": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "minecraft:pale_moss_carpet",
+        "Properties": {
+          "bottom": "true",
+          "north": "none",
+          "east": "none",
+          "south": "none",
+          "west": "none"
+        }
+      }
+    }
+  }
+}

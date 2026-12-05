@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/laurel",
+        "weight": 5
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/laurel_big",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/live_oak",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/pine",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/fig",
+        "weight": 1
+      }
+    ]
+  }
+}

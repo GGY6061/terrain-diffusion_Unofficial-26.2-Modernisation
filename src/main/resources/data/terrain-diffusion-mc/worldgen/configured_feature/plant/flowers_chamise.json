@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:simple_block",
+  "config": {
+    "to_place": {
+      "type": "minecraft:weighted_state_provider",
+      "entries": [
+        {
+          "data": {
+            "Name": "minecraft:orange_tulip"
+          },
+          "weight": 2
+        },
+        {
+          "data": {
+            "Name": "minecraft:cornflower"
+          },
+          "weight": 2
+        },
+        {
+          "data": {
+            "Name": "minecraft:white_tulip"
+          },
+          "weight": 1
+        }
+      ]
+    }
+  }
+}

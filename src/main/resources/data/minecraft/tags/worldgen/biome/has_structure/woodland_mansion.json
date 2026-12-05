@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:temperate_deciduous_forest",
+    "terrain-diffusion-mc:subtropical_evergreen_forest"
+  ]
+}

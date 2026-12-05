@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/teak",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/sal",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/rainforest_tree",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/miombo",
+        "weight": 1
+      }
+    ]
+  }
+}

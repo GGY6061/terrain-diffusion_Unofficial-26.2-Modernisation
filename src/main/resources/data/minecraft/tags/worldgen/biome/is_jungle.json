@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:cloud_forest",
+    "terrain-diffusion-mc:tropical_rainforest",
+    "terrain-diffusion-mc:monsoon_forest"
+  ]
+}

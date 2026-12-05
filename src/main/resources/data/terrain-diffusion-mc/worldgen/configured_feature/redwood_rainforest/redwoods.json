@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/redwood",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/redwood_young",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/douglas_fir",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/tanoak",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/laurel",
+        "weight": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_thorn",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_jungle",
+        "weight": 1
+      }
+    ]
+  }
+}

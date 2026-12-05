@@ -1,0 +1,16 @@
+# Gradle / Loom
+.gradle/
+build/
+out/
+
+# Dev runs (game dir, worlds, downloaded models)
+run/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:ice_shelf",
+    "terrain-diffusion-mc:pack_ice",
+    "terrain-diffusion-mc:coral_reef",
+    "terrain-diffusion-mc:tropical_sea",
+    "terrain-diffusion-mc:temperate_sea",
+    "terrain-diffusion-mc:cold_sea",
+    "terrain-diffusion-mc:polar_sea"
+  ]
+}

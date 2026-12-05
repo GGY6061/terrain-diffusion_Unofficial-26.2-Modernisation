@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:hot_desert",
+    "terrain-diffusion-mc:cold_desert",
+    "terrain-diffusion-mc:coastal_desert",
+    "terrain-diffusion-mc:alluvial_fan",
+    "terrain-diffusion-mc:badlands",
+    "terrain-diffusion-mc:slot_canyons",
+    "terrain-diffusion-mc:salt_flats"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/spruce",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/pine",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/birch",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/aspen",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/oak",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/linden",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/maple",
+        "weight": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/sitka_spruce",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/hemlock",
+        "weight": 6
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/red_cedar",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/douglas_fir",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/maple_mossy",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/alder",
+        "weight": 1
+      }
+    ]
+  }
+}

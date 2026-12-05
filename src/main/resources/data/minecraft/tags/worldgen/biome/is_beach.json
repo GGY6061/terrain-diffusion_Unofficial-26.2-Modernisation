@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:sandy_beach",
+    "terrain-diffusion-mc:shingle_beach",
+    "terrain-diffusion-mc:salt_marsh"
+  ]
+}

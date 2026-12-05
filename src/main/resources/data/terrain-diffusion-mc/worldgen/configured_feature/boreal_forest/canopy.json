@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/spruce",
+        "weight": 6
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/black_spruce",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/pine",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/birch",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/aspen",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/larch",
+        "weight": 1
+      }
+    ]
+  }
+}

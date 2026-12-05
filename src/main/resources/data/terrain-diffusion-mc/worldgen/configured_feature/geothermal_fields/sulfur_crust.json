@@ -1,0 +1,49 @@
+{
+  "type": "minecraft:disk",
+  "config": {
+    "state_provider": {
+      "type": "minecraft:rule_based_state_provider",
+      "fallback": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "data": {
+              "Name": "minecraft:sulfur"
+            },
+            "weight": 4
+          },
+          {
+            "data": {
+              "Name": "minecraft:yellow_terracotta"
+            },
+            "weight": 1
+          },
+          {
+            "data": {
+              "Name": "minecraft:cinnabar"
+            },
+            "weight": 1
+          }
+        ]
+      },
+      "rules": []
+    },
+    "target": {
+      "type": "minecraft:matching_blocks",
+      "blocks": [
+        "minecraft:calcite",
+        "minecraft:tuff",
+        "minecraft:white_terracotta",
+        "minecraft:grass_block",
+        "minecraft:yellow_terracotta",
+        "minecraft:orange_terracotta"
+      ]
+    },
+    "radius": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 1,
+      "max_inclusive": 3
+    },
+    "half_height": 0
+  }
+}

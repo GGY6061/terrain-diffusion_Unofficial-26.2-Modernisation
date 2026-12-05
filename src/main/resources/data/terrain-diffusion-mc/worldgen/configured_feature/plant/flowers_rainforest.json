@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:simple_block",
+  "config": {
+    "to_place": {
+      "type": "minecraft:weighted_state_provider",
+      "entries": [
+        {
+          "data": {
+            "Name": "minecraft:torchflower"
+          },
+          "weight": 1
+        },
+        {
+          "data": {
+            "Name": "minecraft:poppy"
+          },
+          "weight": 1
+        },
+        {
+          "data": {
+            "Name": "minecraft:blue_orchid"
+          },
+          "weight": 1
+        }
+      ]
+    }
+  }
+}

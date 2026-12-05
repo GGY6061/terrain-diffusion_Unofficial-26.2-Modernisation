@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:polar_desert",
+    "terrain-diffusion-mc:high_arctic_tundra",
+    "terrain-diffusion-mc:shrub_tundra",
+    "terrain-diffusion-mc:forest_tundra",
+    "terrain-diffusion-mc:ice_sheet"
+  ]
+}

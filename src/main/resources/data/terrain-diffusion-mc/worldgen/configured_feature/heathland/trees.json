@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/birch",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/pine_twisted",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_juniper",
+        "weight": 2
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:desert_chaparral",
+    "terrain-diffusion-mc:hot_desert",
+    "terrain-diffusion-mc:cold_desert",
+    "terrain-diffusion-mc:coastal_desert",
+    "terrain-diffusion-mc:thorn_savanna",
+    "terrain-diffusion-mc:alluvial_fan"
+  ]
+}

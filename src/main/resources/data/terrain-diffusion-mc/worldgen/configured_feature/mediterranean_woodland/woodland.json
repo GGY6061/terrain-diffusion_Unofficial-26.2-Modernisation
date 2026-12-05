@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/holm_oak",
+        "weight": 5
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/olive",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/stone_pine",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/oak",
+        "weight": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "terrain-diffusion-mc:dunes",
+  "config": {
+    "biome": "terrain-diffusion-mc:coastal_desert",
+    "max_height": 6,
+    "wavelength": 56.0,
+    "coverage": 0.55,
+    "block": {
+      "Name": "minecraft:sand"
+    }
+  }
+}

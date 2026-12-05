@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/southern_beech",
+        "weight": 5
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/podocarp",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/laurel",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/laurel_big",
+        "weight": 1
+      }
+    ]
+  }
+}

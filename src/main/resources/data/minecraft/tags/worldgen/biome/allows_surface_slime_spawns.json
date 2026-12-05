@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:mangrove_forest",
+    "terrain-diffusion-mc:peat_bog",
+    "terrain-diffusion-mc:freshwater_marsh",
+    "terrain-diffusion-mc:deepwater_swamp",
+    "terrain-diffusion-mc:fen"
+  ]
+}

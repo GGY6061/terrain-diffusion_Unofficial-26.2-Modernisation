@@ -7,6 +7,11 @@ import com.github.xandergos.terraindiffusionmc.pipeline.PipelineModels;
 import com.github.xandergos.terraindiffusionmc.world.TerrainDiffusionBiomeSource;
 import com.github.xandergos.terraindiffusionmc.world.TerrainDiffusionDensityFunction;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
+import com.github.xandergos.terraindiffusionmc.worldgen.ChannelsFeature;
+import com.github.xandergos.terraindiffusionmc.worldgen.DunesFeature;
+import com.github.xandergos.terraindiffusionmc.worldgen.IceShelfFeature;
+import com.github.xandergos.terraindiffusionmc.worldgen.SurfacePoolsFeature;
+import com.github.xandergos.terraindiffusionmc.worldgen.TDBiomeMembership;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -20,6 +25,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.feature.Feature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,6 +42,11 @@ public class TerrainDiffusionMc implements ModInitializer {
         LOG.info("Initializing terrain-diffusion-mc");
         Registry.register(BuiltInRegistries.BIOME_SOURCE, Identifier.fromNamespaceAndPath(MOD_ID, "terrain_diffusion"), TerrainDiffusionBiomeSource.CODEC);
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "terrain_diffusion"), TerrainDiffusionDensityFunction.CODEC);
+        registerFeature("surface_pools", new SurfacePoolsFeature());
+        registerFeature("dunes", new DunesFeature());
+        registerFeature("channels", new ChannelsFeature());
+        registerFeature("ice_shelf", new IceShelfFeature());
+        TDBiomeMembership.register();
 
         ModelAssetManager.ensureAssetsReady();
         PipelineModels.load();
@@ -54,6 +65,10 @@ public class TerrainDiffusionMc implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore))
         );
+    }
+
+    private static void registerFeature(String name, Feature<?> feature) {
+        Registry.register(BuiltInRegistries.FEATURE, Identifier.fromNamespaceAndPath(MOD_ID, name), feature);
     }
 
     private static int executeExplore(CommandContext<CommandSourceStack> ctx) {

@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:perhumid_rainforest",
+    "terrain-diffusion-mc:redwood_rainforest",
+    "terrain-diffusion-mc:boreal_rainforest",
+    "terrain-diffusion-mc:boreal_forest",
+    "terrain-diffusion-mc:forest_tundra",
+    "terrain-diffusion-mc:subalpine_forest",
+    "terrain-diffusion-mc:hemiboreal_forest",
+    "terrain-diffusion-mc:montane_conifer_forest"
+  ]
+}

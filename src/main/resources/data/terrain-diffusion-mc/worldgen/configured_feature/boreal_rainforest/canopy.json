@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/sitka_spruce",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/hemlock",
+        "weight": 5
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/spruce_tall",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/red_cedar",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/birch",
+        "weight": 1
+      }
+    ]
+  }
+}

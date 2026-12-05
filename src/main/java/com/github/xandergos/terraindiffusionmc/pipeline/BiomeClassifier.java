@@ -1,254 +1,464 @@
 package com.github.xandergos.terraindiffusionmc.pipeline;
 
+import com.github.xandergos.terraindiffusionmc.worldgen.TDBiome;
+
+import static com.github.xandergos.terraindiffusionmc.worldgen.TDBiome.*;
+
 /**
- * Rule-based biome classifier port of _classify_biome in minecraft_api.py.
+ * Assigns the Terrain Diffusion biome set from the diffusion model's climate
+ * channels and the generated landform.
  *
- * <p>Uses fixed-seed FastNoiseLite instances for climate and elevation noise perturbations.
- * Biome IDs match the Python server's _BIOME_ID mapping.
+ * <p>Inputs per pixel:
+ * <ul>
+ *   <li>elevation (m) and slope (m/m),</li>
+ *   <li>climate: mean annual temperature (°C, already lapse-adjusted for altitude),
+ *       temperature seasonality (std of monthly means x100), annual precipitation (mm)
+ *       and precipitation seasonality (coefficient of variation, %),</li>
+ *   <li>landform: topographic position at two scales (elevation minus the local
+ *       mean, m), local relief (elevation std, m) and the fraction of sea within
+ *       about a kilometre.</li>
+ * </ul>
+ *
+ * <p>The decision order is: sea → perennial ice → coast → azonal landforms and
+ * wetlands → tree line (tundra / alpine) → zonal vegetation by aridity and
+ * temperature. Aridity uses the Köppen threshold {@code Pth = 20·T + 140}; the
+ * Mediterranean (summer-dry) signature is inferred from high precipitation
+ * seasonality with mild winters. Geological provinces (volcanic, sandstone,
+ * limestone, granite, soft sediments) and floristic realms come from cellular
+ * noise sized in real metres, so their extent does not depend on world scale.
  */
 public final class BiomeClassifier {
 
-    // Fixed-seed noise instances (matching Python's module-level _TEMP_NOISE etc.)
-    private static final FastNoiseLite TEMP_NOISE, TEMP_NOISE_FINE;
-    private static final FastNoiseLite PRECIP_NOISE;
-    private static final FastNoiseLite SNOW_NOISE, SNOW_NOISE_FINE;
+    // ------------------------------------------------------------------
+    // Tunable thresholds (metres, °C, mm, ratios)
+    // ------------------------------------------------------------------
+    static final float TREELINE_TMAX = 10.0f;     // warmest-month mean at the tree line
+    static final float ECOTONE_TMAX = 12.5f;      // forest-tundra / subalpine band
+    static final float ICE_TMAX = -0.5f;          // warmest month below this: perennial ice
+    static final float DESERT_RATIO = 0.5f;       // P / Pth
+    static final float STEPPE_RATIO = 1.0f;
+    static final float SEMIHUMID_RATIO = 1.6f;
+    static final float WETLAND_SCORE = 0.65f;
+    static final float ALPINE_ELEV = 1400f;
 
-    static {
-        TEMP_NOISE = makeFnl(12345, 1f/500f, 3, 2f, 0.5f);
-        TEMP_NOISE_FINE = makeFnl(54321, 1f/128f, 2, 2f, 0.5f);
-        PRECIP_NOISE = makeFnl(12345, 1f/500f, 5, 2f, 0.5f);
-        SNOW_NOISE = makeFnl(12345, 1f/500f, 3, 2f, 0.5f);
-        SNOW_NOISE_FINE = makeFnl(54321, 1f/128f, 2, 2f, 0.5f);
+    private static final FastNoiseLite TEMP_NOISE = fbm(12345, 3);
+    private static final FastNoiseLite MOIST_NOISE = fbm(23456, 3);
+    private static final FastNoiseLite PATCH_NOISE = fbm(34567, 2);
+    private static final FastNoiseLite DETAIL_NOISE = fbm(45678, 2);
+    private static final FastNoiseLite PROVINCE = cellular(56789);
+    private static final FastNoiseLite PROVINCE_WARP = fbm(67890, 2);
+    private static final FastNoiseLite REALM = cellular(78901);
+    private static final FastNoiseLite VOLCANIC_DETAIL = fbm(89012, 3);
+
+    private static FastNoiseLite fbm(int seed, int octaves) {
+        FastNoiseLite n = new FastNoiseLite(seed);
+        n.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+        n.SetFrequency(1f);
+        n.SetFractalType(FastNoiseLite.FractalType.FBm);
+        n.SetFractalOctaves(octaves);
+        n.SetFractalLacunarity(2f);
+        n.SetFractalGain(0.5f);
+        return n;
     }
 
-    private static FastNoiseLite makeFnl(int seed, float freq, int oct, float lac, float gain) {
-        FastNoiseLite fnl = new FastNoiseLite(seed);
-        fnl.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
-        fnl.SetFrequency(freq);
-        fnl.SetFractalType(FastNoiseLite.FractalType.FBm);
-        fnl.SetFractalOctaves(oct);
-        fnl.SetFractalLacunarity(lac);
-        fnl.SetFractalGain(gain);
-        return fnl;
+    private static FastNoiseLite cellular(int seed) {
+        FastNoiseLite n = new FastNoiseLite(seed);
+        n.SetNoiseType(FastNoiseLite.NoiseType.Cellular);
+        n.SetFrequency(1f);
+        n.SetCellularDistanceFunction(FastNoiseLite.CellularDistanceFunction.EuclideanSq);
+        n.SetCellularReturnType(FastNoiseLite.CellularReturnType.CellValue);
+        n.SetCellularJitter(0.9f);
+        return n;
     }
 
-    // Biome IDs
-    static final short PLAINS = 1, SNOWY_PLAINS = 3, DESERT = 5, SWAMP = 6;
-    static final short FOREST = 8, TAIGA = 15, SNOWY_TAIGA = 16, SAVANNA = 17;
-    static final short WINDSWEPT_HILLS = 19, JUNGLE = 23, BADLANDS = 26, MEADOW = 29;
-    static final short GROVE = 31, SNOWY_SLOPES = 32, FROZEN_PEAKS = 33, STONY_PEAKS = 35;
-    static final short WARM_OCEAN = 41, OCEAN = 44, COLD_OCEAN = 46, FROZEN_OCEAN = 48;
-    static final short FOREST_SPARSE = 108, TAIGA_SPARSE = 115, SNOWY_TAIGA_SPARSE = 116;
+    /** Geological province of a location. */
+    enum Province { ORDINARY, VOLCANIC, SANDSTONE, LIMESTONE, GRANITE, SOFT_SEDIMENT }
+
+    /** Floristic realm used to pick the regional flavour of Mediterranean scrub and temperate rainforest. */
+    enum Realm { HOLARCTIC, CAPE, AUSTRALASIAN }
 
     /**
      * Classify biomes for a grid of pixels.
      *
-     * @param elev       elevation in meters, (H, W) row-major
-     * @param climate    climate data (5, H, W) row-major or null
-     * @param i0         top-left row in world space (for noise sampling)
-     * @param j0         top-left col in world space
+     * @param elev       elevation in metres, (H, W) row-major
+     * @param climate    climate (>=4, H, W): temp °C, temp std x100, precip mm, precip CV %; may be null
+     * @param terrain    landform (4, H, W): TPI small, TPI large, relief, sea fraction; may be null
+     * @param i0         world row (block Z) of the first pixel
+     * @param j0         world column (block X) of the first pixel
      * @param elevPadded elevation with 1-pixel padding, (H+2, W+2) row-major
-     * @param H          height
-     * @param W          width
-     * @param pixelSizeM physical size of one pixel in meters
-     * @return short array (H, W) with biome IDs
+     * @param pixelSizeM size of one pixel in metres
      */
-    public static short[] classify(float[] elev, float[] climate, int i0, int j0,
-                                    float[] elevPadded, int H, int W, float pixelSizeM) {
-        short[] out = new short[H * W];
-        for (int i = 0; i < H * W; i++) out[i] = PLAINS;
-
-        if (climate == null || climate.length < 4 * H * W) {
+    public static short[] classify(float[] elev, float[] climate, float[] terrain, int i0, int j0,
+                                   float[] elevPadded, int H, int W, float pixelSizeM) {
+        int n = H * W;
+        short[] out = new short[n];
+        if (climate == null || climate.length < 4 * n) {
+            java.util.Arrays.fill(out, TEMPERATE_DECIDUOUS_FOREST.id());
             return out;
         }
-
-        // Generate Perlin noise perturbations
-        float[] tempNoise = new float[H * W];
-        float[] precipNoiseFact = new float[H * W];
-        float[] snowNoise = new float[H * W];
-
+        float[] slope = computeSlopeRatio(elevPadded, H, W, pixelSizeM);
+        Pixel p = new Pixel();
         for (int r = 0; r < H; r++) {
             for (int c = 0; c < W; c++) {
                 int idx = r * W + c;
-                float nx = j0 + c, ny = i0 + r;
-                float tnc = TEMP_NOISE.GetNoise(nx, ny);
-                float tnf = TEMP_NOISE_FINE.GetNoise(nx, ny);
-                tempNoise[idx] = 0.4f * tnc + 0.2f * tnf;
-
-                float pn = PRECIP_NOISE.GetNoise(nx, ny);
-                precipNoiseFact[idx] = 1.0f + 0.2f * pn;
-
-                float snc = SNOW_NOISE.GetNoise(nx, ny);
-                float snf = SNOW_NOISE_FINE.GetNoise(nx, ny);
-                snowNoise[idx] = 3.0f * snc + 2.0f * snf;
-            }
-        }
-
-        // Compute slope from padded elevation using Sobel (divide by pixelSizeM for ratio)
-        float[] slopeRatio = computeSlopeRatio(elevPadded, H, W, pixelSizeM);
-
-        // Process per-pixel
-        for (int r = 0; r < H; r++) {
-            for (int c = 0; c < W; c++) {
-                int idx = r * W + c;
-                float elevVal   = elev[idx];
-                float altM      = Math.max(0f, elevVal);
-                float slope     = slopeRatio[idx];
-
-                // Climate channels: [0]=temp, [1]=t_season, [2]=precip, [3]=p_cv
-                float temp     = climate[idx] + tempNoise[idx];
-                float tSeason  = climate[H * W + idx];
-                float precip   = Math.max(0f, climate[2 * H * W + idx]) * precipNoiseFact[idx];
-                float pCV      = climate[3 * H * W + idx];
-
-                // Derived climate variables
-                float tStd     = tSeason / 100f;
-                float tEff     = Math.max(0f, temp + 0.5f * tStd);
-                float pet      = Math.max(250f, 250f + 25f * tEff + 0.7f * tEff * tEff);
-                float aridity  = precip / Math.max(1f, pet);
-                float seasonPenalty = 1f - 0.35f * Math.min(1f, pCV / 100f);
-                float treeMoisture = aridity * seasonPenalty;
-
-                // Growing season
-                float amplitude = tStd * 1.414f;
-                float growingSeason;
-                if (amplitude < 0.1f) {
-                    growingSeason = temp > 5f ? 365f : 0f;
-                } else {
-                    float x = (5f - temp) / amplitude;
-                    if (x <= -1f) growingSeason = 365f;
-                    else if (x >= 1f) growingSeason = 0f;
-                    else growingSeason = 365f * (0.5f - (float) Math.asin(Math.max(-1f, Math.min(1f, x))) / (float) Math.PI);
-                }
-
-                float gsFactor = Math.max(0f, Math.min(1f, (growingSeason - 60f) / (150f - 60f)));
-                float effTreeMoisture = treeMoisture * gsFactor;
-
-                // Slope-dependent bare threshold
-                float moistureFactor = Math.max(0f, Math.min(1f, (treeMoisture - 0.35f) / 0.45f));
-                float bareThreshold = 0.7f + (1.19f - 0.7f) * moistureFactor;
-
-                // Tree coverage classification
-                boolean treesNone = effTreeMoisture < 0.2f;
-                boolean tooArid   = treeMoisture < 0.05f;
-                boolean tooCold   = growingSeason < 60f;
-                boolean barren    = tooArid || tooCold;
-                boolean treesSparse    = !treesNone && effTreeMoisture < 0.5f;
-                boolean treesForest    = !treesNone && effTreeMoisture >= 0.5f && effTreeMoisture < 0.8f;
-                boolean treesDense     = !treesNone && effTreeMoisture >= 0.8f && effTreeMoisture < 1.3f;
-                boolean treesRainforest = !treesNone && effTreeMoisture >= 1.3f;
-
-                // Slope overrides
-                boolean slopeMedium = slope >= 0.62f && slope < bareThreshold;
-                boolean slopeBare   = slope >= bareThreshold;
-                if (slopeMedium) {
-                    if (treesForest || treesDense || treesRainforest) { treesSparse = true; }
-                    treesForest = treesForest && false; treesDense = false; treesRainforest = false;
-                }
-                if (slopeBare) {
-                    treesNone = true; treesSparse = false; treesForest = false;
-                    treesDense = false; treesRainforest = false;
-                }
-
-                // Snow classification
-                float snowTemp = temp + snowNoise[idx];
-                boolean isSteep = slope > 0.78f;
-                boolean hasSnow = snowTemp < 0f && precip > 150f && !isSteep;
-
-                // Elevation/temp bands
-                boolean isOcean   = elevVal < 0f;
-                boolean mountains = altM > 2500f;
-                boolean lowland   = altM < 200f;
-                boolean frozen    = temp < -5f;
-                boolean cold      = temp >= -5f && temp < 5f;
-                boolean cool      = temp >= 5f  && temp < 12f;
-                boolean temperate = temp >= 12f && temp < 20f;
-                boolean warm      = temp >= 20f && temp < 26f;
-                boolean hot       = temp >= 26f;
-
-                short biome = PLAINS;
-
-                if (isOcean) {
-                    if (frozen) biome = FROZEN_OCEAN;
-                    else if (cold) biome = COLD_OCEAN;
-                    else if (warm || hot) biome = WARM_OCEAN;
-                    else biome = OCEAN;
-                } else if (mountains) {
-                    if (slopeBare) {
-                        biome = hasSnow ? FROZEN_PEAKS : STONY_PEAKS;
-                    } else if (hasSnow) {
-                        if (treesNone) biome = SNOWY_SLOPES;
-                        else if (treesSparse || treesForest) biome = SNOWY_TAIGA_SPARSE;
-                        else biome = SNOWY_TAIGA;
-                    } else if (treesNone) {
-                        if (barren) biome = WINDSWEPT_HILLS;
-                        else if (treeMoisture < 0.35f || precip < 350f) biome = GROVE;
-                        else biome = PLAINS;
-                    } else if (treesSparse || treesForest) {
-                        biome = TAIGA_SPARSE;
-                    } else {
-                        biome = TAIGA;
-                    }
-                } else {
-                    // Lowland/midland
-                    if (hasSnow && treesNone) {
-                        biome = SNOWY_PLAINS;
-                    } else if (hasSnow) {
-                        biome = (treesSparse || treesForest) ? SNOWY_TAIGA_SPARSE : SNOWY_TAIGA;
-                    } else if (treesNone) {
-                        if (warm || hot) biome = DESERT;
-                        else if (barren && !lowland && (cold || cool || temperate)) biome = GROVE;
-                        else if (treeMoisture < 0.35f || precip < 350f) biome = GROVE;
-                        else biome = PLAINS;
-                    } else if (treesSparse || treesForest) {
-                        if (hot) biome = JUNGLE;
-                        else if (warm && treesSparse && !slopeMedium) biome = SAVANNA;
-                        else if (warm && treesForest) biome = FOREST_SPARSE;
-                        else if (temperate) biome = FOREST_SPARSE;
-                        else biome = TAIGA_SPARSE;
-                    } else if (treesDense) {
-                        if (hot) biome = JUNGLE;
-                        else if (warm && lowland) biome = SWAMP;
-                        else if (cool || cold) biome = TAIGA;
-                        else biome = FOREST;
-                    } else { // rainforest
-                        if (hot || (warm && temp >= 18f && tStd < 5f)) biome = JUNGLE;
-                        else if (lowland) biome = SWAMP;
-                        else if (cool || cold) biome = TAIGA;
-                        else biome = FOREST;
-                    }
-                }
-
-                // Bare slope override for lowland/non-mountain cliffs
-                if (slopeBare && !isOcean && !mountains) {
-                    biome = hasSnow ? FROZEN_PEAKS : STONY_PEAKS;
-                }
-
-                out[idx] = biome;
+                double mx = (double) (j0 + c) * pixelSizeM;   // world position in metres
+                double mz = (double) (i0 + r) * pixelSizeM;
+                p.set(elev[idx], slope[idx], climate, terrain, idx, n, mx, mz, pixelSizeM);
+                out[idx] = classifyPixel(p).id();
             }
         }
         return out;
     }
 
-    private static float[] computeSlopeRatio(float[] elevPadded, int H, int W, float pixelSizeM) {
-        // Sobel kernels / 8 applied to (H+2, W+2) padded array → (H, W) output
+    /** Backwards-compatible entry without landform input. */
+    public static short[] classify(float[] elev, float[] climate, int i0, int j0,
+                                   float[] elevPadded, int H, int W, float pixelSizeM) {
+        return classify(elev, climate, null, i0, j0, elevPadded, H, W, pixelSizeM);
+    }
+
+    // ------------------------------------------------------------------
+    // Per-pixel state
+    // ------------------------------------------------------------------
+
+    static final class Pixel {
+        float elev, slope, t, tStd, tMax, tMin, p, pCv, pth, dry;
+        float tpiS, tpiL, relief, sea;
+        float patch, detail;
+        double mx, mz;
+        float pixelSizeM;
+        Province province;
+        Realm realm;
+        float volcanic;
+
+        void set(float elev, float slope, float[] climate, float[] terrain, int idx, int n,
+                 double mx, double mz, float pixelSizeM) {
+            this.elev = elev;
+            this.slope = slope;
+            this.mx = mx;
+            this.mz = mz;
+            this.pixelSizeM = pixelSizeM;
+            // climate, gently perturbed so zone borders are irregular rather than iso-lines
+            float tNoise = TEMP_NOISE.GetNoise((float) (mx / 9000.0), (float) (mz / 9000.0));
+            float mNoise = MOIST_NOISE.GetNoise((float) (mx / 7000.0), (float) (mz / 7000.0));
+            this.t = climate[idx] + 0.8f * tNoise;
+            this.tStd = Math.max(0f, climate[n + idx] / 100f);
+            this.p = Math.max(0f, climate[2 * n + idx]) * (1f + 0.12f * mNoise);
+            this.pCv = climate[3 * n + idx];
+            float amp = 1.414f * tStd;
+            this.tMax = t + amp;
+            this.tMin = t - amp;
+            this.pth = 20f * Math.max(t, 0f) + 140f;
+            this.dry = p / pth;
+            if (terrain != null && terrain.length >= 4 * n) {
+                this.tpiS = terrain[idx];
+                this.tpiL = terrain[n + idx];
+                this.relief = terrain[2 * n + idx];
+                this.sea = terrain[3 * n + idx];
+            } else {
+                this.tpiS = 0f; this.tpiL = 0f; this.relief = 0f; this.sea = elev < 0f ? 1f : 0f;
+            }
+            this.patch = PATCH_NOISE.GetNoise((float) (mx / 2500.0), (float) (mz / 2500.0));
+            this.detail = DETAIL_NOISE.GetNoise((float) (mx / 700.0), (float) (mz / 700.0));
+            this.province = province(mx, mz);
+            this.realm = realm(mx, mz);
+            this.volcanic = VOLCANIC_DETAIL.GetNoise((float) (mx / 3000.0), (float) (mz / 3000.0));
+        }
+
+        boolean mediterranean() {
+            return t >= 9f && t <= 21f && tMin > -1.5f && tStd >= 2.0f && tStd <= 8.5f
+                    && pCv >= 48f && p < 1300f;
+        }
+
+        boolean tropical() {
+            return t >= 19f && tMin >= 14f;
+        }
+
+        boolean montane() {
+            return elev > ALPINE_ELEV || (elev > 800f && relief > 160f);
+        }
+
+        boolean coastalAir() {
+            return sea > 0.002f;
+        }
+    }
+
+    static Province province(double mx, double mz) {
+        float wx = (float) (mx / 1000.0), wz = (float) (mz / 1000.0);
+        float warp = 6f * PROVINCE_WARP.GetNoise(wx / 18f, wz / 18f);
+        float v = PROVINCE.GetNoise((wx + warp) / 22f, (wz - warp) / 22f);   // ~22 km cells
+        if (v < -0.84f) return Province.VOLCANIC;
+        if (v < -0.62f) return Province.SANDSTONE;
+        if (v < -0.36f) return Province.LIMESTONE;
+        if (v < -0.12f) return Province.GRANITE;
+        if (v < 0.06f) return Province.SOFT_SEDIMENT;
+        return Province.ORDINARY;
+    }
+
+    static Realm realm(double mx, double mz) {
+        float v = REALM.GetNoise((float) (mx / 600000.0), (float) (mz / 600000.0));   // ~600 km cells
+        if (v < -0.4f) return Realm.CAPE;
+        if (v < 0.1f) return Realm.AUSTRALASIAN;
+        return Realm.HOLARCTIC;
+    }
+
+    // ------------------------------------------------------------------
+    // Decision tree
+    // ------------------------------------------------------------------
+
+    static TDBiome classifyPixel(Pixel x) {
+        if (x.elev < 0f) return sea(x);
+
+        // perennial ice
+        if (x.tMax < ICE_TMAX) {
+            if (x.slope > 0.6f || (x.tpiS > 60f && x.slope > 0.3f)) return NUNATAKS;
+            if (x.montane() && x.t > -14f) return ALPINE_GLACIER;
+            return ICE_SHEET;
+        }
+
+        TDBiome coast = coast(x);
+        if (coast != null) return coast;
+
+        TDBiome azonal = azonal(x);
+        if (azonal != null) return azonal;
+
+        // tree line
+        if (x.tMax < TREELINE_TMAX) return treeless(x);
+        if (x.tMax < ECOTONE_TMAX) {
+            if (x.montane()) {
+                if (x.slope > 0.75f) return ALPINE_SCREE;
+                if (x.dry < 0.8f) return ALPINE_STEPPE;
+                return x.patch + 0.25f * x.detail > 0.1f ? SUBALPINE_MEADOW : SUBALPINE_FOREST;
+            }
+            if (x.dry < 0.6f) return COLD_STEPPE;
+            return FOREST_TUNDRA;
+        }
+        return zonal(x);
+    }
+
+    static TDBiome sea(Pixel x) {
+        if (x.t < -12f && x.elev > -700f) return ICE_SHELF;
+        if (x.t < -4f) return PACK_ICE;
+        if (x.t < 3f) return POLAR_SEA;
+        if (x.t < 11f) return COLD_SEA;
+        if (x.t < 20f) return TEMPERATE_SEA;
+        if (x.elev > -70f && x.t >= 22f && x.patch + 0.4f * x.detail > -0.05f) return CORAL_REEF;
+        return TROPICAL_SEA;
+    }
+
+    static TDBiome coast(Pixel x) {
+        if (!x.coastalAir()) return null;
+        float beachElev = Math.max(4f, Math.min(24f, 0.7f * x.pixelSizeM));
+        if (x.slope > 0.4f && x.elev < 160f && x.sea > 0.03f) return SEA_CLIFFS;
+        if (x.elev < beachElev * 1.6f && x.slope < 0.05f) {
+            // sheltered tidal flats: mangroves (frost-free) and salt marsh
+            boolean sheltered = x.detail + 0.6f * x.patch > 0.05f;
+            if (x.tMin > 13f && x.t >= 20f && x.p > 700f && sheltered) return MANGROVE_FOREST;
+            if (x.t >= 3f && x.t < 21f && x.dry > 0.7f && sheltered && x.slope < 0.025f) return SALT_MARSH;
+        }
+        if (x.elev < beachElev && x.slope < 0.12f) {
+            if (x.t < -6f) return null;    // frozen coasts take the land biome
+            boolean shingle = x.t < 8f || x.province == Province.GRANITE || (x.relief > 80f && x.detail > 0.25f);
+            return shingle ? SHINGLE_BEACH : SANDY_BEACH;
+        }
+        return null;
+    }
+
+    static TDBiome azonal(Pixel x) {
+        boolean flat = x.slope < 0.03f;
+        boolean veryFlat = x.slope < 0.012f;
+
+        // ---- volcanic provinces ----
+        if (x.province == Province.VOLCANIC && x.tMax > 6f) {
+            if (x.volcanic > 0.55f && x.slope < 0.25f) return GEOTHERMAL_FIELDS;
+            if (x.slope < 0.12f && x.volcanic > 0.15f && x.volcanic <= 0.55f && x.dry < 3.5f) return LAVA_TUBES;
+            if (x.slope < 0.3f && x.dry < 3.0f) return BASALT_PLAINS;
+        }
+
+        // ---- arid landforms ----
+        if (x.dry < 0.45f && veryFlat && x.tpiL < -6f && x.tMax > 8f) return SALT_FLATS;
+        if (x.dry < 0.6f && x.slope >= 0.02f && x.slope < 0.12f && x.relief > 110f && x.tpiL > -60f && x.tpiL < 15f
+                && x.tMax > 12f) return ALLUVIAL_FAN;
+
+        // ---- sandstone and soft-sediment country ----
+        if (x.province == Province.SANDSTONE && x.dry < 0.85f && x.t > 4f && x.elev > 600f && x.slope < 0.3f)
+            return SLOT_CANYONS;
+        if ((x.province == Province.SOFT_SEDIMENT || x.province == Province.SANDSTONE)
+                && x.dry < 0.95f && x.t > 5f && x.slope > 0.07f) return BADLANDS;
+
+        // ---- inselbergs: isolated steep domes rising from plains ----
+        if (x.tpiL > 70f && x.slope > 0.22f && x.t > 11f && x.dry < 1.8f && x.relief < 260f
+                && (x.province == Province.GRANITE || x.province == Province.SANDSTONE || x.detail > 0.35f))
+            return INSELBERGS;
+
+        // ---- limestone karst ----
+        if (x.province == Province.LIMESTONE && x.dry > 1.1f && x.t > 9f && x.tMax > 16f
+                && (x.tpiS > 4f || x.slope > 0.06f)) return KARST_STONE_FOREST;
+
+        // ---- wetlands in flat depressions ----
+        if (flat && x.tMax >= TREELINE_TMAX) {
+            float wet = (x.dry - 1.2f) * 0.6f - 0.025f * x.tpiL - 0.05f * x.tpiS + 0.35f * x.patch
+                    + (x.coastalAir() ? 0.25f : 0f) - 6f * x.slope;
+            if (wet > WETLAND_SCORE) return wetland(x, wet);
+        }
+
+        // ---- riparian gallery forest in dry-land valley bottoms ----
+        if (x.dry >= 0.3f && x.dry < 1.1f && x.t > 4f && x.tpiL < -25f && x.tpiS < -4f && x.slope < 0.08f
+                && x.relief > 35f) return RIPARIAN_FOREST;
+        return null;
+    }
+
+    static TDBiome wetland(Pixel x, float wet) {
+        boolean seasonal = x.pCv > 60f;
+        if (x.t < 4f || x.tMax < 15f) {
+            return x.province == Province.LIMESTONE || x.detail > 0.35f ? FEN : PEAT_BOG;
+        }
+        if (x.t < 12f) {
+            if (x.province == Province.LIMESTONE || x.detail > 0.3f) return FEN;
+            if (wet < WETLAND_SCORE + 0.3f) return WET_MEADOW;
+            return x.dry > 2.2f && x.tStd < 6f ? PEAT_BOG : FRESHWATER_MARSH;
+        }
+        if (x.tropical()) {
+            if (seasonal) return x.t > 22f ? FLOODED_SAVANNA : FLOODED_GRASSLAND;
+            return DEEPWATER_SWAMP;
+        }
+        if (x.t >= 15f && x.p > 1100f && wet > WETLAND_SCORE + 0.25f) return DEEPWATER_SWAMP;
+        if (x.dry < 1.8f) return FLOODED_GRASSLAND;
+        if (wet < WETLAND_SCORE + 0.2f) return WET_MEADOW;
+        return FRESHWATER_MARSH;
+    }
+
+    static TDBiome treeless(Pixel x) {
+        boolean alpine = x.montane() || x.tStd < 4f;
+        if (alpine) {
+            if (x.slope > 0.7f) return ALPINE_SCREE;
+            if (x.tStd < 4.5f && x.t > 0f && x.elev > 3000f) {           // tropical high Andes / Altiplano
+                if (x.dry < 0.9f) return PUNA_DESERT;
+                return ALPINE_TUNDRA;
+            }
+            if (x.dry < 0.75f) return x.dry < 0.35f && x.elev > 3000f ? PUNA_DESERT : ALPINE_STEPPE;
+            if (x.tMax < 3f) return x.slope > 0.35f ? ALPINE_SCREE : ALPINE_TUNDRA;
+            return ALPINE_TUNDRA;
+        }
+        if (x.p < 250f && x.tMax < 6f) return POLAR_DESERT;
+        if (x.tMax < 5f) return HIGH_ARCTIC_TUNDRA;
+        if (x.dry < 0.5f) return x.t < -8f ? POLAR_DESERT : COLD_STEPPE;
+        return SHRUB_TUNDRA;
+    }
+
+    static TDBiome zonal(Pixel x) {
+        if (x.dry < DESERT_RATIO) return desert(x);
+        if (x.dry < STEPPE_RATIO) return semiArid(x);
+        if (x.dry < SEMIHUMID_RATIO) return semiHumid(x);
+        return humid(x);
+    }
+
+    static TDBiome desert(Pixel x) {
+        if (x.elev > 3000f && x.tStd < 5f && x.t < 14f) return PUNA_DESERT;
+        if (x.t < -2f) return POLAR_DESERT;
+        boolean coastalFog = x.coastalAir() || (x.tStd < 4f && x.t > 12f && x.t < 24f && x.elev < 500f);
+        if (coastalFog && x.t > 8f) return COASTAL_DESERT;
+        if (x.tMin < 2f || x.t < 15f) return COLD_DESERT;
+        return HOT_DESERT;
+    }
+
+    static TDBiome semiArid(Pixel x) {
+        if (x.mediterranean()) {
+            switch (x.realm) {
+                case CAPE: return FYNBOS;
+                case AUSTRALASIAN: return MALLEE;
+                default:
+                    if (x.coastalAir() || x.tStd < 4f) return COASTAL_SAGE_SCRUB;
+                    if (x.t > 17f || x.dry < 0.7f) return DESERT_CHAPARRAL;
+                    return x.elev > 1300f ? MONTANE_CHAPARRAL : CHAMISE_CHAPARRAL;
+            }
+        }
+        if (x.tropical()) return THORN_SAVANNA;
+        if (x.elev > 2600f || (x.montane() && x.t < 5f)) return ALPINE_STEPPE;
+        if (x.t >= 16f) return x.realm == Realm.AUSTRALASIAN && x.t < 20f ? MALLEE : WARM_STEPPE;
+        if (x.elev > 1300f && x.elev < 2700f && x.t > 5f && x.t < 14f && x.dry > 0.7f && x.relief > 50f)
+            return PINYON_JUNIPER_WOODLAND;
+        if (x.t > 4f && x.t < 12f && x.tMin < -3f && x.pCv < 45f) return SHRUB_STEPPE;
+        if (x.t >= 7f && x.tStd > 6f) return SHORTGRASS_PRAIRIE;
+        return COLD_STEPPE;
+    }
+
+    static TDBiome semiHumid(Pixel x) {
+        if (x.mediterranean()) {
+            switch (x.realm) {
+                case CAPE: return FYNBOS;
+                case AUSTRALASIAN: return x.dry < 1.25f ? MALLEE : MEDITERRANEAN_WOODLAND;
+                default:
+                    if (x.elev > 1300f) return MONTANE_CHAPARRAL;
+                    if ((x.coastalAir() || x.tStd < 4f) && x.t < 17f) return MARITIME_CHAPARRAL;
+                    return x.patch > 0.05f ? CHAMISE_CHAPARRAL : MEDITERRANEAN_WOODLAND;
+            }
+        }
+        if (x.tropical()) {
+            if (x.elev > 1500f) return MONTANE_SAVANNA;
+            return x.dry < 1.25f ? OPEN_SAVANNA : WOODED_SAVANNA;
+        }
+        if (x.t >= 15f) {
+            if (x.tMin > 6f) return x.dry < 1.3f ? OPEN_SAVANNA : WOODED_SAVANNA;
+            return x.dry < 1.3f ? MIXED_GRASS_PRAIRIE : TALLGRASS_PRAIRIE;
+        }
+        if (x.montane()) return x.tMax < 15f ? SUBALPINE_FOREST : MONTANE_CONIFER_FOREST;
+        if (x.t >= 3f) {
+            if (x.tStd > 7f) return x.dry < 1.3f ? MIXED_GRASS_PRAIRIE : TALLGRASS_PRAIRIE;
+            return x.t >= 7f ? TEMPERATE_DECIDUOUS_FOREST : HEMIBOREAL_FOREST;
+        }
+        return BOREAL_FOREST;
+    }
+
+    static TDBiome humid(Pixel x) {
+        if (x.tropical()) {
+            if (x.montane() && x.dry > 2.0f && x.t < 23f) return CLOUD_FOREST;
+            if (x.pCv > 75f || x.dry < 2.3f) return MONSOON_FOREST;
+            return TROPICAL_RAINFOREST;
+        }
+        if (x.t >= 14f) {
+            if (x.montane() && x.dry > 2.5f) return CLOUD_FOREST;
+            if (x.dry > 3.0f && x.tStd < 5f && x.t < 17f) return VALDIVIAN_RAINFOREST;
+            if (x.mediterranean()) return MEDITERRANEAN_WOODLAND;
+            return SUBTROPICAL_EVERGREEN_FOREST;
+        }
+        if (x.t >= 4f) {
+            if (x.dry > 3.0f && x.tStd < 6.5f) {
+                if (x.realm != Realm.HOLARCTIC && x.t >= 8f) return VALDIVIAN_RAINFOREST;
+                if (x.t >= 9f && x.tStd < 4.5f && x.pCv > 50f) return REDWOOD_RAINFOREST;
+                return PERHUMID_RAINFOREST;
+            }
+            if (x.mediterranean() && x.t >= 10f) {
+                return x.coastalAir() && x.tStd < 4.5f ? REDWOOD_RAINFOREST : MEDITERRANEAN_WOODLAND;
+            }
+            if (x.tStd < 5.5f && x.tMax < 16.5f && x.dry > 1.8f && x.elev > 150f && x.elev < 1100f
+                    && x.tpiS > -2f && x.patch > -0.15f) return HEATHLAND;
+            if (x.montane()) return x.tMax < 15f ? SUBALPINE_FOREST : MONTANE_CONIFER_FOREST;
+            return x.t >= 7f ? TEMPERATE_DECIDUOUS_FOREST : HEMIBOREAL_FOREST;
+        }
+        if (x.dry > 3.0f && x.tStd < 7f) return BOREAL_RAINFOREST;
+        if (x.montane()) return SUBALPINE_FOREST;
+        if (x.tMax >= 17f && x.t >= 1.5f) return HEMIBOREAL_FOREST;
+        return BOREAL_FOREST;
+    }
+
+    // ------------------------------------------------------------------
+
+    static float[] computeSlopeRatio(float[] elevPadded, int H, int W, float pixelSizeM) {
         float[] slope = new float[H * W];
-        int PW = W + 2;
-        float[] sx = {-1,0,1, -2,0,2, -1,0,1};
-        float[] sy = {-1,-2,-1, 0,0,0, 1,2,1};
+        int pw = W + 2;
         for (int r = 0; r < H; r++) {
             for (int c = 0; c < W; c++) {
-                float dx = 0, dy = 0;
-                for (int kr = 0; kr < 3; kr++)
-                    for (int kc = 0; kc < 3; kc++) {
-                        float v = elevPadded[(r + kr) * PW + (c + kc)];
-                        dx += v * sx[kr * 3 + kc];
-                        dy += v * sy[kr * 3 + kc];
-                    }
-                dx /= 8f; dy /= 8f;
+                int b = r * pw + c;
+                float a00 = elevPadded[b], a01 = elevPadded[b + 1], a02 = elevPadded[b + 2];
+                float a10 = elevPadded[b + pw], a12 = elevPadded[b + pw + 2];
+                float a20 = elevPadded[b + 2 * pw], a21 = elevPadded[b + 2 * pw + 1], a22 = elevPadded[b + 2 * pw + 2];
+                float dx = ((a02 + 2 * a12 + a22) - (a00 + 2 * a10 + a20)) / 8f;
+                float dy = ((a20 + 2 * a21 + a22) - (a00 + 2 * a01 + a02)) / 8f;
                 slope[r * W + c] = (float) Math.sqrt(dx * dx + dy * dy) / pixelSizeM;
             }
         }
         return slope;
     }
+
+    private BiomeClassifier() {}
 }

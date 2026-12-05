@@ -1,0 +1,17 @@
+{
+  "feature": "terrain-diffusion-mc:tree/acacia_wide",
+  "placement": [
+    {
+      "type": "minecraft:block_predicate_filter",
+      "predicate": {
+        "type": "minecraft:matching_block_tag",
+        "tag": "terrain-diffusion-mc:tree_soil",
+        "offset": [
+          0,
+          -1,
+          0
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/miombo",
+        "weight": 5
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/acacia",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/acacia_wide",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/baobab",
+        "weight": 1
+      }
+    ]
+  }
+}

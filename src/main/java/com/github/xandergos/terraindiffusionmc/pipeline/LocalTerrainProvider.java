@@ -247,12 +247,19 @@ public final class LocalTerrainProvider {
     private HeightmapData handle1x(int i1, int j1, int i2, int j2) {
         int H = i2 - i1, W = j2 - j1;
 
-        float[] elevPadded = pipeline.get(i1 - 1, j1 - 1, i2 + 1, j2 + 1, false)[0];
+        // Landform metrics need a wide elevation window; the slope stencil needs 1 pixel.
+        int P = LandformMetrics.PAD;
+        int bH = H + 2 * P, bW = W + 2 * P;
+        float[] elevBig = pipeline.get(i1 - P, j1 - P, i2 + P, j2 + P, false)[0];
+        float[] terrain = cropChannels(LandformMetrics.compute(elevBig, bH, bW), LandformMetrics.CHANNELS,
+                bH, bW, P, P, H, W);
+        float[] elevPadded = cropChannels(elevBig, 1, bH, bW, P - 1, P - 1, H + 2, W + 2);
+
         float[][] out = pipeline.get(i1, j1, i2, j2, true);
         float[] elevFlat = out[0];
         float[] climate  = out[1];
 
-        short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION);
+        short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, terrain, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION);
         return buildHeightmapData(elevFlat, biomeFlat, H, W);
     }
 
@@ -298,7 +305,16 @@ public final class LocalTerrainProvider {
 
         float[] elevOut = addElevationNoise(elevSmooth, elevPadded, i1, j1, H, W, pixelSizeM);
 
-        short[] biomeFlat = BiomeClassifier.classify(elevSmooth, climate, i1, j1, elevPadded, H, W, pixelSizeM);
+        // Landform metrics on a wider native window, cropped to the 2-pixel window above and upsampled alike.
+        int P = LandformMetrics.PAD;
+        int bH = (i2n - i1n) + 2 * P, bW = (j2n - j1n) + 2 * P;
+        float[] elevBig = pipeline.get(i1n - P, j1n - P, i2n + P, j2n + P, false)[0];
+        float[] landBig = LandformMetrics.compute(elevBig, bH, bW);
+        float[] landNative = cropChannels(landBig, LandformMetrics.CHANNELS, bH, bW, P - 2, P - 2, nH, nW);
+        float[] terrain = upsampleChannels(landNative, LandformMetrics.CHANNELS, nH, nW, cropI1, cropJ1, H, W,
+                nH * scale, nW * scale);
+
+        short[] biomeFlat = BiomeClassifier.classify(elevSmooth, climate, terrain, i1, j1, elevPadded, H, W, pixelSizeM);
         return buildHeightmapData(elevOut, biomeFlat, H, W);
     }
 
@@ -356,8 +372,14 @@ public final class LocalTerrainProvider {
                                             int cropI1, int cropJ1, int H, int W,
                                             int scale, int upH, int upW) {
         if (climNative == null) return null;
-        float[] result = new float[4 * H * W];
-        for (int ch = 0; ch < 4; ch++) {
+        return upsampleChannels(climNative, 4, nH, nW, cropI1, cropJ1, H, W, upH, upW);
+    }
+
+    /** Bilinearly upsample the first {@code channels} planes of a (C, nH, nW) array and crop to (channels, H, W). */
+    private static float[] upsampleChannels(float[] climNative, int channels, int nH, int nW,
+                                            int cropI1, int cropJ1, int H, int W, int upH, int upW) {
+        float[] result = new float[channels * H * W];
+        for (int ch = 0; ch < channels; ch++) {
             float[][] chNative = new float[nH][nW];
             for (int r = 0; r < nH; r++)
                 System.arraycopy(climNative, ch * nH * nW + r * nW, chNative[r], 0, nW);
@@ -367,6 +389,17 @@ public final class LocalTerrainProvider {
                     result[ch * H * W + r * W + c] = chUp[cropI1 + r][cropJ1 + c];
         }
         return result;
+    }
+
+    /** Crop a (C, srcH, srcW) row-major array to (C, H, W) starting at (r0, c0). */
+    private static float[] cropChannels(float[] src, int channels, int srcH, int srcW, int r0, int c0, int H, int W) {
+        float[] out = new float[channels * H * W];
+        for (int ch = 0; ch < channels; ch++) {
+            int so = ch * srcH * srcW, oo = ch * H * W;
+            for (int r = 0; r < H; r++)
+                System.arraycopy(src, so + (r0 + r) * srcW + c0, out, oo + r * W, W);
+        }
+        return out;
     }
 
     private static float[] cropFlat(float[][] src, int r0, int c0, int H, int W, int srcH, int srcW) {

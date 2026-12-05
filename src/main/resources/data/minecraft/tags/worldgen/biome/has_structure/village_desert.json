@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:desert_chaparral",
+    "terrain-diffusion-mc:hot_desert",
+    "terrain-diffusion-mc:cold_desert",
+    "terrain-diffusion-mc:pinyon_juniper_woodland"
+  ]
+}

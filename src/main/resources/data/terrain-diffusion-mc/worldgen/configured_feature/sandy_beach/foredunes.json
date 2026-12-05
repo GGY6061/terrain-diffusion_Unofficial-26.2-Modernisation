@@ -1,0 +1,12 @@
+{
+  "type": "terrain-diffusion-mc:dunes",
+  "config": {
+    "biome": "terrain-diffusion-mc:sandy_beach",
+    "max_height": 2,
+    "wavelength": 20.0,
+    "coverage": 0.5,
+    "block": {
+      "Name": "minecraft:sand"
+    }
+  }
+}

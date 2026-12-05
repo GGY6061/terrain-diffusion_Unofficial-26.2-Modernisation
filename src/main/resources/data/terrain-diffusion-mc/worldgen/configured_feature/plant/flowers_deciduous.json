@@ -1,0 +1,34 @@
+{
+  "type": "minecraft:simple_block",
+  "config": {
+    "to_place": {
+      "type": "minecraft:weighted_state_provider",
+      "entries": [
+        {
+          "data": {
+            "Name": "minecraft:lily_of_the_valley"
+          },
+          "weight": 3
+        },
+        {
+          "data": {
+            "Name": "minecraft:azure_bluet"
+          },
+          "weight": 2
+        },
+        {
+          "data": {
+            "Name": "minecraft:white_tulip"
+          },
+          "weight": 1
+        },
+        {
+          "data": {
+            "Name": "minecraft:dandelion"
+          },
+          "weight": 1
+        }
+      ]
+    }
+  }
+}

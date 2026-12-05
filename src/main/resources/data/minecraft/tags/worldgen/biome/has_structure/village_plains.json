@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:coastal_sage_scrub",
+    "terrain-diffusion-mc:fynbos",
+    "terrain-diffusion-mc:cold_steppe",
+    "terrain-diffusion-mc:shortgrass_prairie",
+    "terrain-diffusion-mc:shrub_steppe",
+    "terrain-diffusion-mc:temperate_deciduous_forest",
+    "terrain-diffusion-mc:tallgrass_prairie",
+    "terrain-diffusion-mc:wet_meadow",
+    "terrain-diffusion-mc:heathland",
+    "terrain-diffusion-mc:subalpine_meadow",
+    "terrain-diffusion-mc:mediterranean_woodland",
+    "terrain-diffusion-mc:mixed_grass_prairie"
+  ]
+}

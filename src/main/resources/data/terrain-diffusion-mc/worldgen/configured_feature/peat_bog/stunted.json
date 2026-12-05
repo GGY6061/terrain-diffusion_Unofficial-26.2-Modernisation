@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/spruce_stunted",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/pine_twisted",
+        "weight": 1
+      }
+    ]
+  }
+}

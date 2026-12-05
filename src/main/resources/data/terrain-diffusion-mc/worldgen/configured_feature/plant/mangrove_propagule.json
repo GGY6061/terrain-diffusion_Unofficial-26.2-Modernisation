@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:simple_block",
+  "config": {
+    "to_place": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "minecraft:mangrove_propagule",
+        "Properties": {
+          "age": "4",
+          "hanging": "false",
+          "stage": "0",
+          "waterlogged": "true"
+        }
+      }
+    }
+  }
+}

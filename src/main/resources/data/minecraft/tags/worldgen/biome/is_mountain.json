@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:montane_chaparral",
+    "terrain-diffusion-mc:cloud_forest",
+    "terrain-diffusion-mc:alpine_steppe",
+    "terrain-diffusion-mc:puna_desert",
+    "terrain-diffusion-mc:subalpine_meadow",
+    "terrain-diffusion-mc:alpine_tundra",
+    "terrain-diffusion-mc:montane_savanna",
+    "terrain-diffusion-mc:nunataks",
+    "terrain-diffusion-mc:alpine_scree",
+    "terrain-diffusion-mc:alpine_glacier",
+    "terrain-diffusion-mc:subalpine_forest",
+    "terrain-diffusion-mc:montane_conifer_forest"
+  ]
+}
