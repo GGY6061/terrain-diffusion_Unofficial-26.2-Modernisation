@@ -39,9 +39,11 @@ final class RiverCarver {
      * Carves the rivers into {@code elev} (metres; H x W block pixels starting at block row i0 and
      * column j0) in place.
      *
+     * @param router the world's river courses, or null for a world without rivers
      * @return water and current per pixel, or null when no river water lies in the window
      */
     static Result carve(float[] elev, int H, int W, int i0, int j0, int scale, RiverRouter router) {
+        if (router == null) return null;
         float bm = RES / scale;    // metres per block
         int ci0 = Math.floorDiv(Math.floorDiv(i0, scale), HydroNetwork.CELL);
         int ci1 = Math.floorDiv(Math.floorDiv(i0 + H - 1, scale), HydroNetwork.CELL);

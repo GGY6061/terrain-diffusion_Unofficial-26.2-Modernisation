@@ -637,6 +637,10 @@
         <button id="mode-elevation">Elevation</button>
         <button id="mode-temperature">Temperature</button>
         <button id="mode-biome">Biomes</button>
+        <label class="toggle-label" id="rivers-label" title="Rivers and lakes as the game carves them">
+          <input type="checkbox" id="rivers-enable" checked>
+          Rivers
+        </label>
         <span class="panel-info" id="detail-info">click coarse map to load</span>
       </div>
       <div class="nav-grid">
@@ -691,6 +695,7 @@
     detailPanI: 0,
     detailPanJ: 0,
     detailMode: 'relief',
+    showRivers: true,
     detailBiomes: null,
     biomeInfo: {},
     players: [],
@@ -883,7 +888,7 @@
 
   function detailUrl() {
     const { seed, detailCI: ci, detailCJ: cj, detailPanI: pi, detailPanJ: pj, detailMode: mode } = state;
-    return `/api/detail.png?ci=${ci}&cj=${cj}&detail_size=${DETAIL_SIZE}&pan_i=${pi}&pan_j=${pj}&mode=${mode}&_s=${seed}`;
+    return `/api/detail.png?ci=${ci}&cj=${cj}&detail_size=${DETAIL_SIZE}&pan_i=${pi}&pan_j=${pj}&mode=${mode}&rivers=${state.showRivers ? 1 : 0}&_s=${seed}`;
   }
 
   // ── Load helpers ──
@@ -1024,14 +1029,17 @@
     if (state.detailCI === null) return;
     const { detailCI: ci, detailCJ: cj, detailPanI: pi, detailPanJ: pj, seed } = state;
     try {
-      const res = await fetch(`/api/detail_raw?ci=${ci}&cj=${cj}&detail_size=${DETAIL_SIZE}&pan_i=${pi}&pan_j=${pj}&_s=${seed}`);
+      const res = await fetch(`/api/detail_raw?ci=${ci}&cj=${cj}&detail_size=${DETAIL_SIZE}&pan_i=${pi}&pan_j=${pj}&rivers=${state.showRivers ? 1 : 0}&_s=${seed}`);
       const h = parseInt(res.headers.get('X-Height'));
       const w = parseInt(res.headers.get('X-Width'));
       const hasTemp = res.headers.get('X-Has-Temp') === '1';
+      const hasWater = res.headers.get('X-Has-Water') === '1';
       const buf = await res.arrayBuffer();
+      const waterAt = h * w * 2 + (hasTemp ? h * w * 4 : 0);
       state.detailRaw = {
         elev: new Int16Array(buf, 0, h * w),
         temp: hasTemp ? new Float32Array(buf, h * w * 2, h * w) : null,
+        water: hasWater ? new Uint8Array(buf, waterAt, h * w) : null,
         h, w,
       };
     } catch (_) {}
@@ -1124,7 +1132,7 @@
   // ── Detail hover ──
   detailImg.addEventListener('mousemove', (e) => {
     if (!state.detailRaw) return;
-    const { elev, temp, h, w } = state.detailRaw;
+    const { elev, temp, water, h, w } = state.detailRaw;
     const rect = detailImg.getBoundingClientRect();
     const col = Math.floor((e.clientX - rect.left) / rect.width  * w);
     const row = Math.floor((e.clientY - rect.top)  / rect.height * h);
@@ -1132,6 +1140,7 @@
     const idx = row * w + col;
     let html = `<div class="ht-row"><span class="ht-label">Elevation</span><span class="ht-val">${elev[idx]} m</span></div>`;
     if (temp) html += `<div class="ht-row"><span class="ht-label">Temperature</span><span class="ht-val">${temp[idx].toFixed(2)}°</span></div>`;
+    if (water && water[idx]) html += `<div class="ht-row"><span class="ht-label">Water</span><span class="ht-val">${water[idx] === 2 ? 'Lake' : 'River'}</span></div>`;
     const bm = state.detailBiomes;
     if (bm && bm.h === h && bm.w === w) {
       const info = state.biomeInfo[bm.ids[idx]];
@@ -1176,6 +1185,13 @@
         document.getElementById(`mode-${m}`).classList.toggle('active', m === mode));
       loadDetail();
     });
+  });
+
+  // ── Rivers overlay ──
+  const riversEnable = document.getElementById('rivers-enable');
+  riversEnable.addEventListener('change', () => {
+    state.showRivers = riversEnable.checked;
+    loadDetail();
   });
 
   // ── Seed ──
@@ -1285,6 +1301,13 @@
       updateCoordScale();
       updateCoarseZoomLabel();
       statusBar.textContent = `Connected — seed ${data.seed} | scale ${data.scale}×`;
+      if (data.rivers === false) {
+        // this world was made without rivers
+        state.showRivers = false;
+        riversEnable.checked = false;
+        riversEnable.disabled = true;
+        document.getElementById('rivers-label').title = 'This world has no rivers (switched off when it was created)';
+      }
       if (data.world_open) {
         // the explorer shares the game's terrain pipeline: the seed is the open world's
         [seedInput, btnSetSeed, btnNewSeed].forEach(el => {

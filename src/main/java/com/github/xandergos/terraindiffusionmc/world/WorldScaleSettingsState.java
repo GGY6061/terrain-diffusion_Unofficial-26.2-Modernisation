@@ -25,24 +25,33 @@ public final class WorldScaleSettingsState extends SavedData {
     private static final Codec<WorldScaleSettingsState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.INT.optionalFieldOf("scale", WorldScaleManager.DEFAULT_SCALE).forGetter(WorldScaleSettingsState::getScale),
             Codec.BOOL.optionalFieldOf("explicit_scale", false).forGetter(WorldScaleSettingsState::hasExplicitScale),
-            Codec.STRING.listOf().optionalFieldOf("disabled_biomes", List.of()).forGetter(WorldScaleSettingsState::getDisabledBiomes)
+            Codec.STRING.listOf().optionalFieldOf("disabled_biomes", List.of()).forGetter(WorldScaleSettingsState::getDisabledBiomes),
+            // worlds saved before the switch existed have rivers
+            Codec.BOOL.optionalFieldOf("rivers", true).forGetter(WorldScaleSettingsState::hasRivers),
+            // worlds saved before versions existed keep the terrain they were made with
+            Codec.INT.optionalFieldOf("terrain_version", WorldTerrain.BILINEAR).forGetter(WorldScaleSettingsState::getTerrainVersion)
     ).apply(instance, WorldScaleSettingsState::new));
 
     private int scale;
     private boolean explicitScale;
     private List<String> disabledBiomes;
+    private boolean rivers;
+    private int terrainVersion;
 
-    private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale, List<String> disabledBiomes) {
+    private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale, List<String> disabledBiomes,
+                                    boolean rivers, int terrainVersion) {
         this.scale = WorldScaleManager.clampScale(configuredScale);
         this.explicitScale = hasExplicitScale;
         this.disabledBiomes = new ArrayList<>(disabledBiomes);
+        this.rivers = rivers;
+        this.terrainVersion = terrainVersion;
     }
 
     /**
      * Creates a default state for worlds that do not yet have saved terrain diffusion settings.
      */
     public static WorldScaleSettingsState createDefault() {
-        return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false, List.of());
+        return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false, List.of(), true, WorldTerrain.BILINEAR);
     }
 
     /**
@@ -93,6 +102,28 @@ public final class WorldScaleSettingsState extends SavedData {
      */
     public void setDisabledBiomes(List<String> keys) {
         this.disabledBiomes = new ArrayList<>(keys);
+        setDirty();
+    }
+
+    /** Whether this world has rivers and lakes. */
+    public boolean hasRivers() {
+        return rivers;
+    }
+
+    /** Stores whether this world has rivers and marks the state dirty. */
+    public void setRivers(boolean on) {
+        this.rivers = on;
+        setDirty();
+    }
+
+    /** How this world's terrain is built from the model's output (see {@link WorldTerrain}). */
+    public int getTerrainVersion() {
+        return terrainVersion;
+    }
+
+    /** Stores this world's terrain version and marks the state dirty. */
+    public void setTerrainVersion(int version) {
+        this.terrainVersion = version;
         setDirty();
     }
 }

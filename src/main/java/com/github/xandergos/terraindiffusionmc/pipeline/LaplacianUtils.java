@@ -50,6 +50,52 @@ public final class LaplacianUtils {
         return newLowres;
     }
 
+    /**
+     * Bicubic (Catmull-Rom) resize, with the same sample positions as {@link #bilinearResize}
+     * (align_corners=False). Unlike bilinear, whose contours bend at every source pixel edge, the
+     * surface is smooth across pixel edges, so level lines (a coastline, for one) come out as
+     * smooth curves instead of runs of straight steps one source pixel long. Each output reads
+     * the 4x4 source pixels around it; keep two source pixels of margin around the part used so
+     * no edge is clamped.
+     */
+    public static float[][] bicubicResize(float[][] src, int dstH, int dstW) {
+        int srcH = src.length, srcW = src[0].length;
+        int[] c0 = new int[dstW];
+        float[][] wc = new float[dstW][];
+        for (int c = 0; c < dstW; c++) {
+            float srcC = ((c + 0.5f) * srcW / dstW) - 0.5f;
+            c0[c] = (int) Math.floor(srcC);
+            wc[c] = catmullRom(srcC - c0[c]);
+        }
+        float[][] dst = new float[dstH][dstW];
+        for (int r = 0; r < dstH; r++) {
+            float srcR = ((r + 0.5f) * srcH / dstH) - 0.5f;
+            int r0 = (int) Math.floor(srcR);
+            float[] wr = catmullRom(srcR - r0);
+            for (int c = 0; c < dstW; c++) {
+                float v = 0f;
+                for (int a = 0; a < 4; a++) {
+                    float[] row = src[Math.max(0, Math.min(srcH - 1, r0 - 1 + a))];
+                    float h = 0f;
+                    for (int b = 0; b < 4; b++) h += wc[c][b] * row[Math.max(0, Math.min(srcW - 1, c0[c] - 1 + b))];
+                    v += wr[a] * h;
+                }
+                dst[r][c] = v;
+            }
+        }
+        return dst;
+    }
+
+    /** Catmull-Rom weights of the samples at -1, 0, 1, 2 for a point t (0..1) past sample 0. */
+    private static float[] catmullRom(float t) {
+        float t2 = t * t, t3 = t2 * t;
+        return new float[]{
+                0.5f * (-t3 + 2f * t2 - t),
+                0.5f * (3f * t3 - 5f * t2 + 2f),
+                0.5f * (-3f * t3 + 4f * t2 + t),
+                0.5f * (t3 - t2)};
+    }
+
     /** Bilinear resize (align_corners=False, as in PyTorch). */
     public static float[][] bilinearResize(float[][] src, int dstH, int dstW) {
         int srcH = src.length, srcW = src[0].length;

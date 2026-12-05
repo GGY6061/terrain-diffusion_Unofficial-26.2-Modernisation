@@ -31,10 +31,12 @@ public record WaterContext(float[] riverside, float[] basin, float[] basinFloor)
     /**
      * Water context of H x W pixels starting at block row i0 and column j0 of a world at the given
      * scale. Call on the inference thread.
+     *
+     * @param rivers the world's river courses, or null for a world without rivers
      */
-    static WaterContext compute(int H, int W, int i0, int j0, int scale, WorldPipeline pipeline) {
-        float[] riverside = pipeline.rivers() != null ? riverside(H, W, i0, j0, scale, pipeline.rivers()) : null;
-        float[][] basin = pipeline.hydro() != null ? basins(H, W, i0, j0, scale, pipeline.hydro()) : null;
+    static WaterContext compute(int H, int W, int i0, int j0, int scale, RiverRouter rivers, HydroNetwork hydro) {
+        float[] riverside = rivers != null ? riverside(H, W, i0, j0, scale, rivers) : null;
+        float[][] basin = hydro != null ? basins(H, W, i0, j0, scale, hydro) : null;
         return new WaterContext(riverside, basin != null ? basin[0] : null, basin != null ? basin[1] : null);
     }
 

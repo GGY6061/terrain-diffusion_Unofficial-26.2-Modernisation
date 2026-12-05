@@ -88,7 +88,7 @@ public final class LocalTerrainProvider {
      * the key, so a tile made before the world's scale and seed were known (vanilla starts its
      * stronghold search while the level is still loading) can never be served afterwards.
      */
-    private static record CacheKey(int i1, int j1, int i2, int j2, int scale, long seed, int biomeToggles) {}
+    private static record CacheKey(int i1, int j1, int i2, int j2, int scale, long seed, int options) {}
     private static record CacheEntry(HeightmapData data, AtomicLong lastAccessed) {}
 
     private static final int MAX_CACHE_SIZE = 64;
@@ -266,7 +266,7 @@ public final class LocalTerrainProvider {
         int shift = Integer.numberOfTrailingZeros(tileSize);
         int x0 = (x >> shift) << shift, z0 = (z >> shift) << shift;
         CacheEntry e = CACHE.get(new CacheKey(z0, x0, z0 + tileSize, x0 + tileSize, WorldScaleManager.getCurrentScale(),
-                instanceSeed, com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version()));
+                instanceSeed, worldOptions()));
         return e != null ? e.data : null;
     }
 
@@ -275,8 +275,22 @@ public final class LocalTerrainProvider {
      * toggles), so callers may keep the last tile they fetched while it stays the same.
      */
     public static long cacheStamp() {
-        return instanceSeed * 31L + WorldScaleManager.getCurrentScale() * 1_000_003L
-                + com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version();
+        return instanceSeed * 31L + WorldScaleManager.getCurrentScale() * 1_000_003L + worldOptions();
+    }
+
+    /**
+     * The world's settings that change its tiles (biomes switched off, rivers on or off, terrain
+     * version), as one number: part of every tile's cache key.
+     */
+    private static int worldOptions() {
+        return (com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version() * 2
+                + (com.github.xandergos.terraindiffusionmc.world.WorldRivers.enabled() ? 1 : 0)) * 8
+                + com.github.xandergos.terraindiffusionmc.world.WorldTerrain.version();
+    }
+
+    /** This world's river courses, or null when the world has no rivers. Inference thread only. */
+    private com.github.xandergos.terraindiffusionmc.hydro.RiverRouter rivers() {
+        return com.github.xandergos.terraindiffusionmc.world.WorldRivers.enabled() ? pipeline.rivers() : null;
     }
 
     private static <T> T submitToInferenceThread(Callable<T> task) throws Exception {
@@ -291,7 +305,7 @@ public final class LocalTerrainProvider {
      */
     public HeightmapData fetchHeightmap(int i1, int j1, int i2, int j2) {
         CacheKey key = new CacheKey(i1, j1, i2, j2, WorldScaleManager.getCurrentScale(), instanceSeed,
-                com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version());
+                worldOptions());
         CacheEntry cached = CACHE.get(key);
         if (cached != null) {
             cached.lastAccessed.set(CACHE_CLOCK.incrementAndGet());
@@ -307,7 +321,7 @@ public final class LocalTerrainProvider {
             // the seed may have been switched since this tile was asked for: then it belongs to
             // no world any more, so it is computed for the caller but not kept
             boolean current = pipeline.getSeed() == key.seed()
-                    && com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version() == key.biomeToggles();
+                    && worldOptions() == key.options();
             long computedWindowCountBefore = pipeline.getTotalComputedWindowCount();
             HeightmapData data = scale <= 1
                     ? handle1x(i1, j1, i2, j2)
@@ -365,7 +379,7 @@ public final class LocalTerrainProvider {
         int H = i2 - i1, W = j2 - j1;
         // rivers are cut into a window one pixel wider, so the banks beside every channel are known
         float[] big = nb.elevPadded().clone();
-        RiverCarver.Result rivers = RiverCarver.carve(big, H + 2, W + 2, i1 - 1, j1 - 1, 1, pipeline.rivers());
+        RiverCarver.Result rivers = RiverCarver.carve(big, H + 2, W + 2, i1 - 1, j1 - 1, 1, rivers());
         return buildHeightmapData(cropInner(big, H, W), nb.biomes(), nb.regional(), rivers, H, W);
     }
 
@@ -379,6 +393,40 @@ public final class LocalTerrainProvider {
      */
     public static NativeBiomes getPipelineBiomes(int i1, int j1, int i2, int j2) throws Exception {
         return submitToInferenceThread(() -> getInstance().classifyNative(i1, j1, i2, j2));
+    }
+
+    /**
+     * Rivers and lakes of a window of native pixels (i = Z, j = X), carved as a scale-1 world
+     * would carve them, for the explorer's map.
+     *
+     * @param elev elevation (m) with the channels and lake beds cut in
+     * @param kind per pixel 0 dry, 1 river, 2 lake; null when no water lies in the window or the
+     *             world has no rivers
+     */
+    public record NativeWater(float[] elev, byte[] kind, int height, int width) {
+        public static final byte RIVER = 1, LAKE = 2;
+    }
+
+    /** See {@link NativeWater}. Runs on the inference thread. */
+    public static NativeWater getPipelineWater(int i1, int j1, int i2, int j2) throws Exception {
+        return submitToInferenceThread(() -> getInstance().waterNative(i1, j1, i2, j2));
+    }
+
+    private NativeWater waterNative(int i1, int j1, int i2, int j2) {
+        int H = i2 - i1, W = j2 - j1;
+        // one pixel wider, as for a tile, so the banks beside every channel are known
+        float[] big = pipeline.get(i1 - 1, j1 - 1, i2 + 1, j2 + 1, false)[0].clone();
+        RiverCarver.Result r = RiverCarver.carve(big, H + 2, W + 2, i1 - 1, j1 - 1, 1, rivers());
+        float[] elev = cropInner(big, H, W);
+        byte[] kind = null;
+        if (r != null) {
+            kind = new byte[H * W];
+            short[] wf = cropInner(r.water(), H, W), ff = cropInner(r.flow(), H, W);
+            for (int p = 0; p < H * W; p++) {
+                if (wf[p] != RiverCarver.NO_WATER) kind[p] = (ff[p] & 0xff) == 0 ? NativeWater.LAKE : NativeWater.RIVER;
+            }
+        }
+        return new NativeWater(elev, kind, H, W);
     }
 
     private NativeBiomes classifyNative(int i1, int j1, int i2, int j2) {
@@ -396,7 +444,7 @@ public final class LocalTerrainProvider {
         float[] elevFlat = out[0];
         float[] climate  = out[1];
 
-        WaterContext water = WaterContext.compute(H, W, i1, j1, 1, pipeline);
+        WaterContext water = WaterContext.compute(H, W, i1, j1, 1, rivers(), pipeline.hydro());
         short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, terrain, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION, water);
         return new NativeBiomes(elevFlat, biomeFlat, regionalElevation(elevFlat, terrain, H * W), H, W, elevPadded);
     }
@@ -415,21 +463,30 @@ public final class LocalTerrainProvider {
         int i2n = -Math.floorDiv(-i2, scale);
         int j2n = -Math.floorDiv(-j2, scale);
 
-        // 2-pixel native padding (1 for bilinear + 1 for slope)
-        int i1p = i1n - 2, j1p = j1n - 2;
-        int i2p = i2n + 2, j2p = j2n + 2;
+        // Native padding: 1 for the slope stencil and banks, 2 for bicubic (1 for bilinear), and 2
+        // more for the coastline blur, with one to spare. Every upsampled value reads only native
+        // pixels near it, so the padding changes nothing but which pixels are fetched.
+        int pad = 6;
+        int i1p = i1n - pad, j1p = j1n - pad;
+        int i2p = i2n + pad, j2p = j2n + pad;
         int nH = i2p - i1p, nW = j2p - j1p;
 
         float[][] out = pipeline.get(i1p, j1p, i2p, j2p, true);
         float[] elevNativeFlat    = out[0];
         float[] climateNativeFlat = out[1];
 
-        // Bilinear upsample elevation: (nH, nW) → (nH*scale, nW*scale)
+        // Upsample elevation: (nH, nW) → (nH*scale, nW*scale); smooth (bicubic) in worlds made
+        // since terrain version 2, bilinear in older ones so their new chunks still join the old
         float[][] elevNative2D = to2D(elevNativeFlat, nH, nW);
-        float[][] elevUp = LaplacianUtils.bilinearResize(elevNative2D, nH * scale, nW * scale);
+        float[][] elevUp = com.github.xandergos.terraindiffusionmc.world.WorldTerrain.smoothUpsampling()
+                ? LaplacianUtils.bicubicResize(elevNative2D, nH * scale, nW * scale)
+                : LaplacianUtils.bilinearResize(elevNative2D, nH * scale, nW * scale);
+        if (com.github.xandergos.terraindiffusionmc.world.WorldTerrain.smoothUpsampling()) {
+            smoothCoastline(elevUp, elevNative2D, nH, nW, scale);
+        }
 
         // Crop offsets in the upsampled array
-        int padUp   = 2 * scale;
+        int padUp   = pad * scale;
         int offsetI = i1 - i1n * scale;
         int offsetJ = j1 - j1n * scale;
         int cropI1  = padUp + offsetI;
@@ -445,7 +502,7 @@ public final class LocalTerrainProvider {
         float[] elevSmoothBig = cropFlat(elevUp, cropI1 - 1, cropJ1 - 1, H + 2, W + 2, nH * scale, nW * scale);
         float[] elevPaddedBig = cropFlat(elevUp, cropI1 - 2, cropJ1 - 2, H + 4, W + 4, nH * scale, nW * scale);
         float[] elevOutBig = addElevationNoise(elevSmoothBig, elevPaddedBig, i1 - 1, j1 - 1, H + 2, W + 2, pixelSizeM);
-        RiverCarver.Result rivers = RiverCarver.carve(elevOutBig, H + 2, W + 2, i1 - 1, j1 - 1, scale, pipeline.rivers());
+        RiverCarver.Result rivers = RiverCarver.carve(elevOutBig, H + 2, W + 2, i1 - 1, j1 - 1, scale, rivers());
         float[] elevOut = cropInner(elevOutBig, H, W);
 
         // Landform metrics on a wider native window, cropped to the 2-pixel window above and upsampled alike.
@@ -453,11 +510,11 @@ public final class LocalTerrainProvider {
         int bH = (i2n - i1n) + 2 * P, bW = (j2n - j1n) + 2 * P;
         float[] elevBig = pipeline.get(i1n - P, j1n - P, i2n + P, j2n + P, false)[0];
         float[] landBig = LandformMetrics.compute(elevBig, bH, bW);
-        float[] landNative = cropChannels(landBig, LandformMetrics.CHANNELS, bH, bW, P - 2, P - 2, nH, nW);
+        float[] landNative = cropChannels(landBig, LandformMetrics.CHANNELS, bH, bW, P - pad, P - pad, nH, nW);
         float[] terrain = upsampleChannels(landNative, LandformMetrics.CHANNELS, nH, nW, cropI1, cropJ1, H, W,
                 nH * scale, nW * scale);
 
-        WaterContext water = WaterContext.compute(H, W, i1, j1, scale, pipeline);
+        WaterContext water = WaterContext.compute(H, W, i1, j1, scale, rivers(), pipeline.hydro());
         short[] biomeFlat = BiomeClassifier.classify(elevSmooth, climate, terrain, i1, j1, elevPadded, H, W, pixelSizeM, water);
         return buildHeightmapData(elevOut, biomeFlat, regionalElevation(elevSmooth, terrain, H * W), rivers, H, W);
     }
@@ -466,6 +523,72 @@ public final class LocalTerrainProvider {
     // Helpers
     // =========================================================================
 
+    /**
+     * Elevations beyond this many metres from sea level count alike when the shore is smoothed,
+     * so a cliff does not pull the smoothed shoreline out to sea (nor a deep trench pull it inland).
+     */
+    private static final float COAST_CAP = 8f;
+
+    /** Gaussian weights (sigma 0.8 px) at offsets -2..2: about one model pixel of blur. */
+    private static final float[] COAST_BLUR = coastBlur();
+
+    private static float[] coastBlur() {
+        float[] k = new float[5];
+        float sum = 0f;
+        for (int i = 0; i < 5; i++) sum += k[i] = (float) Math.exp(-0.5 * (i - 2) * (i - 2) / (0.8 * 0.8));
+        for (int i = 0; i < 5; i++) k[i] /= sum;
+        return k;
+    }
+
+    /**
+     * Smooth coastlines (terrain version 2). The model draws a shore as a sharp land-sea edge
+     * sampled every 30 m, so whatever the interpolation the shoreline keeps one step per model
+     * pixel: from above, a staircase of steps {@code scale} blocks long. Here the side of the
+     * shore a block lies on is taken from the model elevation, capped at {@link #COAST_CAP} metres
+     * either side of the sea and blurred by about one pixel, whose zero line is a smooth curve
+     * through the middle of the staircase. Blocks on the wrong side of that curve (within about a model
+     * pixel of the shore) are brought to just above or just below the sea; every other height,
+     * coastal cliffs included, stays as it was.
+     *
+     * @param up  upsampled elevation (m), changed in place
+     * @param nat the native elevation it was upsampled from
+     */
+    private static void smoothCoastline(float[][] up, float[][] nat, int nH, int nW, int scale) {
+        boolean land = false, sea = false;
+        for (float[] row : nat) {
+            for (float v : row) {
+                if (v >= 0f) land = true; else sea = true;
+            }
+        }
+        if (!land || !sea) return;   // no shore in this window
+        float[][] tmp = new float[nH][nW], blurred = new float[nH][nW];
+        for (int r = 0; r < nH; r++) {
+            for (int c = 0; c < nW; c++) {
+                float v = 0f;
+                for (int k = 0; k < 5; k++) {
+                    float e = nat[r][Math.max(0, Math.min(nW - 1, c + k - 2))];
+                    v += COAST_BLUR[k] * Math.max(-COAST_CAP, Math.min(COAST_CAP, e));
+                }
+                tmp[r][c] = v;
+            }
+        }
+        for (int r = 0; r < nH; r++) {
+            for (int c = 0; c < nW; c++) {
+                float v = 0f;
+                for (int k = 0; k < 5; k++) v += COAST_BLUR[k] * tmp[Math.max(0, Math.min(nH - 1, r + k - 2))][c];
+                blurred[r][c] = v;
+            }
+        }
+        float[][] side = LaplacianUtils.bicubicResize(blurred, up.length, up[0].length);
+        for (int r = 0; r < up.length; r++) {
+            for (int c = 0; c < up[0].length; c++) {
+                float e = up[r][c], s = side[r][c];
+                if (s >= 0f && e < 0f) up[r][c] = 0f;          // land by the smooth shore: just above the sea
+                else if (s < 0f && e >= 0f) up[r][c] = -1f;    // sea by the smooth shore
+            }
+        }
+    }
+
     private float[] addElevationNoise(float[] elevSmooth, float[] elevPadded,
                                        int i1, int j1, int H, int W, float pixelSizeM) {
         float[] slopeGradient = sobelGradient(elevPadded, H + 2, W + 2, H, W);
@@ -473,6 +596,7 @@ public final class LocalTerrainProvider {
         float normFactor = 40f * pixelSizeM / NATIVE_RESOLUTION;
         float ampC = 100f * pixelSizeM / NATIVE_RESOLUTION;
         float ampF = 70f  * pixelSizeM / NATIVE_RESOLUTION;
+        boolean smooth = com.github.xandergos.terraindiffusionmc.world.WorldTerrain.smoothUpsampling();
 
         for (int r = 0; r < H; r++) {
             for (int c = 0; c < W; c++) {
@@ -488,6 +612,8 @@ public final class LocalTerrainProvider {
                 elevOut[idx] = e
                         + ELEV_NOISE_COARSE.GetNoise(nx, ny) * ampC * sf
                         + ELEV_NOISE_FINE.GetNoise(nx, ny)   * ampF * sf;
+                // in smooth-coast worlds the roughening never sinks land under the sea
+                if (smooth) elevOut[idx] = Math.max(0f, elevOut[idx]);
             }
         }
         return elevOut;

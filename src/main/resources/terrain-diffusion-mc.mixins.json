@@ -11,6 +11,7 @@
     "NoiseBasedChunkGeneratorMixin",
     "OceanMonumentStructureMixin",
     "ServerLevelWeatherMixin",
+    "SpringFeatureMixin",
     "VerticalAnchorAbsoluteMixin",
     "WeatherCommandMixin",
     "WorldCarverMixin",

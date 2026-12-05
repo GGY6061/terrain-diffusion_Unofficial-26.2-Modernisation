@@ -4,6 +4,7 @@ import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
 import com.github.xandergos.terraindiffusionmc.infinitetensor.FloatTensor;
 import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+import com.github.xandergos.terraindiffusionmc.world.WorldRivers;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import com.github.xandergos.terraindiffusionmc.worldgen.TDBiome;
 import com.google.gson.Gson;
@@ -60,6 +61,14 @@ public final class ExplorerServer {
     private static final Object BIOME_CACHE_LOCK = new Object();
     private static String biomeCacheKey;
     private static LocalTerrainProvider.NativeBiomes biomeCache;
+
+    /** Rivers and lakes of the last detail window, shared by the PNG and the raw endpoint. */
+    private static final Object WATER_CACHE_LOCK = new Object();
+    private static String waterCacheKey;
+    private static LocalTerrainProvider.NativeWater waterCache;
+
+    /** Map colours of river and lake water: deeper than the pale blue of shallow sea. */
+    private static final float[] RIVER_RGB = {0.13f, 0.40f, 0.85f}, LAKE_RGB = {0.24f, 0.53f, 0.90f};
 
     public static void setGameServer(MinecraftServer server) {
         GAME_SERVER = server;
@@ -154,6 +163,7 @@ public final class ExplorerServer {
             resp.put("native_resolution", NATIVE_RESOLUTION);
             resp.put("scale", WorldScaleManager.getCurrentScale());
             resp.put("world_open", GAME_SERVER != null);
+            resp.put("rivers", WorldRivers.enabled());
             sendJson(ex, 200, resp);
         } catch (Exception e) {
             sendError(ex, 500, e.getMessage());
@@ -351,10 +361,14 @@ public final class ExplorerServer {
             int centerI = ci * 256 + panI;
             int centerJ = cj * 256 + panJ;
             int half    = detailSize / 2;
+            LocalTerrainProvider.NativeWater water = showRivers(q)
+                    ? detailWater(centerI - half, centerJ - half, detailSize) : null;
 
             if (mode.equals("biome")) {
                 LocalTerrainProvider.NativeBiomes nb = detailBiomes(centerI - half, centerJ - half, detailSize);
-                byte[] png = toPng(biomeRgba(nb), nb.height(), nb.width());
+                float[][] biomeRgba = biomeRgba(nb);
+                paintWater(biomeRgba, water);
+                byte[] png = toPng(biomeRgba, nb.height(), nb.width());
                 ex.getResponseHeaders().set("Content-Type", "image/png");
                 ex.sendResponseHeaders(200, png.length);
                 ex.getResponseBody().write(png);
@@ -364,7 +378,8 @@ public final class ExplorerServer {
             float[][] out = LocalTerrainProvider.getPipelineData(
                     centerI - half, centerJ - half, centerI + half, centerJ + half,
                     mode.equals("temperature"));
-            float[] elevFlat  = out[0];
+            // with rivers shown, the land as the game carves it (channels, lake beds, banks)
+            float[] elevFlat  = water != null ? water.elev() : out[0];
             float[] climate   = out[1];
             int H = detailSize, W = detailSize;
 
@@ -390,6 +405,7 @@ public final class ExplorerServer {
                     rgba[3][i] = 1f;
                 }
             }
+            paintWater(rgba, water);
 
             byte[] png = toPng(rgba, H, W);
             ex.getResponseHeaders().set("Content-Type", "image/png");
@@ -425,8 +441,11 @@ public final class ExplorerServer {
 
             float[][] out = LocalTerrainProvider.getPipelineData(
                     centerI - half, centerJ - half, centerI + half, centerJ + half, true);
-            float[] elevFlat = out[0];
+            LocalTerrainProvider.NativeWater water = showRivers(q)
+                    ? detailWater(centerI - half, centerJ - half, detailSize) : null;
+            float[] elevFlat = water != null ? water.elev() : out[0];
             float[] climate  = out[1];
+            byte[] waterKind = water != null ? water.kind() : null;
 
             // Elevation → int16 LE (matching Python: clip(floor(elev), -32768, 32767).astype('<i2'))
             ByteBuffer elevBuf = ByteBuffer.allocate(H * W * 2).order(ByteOrder.LITTLE_ENDIAN);
@@ -447,12 +466,18 @@ public final class ExplorerServer {
             } else {
                 payload = elevBuf.array();
             }
+            if (waterKind != null) {   // then one byte per pixel: 0 dry, 1 river, 2 lake
+                byte[] withWater = Arrays.copyOf(payload, payload.length + waterKind.length);
+                System.arraycopy(waterKind, 0, withWater, payload.length, waterKind.length);
+                payload = withWater;
+            }
 
             ex.getResponseHeaders().set("Content-Type", "application/octet-stream");
             ex.getResponseHeaders().set("X-Height", String.valueOf(H));
             ex.getResponseHeaders().set("X-Width", String.valueOf(W));
             ex.getResponseHeaders().set("X-Has-Temp", hasTemp ? "1" : "0");
-            ex.getResponseHeaders().set("Access-Control-Expose-Headers", "X-Height, X-Width, X-Has-Temp");
+            ex.getResponseHeaders().set("X-Has-Water", waterKind != null ? "1" : "0");
+            ex.getResponseHeaders().set("Access-Control-Expose-Headers", "X-Height, X-Width, X-Has-Temp, X-Has-Water");
             ex.sendResponseHeaders(200, payload.length);
             ex.getResponseBody().write(payload);
         } catch (Exception e) {
@@ -514,7 +539,7 @@ public final class ExplorerServer {
 
     private static LocalTerrainProvider.NativeBiomes detailBiomes(int i1, int j1, int size) throws Exception {
         String key = LocalTerrainProvider.getSeed() + ":" + i1 + ":" + j1 + ":" + size + ":"
-                + com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.disabledSet();
+                + com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.disabledSet() + ":" + WorldRivers.enabled();
         synchronized (BIOME_CACHE_LOCK) {
             if (key.equals(biomeCacheKey)) return biomeCache;
         }
@@ -524,6 +549,38 @@ public final class ExplorerServer {
             biomeCache = nb;
         }
         return nb;
+    }
+
+    /** Rivers are drawn unless the page asks otherwise ({@code rivers=0}) or the world has none. */
+    private static boolean showRivers(Map<String, String> q) {
+        return !"0".equals(q.get("rivers")) && WorldRivers.enabled();
+    }
+
+    private static LocalTerrainProvider.NativeWater detailWater(int i1, int j1, int size) throws Exception {
+        String key = LocalTerrainProvider.getSeed() + ":" + i1 + ":" + j1 + ":" + size;
+        synchronized (WATER_CACHE_LOCK) {
+            if (key.equals(waterCacheKey)) return waterCache;
+        }
+        LocalTerrainProvider.NativeWater w = LocalTerrainProvider.getPipelineWater(i1, j1, i1 + size, j1 + size);
+        synchronized (WATER_CACHE_LOCK) {
+            waterCacheKey = key;
+            waterCache = w;
+        }
+        return w;
+    }
+
+    /** Paints river and lake pixels over a map. */
+    private static void paintWater(float[][] rgba, LocalTerrainProvider.NativeWater water) {
+        if (water == null || water.kind() == null) return;
+        byte[] kind = water.kind();
+        for (int i = 0; i < kind.length; i++) {
+            if (kind[i] == 0) continue;
+            float[] c = kind[i] == LocalTerrainProvider.NativeWater.LAKE ? LAKE_RGB : RIVER_RGB;
+            rgba[0][i] = c[0];
+            rgba[1][i] = c[1];
+            rgba[2][i] = c[2];
+            rgba[3][i] = 1f;
+        }
     }
 
     /** Biome colours shaded by a north-west light so the relief stays readable. */

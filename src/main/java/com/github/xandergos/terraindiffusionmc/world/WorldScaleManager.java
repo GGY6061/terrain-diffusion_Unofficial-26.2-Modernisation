@@ -4,8 +4,14 @@ import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.level.storage.SavedDataStorage;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /**
  * Runtime access for world-scoped terrain scale.
@@ -42,7 +48,36 @@ public final class WorldScaleManager {
                 .orElse(null);
         Integer pending = WorldScaleSelectionState.peekPendingScale();
         currentScale = typeScale != null ? typeScale : pending != null ? pending : DEFAULT_SCALE;
+        // the world's switches too, so those first lookups see this world's biomes and rivers
+        WorldScaleSettingsState saved = readSavedSettings(server);
+        if (saved != null && saved.hasExplicitScale()) {
+            AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.fromKeys(saved.getDisabledBiomes()));
+            WorldRivers.set(saved.hasRivers());
+            WorldTerrain.set(saved.getTerrainVersion());
+        } else {   // a new world: what the creation screen chose, and today's terrain
+            AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.getPendingOrEmpty());
+            WorldRivers.set(WorldRivers.pendingOrDefault());
+            WorldTerrain.set(WorldTerrain.CURRENT);
+        }
         com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.init(settings.options().seed());
+    }
+
+    /**
+     * The settings saved with the world being started, read before its overworld exists (from
+     * the overworld's data folder, where {@link #initializeForWorld} keeps them); null for a new
+     * world or when they cannot be read.
+     */
+    private static WorldScaleSettingsState readSavedSettings(MinecraftServer server) {
+        try {
+            Path root = server.getWorldPath(LevelResource.ROOT).normalize();
+            Path data = DimensionType.getStorageFolder(Level.OVERWORLD, root).resolve("data");
+            if (!Files.isDirectory(data)) return null;
+            return new SavedDataStorage(data, server.getFixerUpper(), server.registryAccess())
+                    .get(WorldScaleSettingsState.TYPE);
+        } catch (Exception e) {
+            LOGGER.debug("Terrain Diffusion: world settings not readable before the overworld loads", e);
+            return null;
+        }
     }
 
     /** Forgets the per-world limits when a server stops, so nothing carries over to the next world. */
@@ -78,8 +113,12 @@ public final class WorldScaleManager {
             if (pendingDisabled != null) {
                 worldScaleSettingsState.setDisabledBiomes(AzonalBiomeToggles.toKeys(pendingDisabled));
             }
+            Boolean pendingRivers = WorldRivers.consumePending();
+            if (pendingRivers != null) worldScaleSettingsState.setRivers(pendingRivers);
+            worldScaleSettingsState.setTerrainVersion(WorldTerrain.CURRENT);
         } else {
             AzonalBiomeToggles.consumePending();
+            WorldRivers.consumePending();
         }
 
         int stored = clampScale(worldScaleSettingsState.getScale());
@@ -95,9 +134,15 @@ public final class WorldScaleManager {
                             + "the highest peaks will be compressed under the build limit (Y {}).",
                     currentScale, HeightConverter.defaultSeaLevelForScale(currentScale), seaLevel, serverWorld.getMaxY());
         }
-        if (AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.fromKeys(worldScaleSettingsState.getDisabledBiomes()))) {
+        boolean biomesChanged = AzonalBiomeToggles.setDisabled(
+                AzonalBiomeToggles.fromKeys(worldScaleSettingsState.getDisabledBiomes()));
+        boolean riversChanged = WorldRivers.set(worldScaleSettingsState.hasRivers());
+        boolean terrainChanged = WorldTerrain.set(worldScaleSettingsState.getTerrainVersion());
+        if (biomesChanged || riversChanged || terrainChanged) {
             com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.clearCache();
         }
+        LOGGER.info("Terrain Diffusion: rivers and lakes {}, terrain version {}",
+                WorldRivers.enabled() ? "on" : "off", WorldTerrain.version());
     }
 
     /**

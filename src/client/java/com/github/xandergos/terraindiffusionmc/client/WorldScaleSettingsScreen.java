@@ -3,6 +3,7 @@ package com.github.xandergos.terraindiffusionmc.client;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
 import com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles;
 import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
+import com.github.xandergos.terraindiffusionmc.world.WorldRivers;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleSelectionState;
 import com.github.xandergos.terraindiffusionmc.worldgen.TDBiome;
@@ -34,8 +35,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * World creation settings for Terrain Diffusion: the terrain scale, and switches for the
- * azonal and geological biomes.
+ * World creation settings for Terrain Diffusion: the terrain scale, rivers on or off, and
+ * switches for the azonal and geological biomes.
  *
  * <p>Scales 1 to 6 only swap the overworld dimension type (its height). Scales 7 and 8 lower
  * the sea level to fit 10 km of relief under the Y 2031 limit, so they also swap the
@@ -52,48 +53,60 @@ public final class WorldScaleSettingsScreen extends Screen {
     private static final int TOGGLE_WIDTH = 150;
     private static final int BUTTON_WIDTH = 100;
 
+    private static final int RIVERS_GAP = 8;
+
     private static final Component SCALE_HELP = Component.literal("World scale: 1-6, or 7 and 8 (taller, experimental)");
     private static final Component LABEL_TEXT = Component.literal("World Scale");
+    private static final Component RIVERS_LABEL = Component.literal("Rivers & lakes");
+    private static final Component RIVERS_HELP = Component.literal(
+            "Rivers carved along the valleys down to the sea, lakes in closed hollows, flowing water and "
+                    + "riverside forest. Off: no rivers or lakes, only the sea.");
     private static final Component BIOMES_HEADER = Component.literal("Azonal & geological biomes");
     private static final Component ERROR_TEXT = Component.literal("Scale must be an integer between 1 and "
             + WorldScaleManager.MAX_SCALE).withStyle(ChatFormatting.RED);
 
     private final Screen parentScreen;
     private final Set<TDBiome> disabled;
+    private boolean rivers;
     private EditBox scaleTextField;
     private StringWidget infoTextWidget;
-    private StringWidget validationTextWidget;
 
     public WorldScaleSettingsScreen(Screen parentScreen) {
         super(Component.translatable("terrain-diffusion-mc.world_settings.title"));
         this.parentScreen = parentScreen;
         this.disabled = EnumSet.noneOf(TDBiome.class);
         this.disabled.addAll(AzonalBiomeToggles.getPendingOrEmpty());
+        this.rivers = WorldRivers.pendingOrDefault();
     }
 
     @Override
     protected void init() {
         int centerX = this.width / 2;
-        int top = Math.max(26, this.height / 2 - 112);
+        // fits a 240-pixel-high screen (GUI scale 3 at 720p)
+        int top = Math.max(24, this.height / 2 - 104);
 
         addCenteredText(this.title, centerX, Math.max(6, top - 18), 0xFFFFFF);
         addCenteredText(SCALE_HELP, centerX, top, 0xAAAAAA);
 
-        scaleTextField = new EditBox(this.font, centerX - TEXT_FIELD_WIDTH / 2, top + 12,
-                TEXT_FIELD_WIDTH, ROW_HEIGHT, LABEL_TEXT);
+        // the scale and the rivers switch share a row
+        int rowLeft = centerX - (TEXT_FIELD_WIDTH + RIVERS_GAP + TOGGLE_WIDTH) / 2;
+        scaleTextField = new EditBox(this.font, rowLeft, top + 12, TEXT_FIELD_WIDTH, ROW_HEIGHT, LABEL_TEXT);
         scaleTextField.setValue(String.valueOf(WorldScaleSelectionState.getPendingScaleOrDefault()));
         this.addRenderableWidget(scaleTextField);
         this.setInitialFocus(scaleTextField);
 
         infoTextWidget = new StringWidget(0, top + 36, this.width, 9, Component.empty(), this.font);
         this.addRenderableWidget(infoTextWidget);
-        scaleTextField.setResponder(value -> {
-            setCentered(validationTextWidget, Component.empty());
-            updateInfo(value);
-        });
+        scaleTextField.setResponder(this::updateInfo);
 
-        addCenteredText(BIOMES_HEADER, centerX, top + 52, 0xFFFFFF);
-        int rowY = top + 64;
+        CycleButton<Boolean> riversToggle = CycleButton.onOffBuilder(rivers)
+                .create(rowLeft + TEXT_FIELD_WIDTH + RIVERS_GAP, top + 12, TOGGLE_WIDTH, ROW_HEIGHT, RIVERS_LABEL,
+                        (button, on) -> rivers = on);
+        riversToggle.setTooltip(Tooltip.create(RIVERS_HELP));
+        this.addRenderableWidget(riversToggle);
+
+        addCenteredText(BIOMES_HEADER, centerX, top + 50, 0xFFFFFF);
+        int rowY = top + 62;
         int leftX = centerX - TOGGLE_WIDTH - 4;
         for (int i = 0; i < AzonalBiomeToggles.TOGGLEABLE.size(); i++) {
             TDBiome biome = AzonalBiomeToggles.TOGGLEABLE.get(i);
@@ -111,10 +124,7 @@ public final class WorldScaleSettingsScreen extends Screen {
         }
         int afterToggles = rowY + ((AzonalBiomeToggles.TOGGLEABLE.size() + 1) / 2) * ROW_STEP;
 
-        validationTextWidget = new StringWidget(0, afterToggles + 2, this.width, 9, Component.empty(), this.font);
-        this.addRenderableWidget(validationTextWidget);
-
-        int buttonY = Math.min(this.height - ROW_HEIGHT - 4, afterToggles + 14);
+        int buttonY = Math.min(this.height - ROW_HEIGHT - 4, afterToggles + 4);
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onDonePressed())
                 .bounds(centerX - BUTTON_WIDTH - 4, buttonY, BUTTON_WIDTH, ROW_HEIGHT)
                 .build());
@@ -125,7 +135,7 @@ public final class WorldScaleSettingsScreen extends Screen {
         updateInfo(scaleTextField.getValue());
     }
 
-    /** One line describing the chosen scale: metres per block and the build range. */
+    /** One line describing the chosen scale (metres per block and the build range), or what is wrong with it. */
     private void updateInfo(String raw) {
         Component info;
         try {
@@ -178,16 +188,17 @@ public final class WorldScaleSettingsScreen extends Screen {
         try {
             selectedScale = Integer.parseInt(rawScaleValue);
         } catch (NumberFormatException exception) {
-            setCentered(validationTextWidget, ERROR_TEXT);
+            setCentered(infoTextWidget, ERROR_TEXT);
             return;
         }
         if (selectedScale < 1 || selectedScale > WorldScaleManager.MAX_SCALE) {
-            setCentered(validationTextWidget, ERROR_TEXT);
+            setCentered(infoTextWidget, ERROR_TEXT);
             return;
         }
         applyWorldHeightForScale(selectedScale);
         WorldScaleSelectionState.setPendingScale(selectedScale);
         AzonalBiomeToggles.setPending(disabled);
+        WorldRivers.setPending(rivers);
         onClose();
     }
 
