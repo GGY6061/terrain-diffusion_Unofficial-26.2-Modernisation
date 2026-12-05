@@ -25,7 +25,7 @@
   "features": [
     [],
     [
-      "minecraft:lake_lava_underground",
+      "terrain-diffusion-mc:underground/lake_lava_deep",
       "terrain-diffusion-mc:debris_covered_glacier/supraglacial_ponds"
     ],
     [
@@ -48,8 +48,8 @@
       "minecraft:ore_infested"
     ],
     [
-      "minecraft:spring_water",
-      "minecraft:spring_lava"
+      "terrain-diffusion-mc:underground/spring_lava_deep",
+      "minecraft:spring_water"
     ],
     [
       "minecraft:glow_lichen",

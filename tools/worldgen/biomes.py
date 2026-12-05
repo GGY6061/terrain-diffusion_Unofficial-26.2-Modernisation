@@ -1114,8 +1114,31 @@ def snow_patches(b, avg=2):
     return patch(b, "snow_patch", PLANT["snow_layer"], avg, tries=40, xz=6, y=2)
 
 
+def _deep_lava():
+    """Lava springs and lava lakes, kept below absolute Y 0 (63 blocks under the sea; moved with the sea
+    at scales 7 and 8). Vanilla scatters lava springs up to the top of the world, and Terrain Diffusion's
+    tall cliffs expose them as lava falls down mountainsides; this deep they only ever open into caves."""
+    deep = {"type": "minecraft:height_range",
+            "height": {"type": "minecraft:very_biased_to_bottom", "inner": 8,
+                       "min_inclusive": {"above_bottom": 0}, "max_inclusive": {"absolute": 0}}}
+    spring = REG.pf("underground/spring_lava_deep", mc("spring_lava_overworld"),
+                    [count(20), IN_SQUARE, deep, BIOME])
+    lake = REG.pf("underground/lake_lava_deep", mc("lake_lava"), [
+        rarity(9), IN_SQUARE,
+        {"type": "minecraft:height_range",
+         "height": {"type": "minecraft:uniform", "min_inclusive": {"above_bottom": 8}, "max_inclusive": {"absolute": 0}}},
+        {"type": "minecraft:environment_scan", "direction_of_search": "down", "max_steps": 32,
+         "target_condition": {"type": "minecraft:all_of", "predicates": [
+             {"type": "minecraft:not", "predicate": {"type": "minecraft:matching_block_tag", "tag": "minecraft:air"}},
+             {"type": "minecraft:inside_world_bounds", "offset": [0, -5, 0]}]}},
+        {"type": "minecraft:surface_relative_threshold_filter", "heightmap": "OCEAN_FLOOR_WG", "max_inclusive": -12},
+        BIOME])
+    return spring, lake
+
+
 def standard_underground(b, mountain=False, extra_ore=None, lava_surface=False, dripstone=False):
-    use(b, LAKES, "lake_lava_underground")
+    spring_lava, lake_lava = _deep_lava()
+    b.add(LAKES, lake_lava)
     if lava_surface:
         use(b, LAKES, "lake_lava_surface")
     use(b, LOCAL, "amethyst_geode")
@@ -1129,7 +1152,8 @@ def standard_underground(b, mountain=False, extra_ore=None, lava_surface=False, 
     if dripstone:
         use(b, LOCAL, "large_dripstone")
         use(b, UG_DECOR, "dripstone_cluster", "pointed_dripstone")
-    use(b, SPRINGS, "spring_water", "spring_lava")
+    use(b, SPRINGS, "spring_water")
+    b.add(SPRINGS, spring_lava)
     use(b, VEG, "glow_lichen")
 
 
@@ -2021,7 +2045,7 @@ def build_all():
     variants.variant_trees()
     F.build_plants()
     for b in BIOMES:
-        standard_underground(b.sink, mountain=b.mountain, lava_surface=b.base in ("geothermal_fields", "basalt_plains"),
+        standard_underground(b.sink, mountain=b.mountain, lava_surface=b.key == "geothermal_fields",
                              dripstone=b.base in ("karst_stone_forest", "lava_tubes"))
         f = VEG_FUNCS.get(b.key)
         if f is None:

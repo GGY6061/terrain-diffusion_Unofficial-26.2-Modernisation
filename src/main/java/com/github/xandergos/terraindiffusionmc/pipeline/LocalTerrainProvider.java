@@ -49,17 +49,35 @@ public final class LocalTerrainProvider {
         public final short[][] biomeIds;
         /** Mean elevation (m) within ~1 km, for geology: how far the strata are uplifted. May be null. */
         public final short[][] regional;
+        /** River water surface (m) per column, {@link #NO_WATER} where there is none; null when the tile has no river. */
+        public final short[][] water;
+        /** River current per column (angle in the high byte, 256 steps from +X towards +Z; strength in the low byte), or null. */
+        public final short[][] flow;
         public final int width;
         public final int height;
 
+        public static final short NO_WATER = RiverCarver.NO_WATER;
+
         public HeightmapData(short[][] heightmap, short[][] biomeIds, int width, int height) {
-            this(heightmap, biomeIds, null, width, height);
+            this(heightmap, biomeIds, null, null, width, height);
         }
 
         public HeightmapData(short[][] heightmap, short[][] biomeIds, short[][] regional, int width, int height) {
+            this(heightmap, biomeIds, regional, null, width, height);
+        }
+
+        public HeightmapData(short[][] heightmap, short[][] biomeIds, short[][] regional, short[][] water,
+                             int width, int height) {
+            this(heightmap, biomeIds, regional, water, null, width, height);
+        }
+
+        public HeightmapData(short[][] heightmap, short[][] biomeIds, short[][] regional, short[][] water,
+                             short[][] flow, int width, int height) {
             this.heightmap = heightmap;
             this.biomeIds  = biomeIds;
             this.regional  = regional;
+            this.water     = water;
+            this.flow      = flow;
             this.width     = width;
             this.height    = height;
         }
@@ -202,11 +220,51 @@ public final class LocalTerrainProvider {
         });
     }
 
+    /** River courses of a block of coarse cells (rows ci0..ci1, columns cj0..cj1), for the explorer and tools. */
+    public static com.github.xandergos.terraindiffusionmc.hydro.RiverRouter.CellRivers[] getRiverCells(
+            int ci0, int cj0, int ci1, int cj1) throws Exception {
+        return submitToInferenceThread(() -> {
+            var router = getInstance().pipeline.rivers();
+            var out = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter.CellRivers[(ci1 - ci0) * (cj1 - cj0)];
+            for (int i = ci0; i < ci1; i++)
+                for (int j = cj0; j < cj1; j++)
+                    out[(i - ci0) * (cj1 - cj0) + (j - cj0)] = router.cell(i, j);
+            return out;
+        });
+    }
+
+    /** Low-frequency elevation (m) at latent resolution, for the explorer and tools. */
+    public static float[] getLowfreq(int li0, int lj0, int li1, int lj1) throws Exception {
+        return submitToInferenceThread(() -> getInstance().pipeline.getLowfreqElevation(li0, lj0, li1, lj1));
+    }
+
     /** Change to a random new seed; returns the new seed value. */
     public static long generateRandomSeedFromExplorer() throws Exception {
         long newSeed = new Random().nextLong();
         changeSeedFromExplorer(newSeed);
         return newSeed;
+    }
+
+    /**
+     * The cached tile holding block column (x, z), or null when it has not been generated: never
+     * starts generation, so it is safe on the client and in entity ticks.
+     */
+    public static HeightmapData peekTile(int x, int z) {
+        int tileSize = com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.tileSize();
+        int shift = Integer.numberOfTrailingZeros(tileSize);
+        int x0 = (x >> shift) << shift, z0 = (z >> shift) << shift;
+        CacheEntry e = CACHE.get(new CacheKey(z0, x0, z0 + tileSize, x0 + tileSize, WorldScaleManager.getCurrentScale(),
+                instanceSeed, com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version()));
+        return e != null ? e.data : null;
+    }
+
+    /**
+     * Changes whenever the tiles served for a block position may change (scale, seed or biome
+     * toggles), so callers may keep the last tile they fetched while it stays the same.
+     */
+    public static long cacheStamp() {
+        return instanceSeed * 31L + WorldScaleManager.getCurrentScale() * 1_000_003L
+                + com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version();
     }
 
     private static <T> T submitToInferenceThread(Callable<T> task) throws Exception {
@@ -292,11 +350,16 @@ public final class LocalTerrainProvider {
 
     private HeightmapData handle1x(int i1, int j1, int i2, int j2) {
         NativeBiomes nb = classifyNative(i1, j1, i2, j2);
-        return buildHeightmapData(nb.elev(), nb.biomes(), nb.regional(), i2 - i1, j2 - j1);
+        int H = i2 - i1, W = j2 - j1;
+        // rivers are cut into a window one pixel wider, so the banks beside every channel are known
+        float[] big = nb.elevPadded().clone();
+        RiverCarver.Result rivers = RiverCarver.carve(big, H + 2, W + 2, i1 - 1, j1 - 1, 1, pipeline.rivers());
+        return buildHeightmapData(cropInner(big, H, W), nb.biomes(), nb.regional(), rivers, H, W);
     }
 
-    /** Elevation (m) and biome ids of a window at native model resolution. */
-    public record NativeBiomes(float[] elev, short[] biomes, float[] regional, int height, int width) {}
+    /** Elevation (m) and biome ids of a window at native model resolution; elevPadded has one more pixel per side. */
+    public record NativeBiomes(float[] elev, short[] biomes, float[] regional, int height, int width,
+                               float[] elevPadded) {}
 
     /**
      * Classifies a window of native pixels (i = Z, j = X) exactly as a scale-1 world would, for the
@@ -322,7 +385,7 @@ public final class LocalTerrainProvider {
         float[] climate  = out[1];
 
         short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, terrain, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION);
-        return new NativeBiomes(elevFlat, biomeFlat, regionalElevation(elevFlat, terrain, H * W), H, W);
+        return new NativeBiomes(elevFlat, biomeFlat, regionalElevation(elevFlat, terrain, H * W), H, W, elevPadded);
     }
 
     // =========================================================================
@@ -365,7 +428,12 @@ public final class LocalTerrainProvider {
         // Upsample climate (4, nH, nW) → (4, H, W)
         float[] climate = upsampleClimate(climateNativeFlat, nH, nW, cropI1, cropJ1, H, W, scale, nH * scale, nW * scale);
 
-        float[] elevOut = addElevationNoise(elevSmooth, elevPadded, i1, j1, H, W, pixelSizeM);
+        // final elevation one pixel wider than the tile, for the river banks
+        float[] elevSmoothBig = cropFlat(elevUp, cropI1 - 1, cropJ1 - 1, H + 2, W + 2, nH * scale, nW * scale);
+        float[] elevPaddedBig = cropFlat(elevUp, cropI1 - 2, cropJ1 - 2, H + 4, W + 4, nH * scale, nW * scale);
+        float[] elevOutBig = addElevationNoise(elevSmoothBig, elevPaddedBig, i1 - 1, j1 - 1, H + 2, W + 2, pixelSizeM);
+        RiverCarver.Result rivers = RiverCarver.carve(elevOutBig, H + 2, W + 2, i1 - 1, j1 - 1, scale, pipeline.rivers());
+        float[] elevOut = cropInner(elevOutBig, H, W);
 
         // Landform metrics on a wider native window, cropped to the 2-pixel window above and upsampled alike.
         int P = LandformMetrics.PAD;
@@ -377,7 +445,7 @@ public final class LocalTerrainProvider {
                 nH * scale, nW * scale);
 
         short[] biomeFlat = BiomeClassifier.classify(elevSmooth, climate, terrain, i1, j1, elevPadded, H, W, pixelSizeM);
-        return buildHeightmapData(elevOut, biomeFlat, regionalElevation(elevSmooth, terrain, H * W), H, W);
+        return buildHeightmapData(elevOut, biomeFlat, regionalElevation(elevSmooth, terrain, H * W), rivers, H, W);
     }
 
     // =========================================================================
@@ -487,8 +555,31 @@ public final class LocalTerrainProvider {
         return out;
     }
 
+    /** The (H, W) interior of an (H + 2, W + 2) array. */
+    private static float[] cropInner(float[] big, int H, int W) {
+        float[] out = new float[H * W];
+        for (int r = 0; r < H; r++) System.arraycopy(big, (r + 1) * (W + 2) + 1, out, r * W, W);
+        return out;
+    }
+
+    private static short[] cropInner(short[] big, int H, int W) {
+        short[] out = new short[H * W];
+        for (int r = 0; r < H; r++) System.arraycopy(big, (r + 1) * (W + 2) + 1, out, r * W, W);
+        return out;
+    }
+
     private static HeightmapData buildHeightmapData(float[] elevFlat, short[] biomeFlat, float[] regionalFlat,
-                                                    int H, int W) {
+                                                    RiverCarver.Result rivers, int H, int W) {
+        short[][] water = null, flow = null;
+        if (rivers != null) {
+            short[] wf = cropInner(rivers.water(), H, W), ff = cropInner(rivers.flow(), H, W);
+            water = new short[H][W];
+            flow = new short[H][W];
+            for (int r = 0; r < H; r++) {
+                System.arraycopy(wf, r * W, water[r], 0, W);
+                System.arraycopy(ff, r * W, flow[r], 0, W);
+            }
+        }
         short[][] heightmap = new short[H][W];
         short[][] biomeIds  = new short[H][W];
         short[][] regional  = new short[H][W];
@@ -499,6 +590,6 @@ public final class LocalTerrainProvider {
                 biomeIds[r][c]  = biomeFlat[r * W + c];
                 regional[r][c]  = (short) Math.max(-32768, Math.min(32767, Math.round(regionalFlat[r * W + c])));
             }
-        return new HeightmapData(heightmap, biomeIds, regional, W, H);
+        return new HeightmapData(heightmap, biomeIds, regional, water, flow, W, H);
     }
 }

@@ -26,7 +26,7 @@
   "features": [
     [],
     [
-      "minecraft:lake_lava_underground",
+      "terrain-diffusion-mc:underground/lake_lava_deep",
       "terrain-diffusion-mc:black_spruce_muskeg/pools"
     ],
     [
@@ -46,8 +46,8 @@
     ],
     [],
     [
-      "minecraft:spring_water",
-      "minecraft:spring_lava"
+      "terrain-diffusion-mc:underground/spring_lava_deep",
+      "minecraft:spring_water"
     ],
     [
       "minecraft:glow_lichen",

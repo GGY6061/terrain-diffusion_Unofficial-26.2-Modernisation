@@ -33,6 +33,7 @@ public final class WorldScaleManager {
      */
     public static void prepareForServer(MinecraftServer server) {
         HeightConverter.clearWorldLimits();
+        RiverWater.setActive(false);
         var settings = server.getWorldGenSettings();
         Integer typeScale = settings.dimensions().get(LevelStem.OVERWORLD)
                 .map(LevelStem::type)
@@ -47,6 +48,7 @@ public final class WorldScaleManager {
     /** Forgets the per-world limits when a server stops, so nothing carries over to the next world. */
     public static void resetAfterServer() {
         HeightConverter.clearWorldLimits();
+        RiverWater.setActive(false);
     }
 
     /**
@@ -87,6 +89,7 @@ public final class WorldScaleManager {
         currentScale = stored;
         int seaLevel = serverWorld.getChunkSource().getGenerator().getSeaLevel();
         HeightConverter.setWorldLimits(seaLevel, serverWorld.getMaxY());
+        RiverWater.setActive(SeaLevelShift.isOurs(serverWorld.getChunkSource().getGenerator()));
         if (seaLevel > HeightConverter.defaultSeaLevelForScale(currentScale)) {
             LOGGER.warn("Terrain Diffusion: scale {} expects sea level {} but this world's generator uses {}; "
                             + "the highest peaks will be compressed under the build limit (Y {}).",

@@ -18,14 +18,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class WorldGenerationContextMixin implements SeaLevelShift.Carrier {
     @Unique
     private int terrainDiffusionMc$shift;
+    @Unique
+    private boolean terrainDiffusionMc$ours;
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void terrainDiffusionMc$captureShift(ChunkGenerator generator, LevelHeightAccessor level, CallbackInfo ci) {
         this.terrainDiffusionMc$shift = SeaLevelShift.forGenerator(generator);
+        this.terrainDiffusionMc$ours = SeaLevelShift.isOurs(generator);
     }
 
     @Override
     public int terrainDiffusionMc$anchorShift() {
         return terrainDiffusionMc$shift;
+    }
+
+    @Override
+    public boolean terrainDiffusionMc$isTerrainDiffusion() {
+        return terrainDiffusionMc$ours;
     }
 }

@@ -32,7 +32,7 @@
   "features": [
     [],
     [
-      "minecraft:lake_lava_underground",
+      "terrain-diffusion-mc:underground/lake_lava_deep",
       "terrain-diffusion-mc:string_bog/flarks"
     ],
     [
@@ -52,8 +52,8 @@
     ],
     [],
     [
-      "minecraft:spring_water",
-      "minecraft:spring_lava"
+      "terrain-diffusion-mc:underground/spring_lava_deep",
+      "minecraft:spring_water"
     ],
     [
       "minecraft:glow_lichen",

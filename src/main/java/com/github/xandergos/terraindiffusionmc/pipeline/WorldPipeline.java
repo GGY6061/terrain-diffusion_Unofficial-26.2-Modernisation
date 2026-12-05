@@ -81,6 +81,8 @@ public final class WorldPipeline implements AutoCloseable {
 
     /** Continental drainage on the coarse grid; reads coarse slices through this pipeline. */
     private volatile HydroNetwork hydro;
+    /** River courses inside the coarse cells of {@link #hydro}. */
+    private volatile com.github.xandergos.terraindiffusionmc.hydro.RiverRouter rivers;
 
     /** Uses shared models from PipelineModels (e.g. from mod init). Does not close models on close(). Seed is 64-bit (Python: seed & 0xFFFFFFFFFFFFFFFF). */
     public WorldPipeline(long seed, PipelineModels models) {
@@ -95,6 +97,7 @@ public final class WorldPipeline implements AutoCloseable {
         this.latents = buildLatentStage();
         this.residual = buildDecoderStage();
         this.hydro = new HydroNetwork(this::getCoarseSlice, this.seed);
+        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this.seed);
     }
 
     /** Loads its own models (e.g. for tests). Caller must close. */
@@ -111,6 +114,7 @@ public final class WorldPipeline implements AutoCloseable {
         this.latents = buildLatentStage();
         this.residual = buildDecoderStage();
         this.hydro = new HydroNetwork(this::getCoarseSlice, this.seed);
+        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this.seed);
     }
 
     /** Lightweight seed change (Python change_seed): update seed and synthetic map, clear tile caches. Models stay loaded. */
@@ -121,11 +125,17 @@ public final class WorldPipeline implements AutoCloseable {
         this.syntheticMapFactory = new SyntheticMapFactory(s);
         tileStore.clearAllCaches();
         this.hydro = new HydroNetwork(this::getCoarseSlice, s);
+        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, s);
     }
 
     /** Drainage network of this world. Call only on the inference thread. */
     public HydroNetwork hydro() {
         return hydro;
+    }
+
+    /** River courses of this world. Call only on the inference thread. */
+    public com.github.xandergos.terraindiffusionmc.hydro.RiverRouter rivers() {
+        return rivers;
     }
 
     /**

@@ -21,6 +21,13 @@ public final class SeaLevelShift {
     private SeaLevelShift() {
     }
 
+    /** True for a Terrain Diffusion chunk generator. */
+    public static boolean isOurs(ChunkGenerator generator) {
+        return generator instanceof NoiseBasedChunkGenerator noise && noise.generatorSettings().unwrapKey()
+                .map(k -> MOD_ID.equals(k.identifier().getNamespace()))
+                .orElse(false);
+    }
+
     /** Shift for a chunk generator, or 0 when it is not a Terrain Diffusion generator. */
     public static int forGenerator(ChunkGenerator generator) {
         if (!(generator instanceof NoiseBasedChunkGenerator noise)) return 0;
@@ -38,5 +45,8 @@ public final class SeaLevelShift {
     /** Implemented on {@code WorldGenerationContext} by mixin. */
     public interface Carrier {
         int terrainDiffusionMc$anchorShift();
+
+        /** True when the context belongs to a Terrain Diffusion generator. */
+        boolean terrainDiffusionMc$isTerrainDiffusion();
     }
 }

@@ -42,8 +42,11 @@ public final class HydroNetwork {
 
     public static final int SEA = 1, LAKE = 2, ENDORHEIC = 4, RIVER = 8, EDGE = 16;
 
-    /** Smallest discharge (m^3/s) drawn as a river: headwaters start well below the divides. */
-    public static final float RIVER_MIN_Q = 15f;
+    /**
+     * Smallest discharge (m^3/s) drawn as a river: a catchment of a few hundred km² in a wet
+     * climate, so streams begin well up their valleys. Smaller streams are not drawn.
+     */
+    public static final float RIVER_MIN_Q = 6f;
     /** Filled depth (m) above which a cell counts as part of a lake/closed depression. */
     static final float LAKE_MIN_DEPTH = 3f;
     static final float FLOOD_EPS = 0.02f;
@@ -52,6 +55,13 @@ public final class HydroNetwork {
     /** D8 offsets (di, dj); index is the stored direction. */
     public static final int[] DI = {-1, -1, -1, 0, 0, 1, 1, 1};
     public static final int[] DJ = {-1, 0, 1, -1, 1, -1, 0, 1};
+    /**
+     * The directions water may take between cells: to the four sharing an edge. A diagonal step
+     * would cross the corner between the two other cells, which may both stand higher (a ridge
+     * the fine terrain cannot get through); stepping only across edges keeps every step of a
+     * river's way going down.
+     */
+    static final int[] FLOW_DIRS = {1, 3, 4, 6};
 
     /** Supplies coarse tensor slices [7, ci1-ci0, cj1-cj0] (weighted channels, weight in 6). */
     public interface CoarseSource {
@@ -259,32 +269,31 @@ public final class HydroNetwork {
                 int c = (int) pq.poll()[1];
                 order[ord++] = c;
                 int r = c / WIN, col = c % WIN;
-                for (int d = 0; d < 8; d++) {
+                for (int d : FLOW_DIRS) {
                     int nr = r + DI[d], nc = col + DJ[d];
                     if (nr < 0 || nc < 0 || nr >= WIN || nc >= WIN) continue;
                     int nb = nr * WIN + nc;
                     if (seen[nb]) continue;
                     seen[nb] = true;
-                    float step = (d == 0 || d == 2 || d == 5 || d == 7) ? 1.4142f : 1f;
-                    level[nb] = Math.max(zr[nb], level[c] + FLOOD_EPS * step);
+                    level[nb] = Math.max(zr[nb], level[c] + FLOOD_EPS);
                     if (level[nb] - zr[nb] > LAKE_MIN_DEPTH) flags[nb] |= LAKE;
                     pq.add(new long[]{sortable(level[nb]), nb});
                 }
             }
 
-            // receivers: steepest descent on the filled surface (every land cell has a lower
-            // neighbour, its flood parent, so water always reaches an outlet)
+            // receivers: steepest descent on the filled surface across the four edges (every land
+            // cell has a lower edge neighbour, its flood parent, so water always reaches an outlet)
             for (int c = 0; c < n; c++) {
                 if ((flags[c] & (SEA | EDGE)) != 0) continue;
                 int r = c / WIN, col = c % WIN;
                 float best = 0f;
                 int bestD = -1;
-                for (int d = 0; d < 8; d++) {
+                for (int d : FLOW_DIRS) {
                     int nr = r + DI[d], nc = col + DJ[d];
                     if (nr < 0 || nc < 0 || nr >= WIN || nc >= WIN) continue;
                     float drop = level[c] - level[nr * WIN + nc];
                     if (drop <= 0f) continue;
-                    float slope = drop / ((d == 0 || d == 2 || d == 5 || d == 7) ? 1.4142f : 1f);
+                    float slope = drop;
                     if (slope > best) {
                         best = slope;
                         bestD = d;
