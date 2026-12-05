@@ -74,6 +74,53 @@ Elevation enters through real temperature, because the model's climate
 already includes altitude cooling. Vanilla's own altitude cooling is
 therefore switched off for these biomes (`mixin/BiomeMixin.java`).
 
+## Steep ground
+
+Surface rules use the true slope of the terrain heightmap
+(`terrain-diffusion-mc:slope`, rise over run measured across 4 blocks), not
+vanilla's `steep` check, which only sees north- and east-facing drops. Each
+biome group has two thresholds:
+- above the first, soil gives way to scree (talus fragments over rock)
+- above the second, the ground is bare bedrock from the strata below
+
+| Biomes | Scree from | Bare rock from |
+|---|---|---|
+| Rocky (badlands, slot canyons, inselbergs, karst, sea cliffs, nunataks, shingle beach) | 0.42 (23°) | 0.65 (33°) |
+| Cold (tundra, polar & ice, alpine scree, glacier, steppe and meadow) | 0.50 (27°) | 0.80 (39°) |
+| Volcanic | 0.55 (29°) | 0.85 (40°) |
+| Dry (deserts, salt flats, alluvial fans, thorn savanna) | 0.58 (30°) | 0.85 (40°) |
+| Everything else | 0.70 (35°) | 0.95 (44°) |
+| Forests and rainforests (roots hold the soil) | 0.80 (39°) | 1.10 (48°) |
+
+Badlands and ice keep their own rock. Forest cliffs get a moss overlay.
+
+## Geology: strata and ores
+
+Below the surface layer every column is filled from `worldgen/Geology.java`
+(the `terrain-diffusion-mc:strata` surface rule), not with plain stone.
+Thicknesses are real metres, so layers keep their real elevation at every
+world scale. A 150 m limestone is 10 blocks thick at scale 2 and 30 at scale 6.
+
+Each geological province has a cover sequence over a crystalline basement.
+
+| Province | Cover | Characteristic ores |
+|---|---|---|
+| Sandstone (plateau) | coloured sandstones, red shale, limestone, coal shale | coal seams, copper in red sandstone |
+| Limestone (karst) | massive limestone, chalk, marl, dolomite, marble | iron in dolomite, lapis in marble |
+| Soft sediment (basin) | mudstone, red beds, thick coal measures with ironstone | rich coal seams, ironstone beds |
+| Volcanic | basalt flows, tuff, andesite, breccia | copper and gold (porphyry), redstone in tuff |
+| Granite (shield) | thin arkose and shale | gold-quartz veins, banded iron, kimberlite pipes with diamonds, emeralds above 1500 m |
+| Ordinary platform | shale, sandstone, limestone, mudstone | thin coal seams, iron, copper |
+| Ocean floor | pelagic clay over basalt | copper, iron |
+
+How the layers are arranged:
+- Formations fold gently over kilometres.
+- They are lifted under high ground, so mountain flanks and valley sides expose deeper layers. This is why coal seams crop out in hills and mountains: the coal formed in lowland swamps, and uplift and erosion bring it to the surface.
+- The basement is folded gneiss, cut by dome-shaped granite plutons and quartz veins.
+- Deepslate starts 63 blocks below sea level, as in vanilla, and always carries the usual deep ores (iron, redstone, gold, lapis, diamonds). No region is left without them.
+
+Vanilla's ore, dirt, gravel and granite/diorite/andesite blobs are not used.
+
 ## Custom features
 
 Four Java features in `worldgen/` cover what vanilla features can't do:

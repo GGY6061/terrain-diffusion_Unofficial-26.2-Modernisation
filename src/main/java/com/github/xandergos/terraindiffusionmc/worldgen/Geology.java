@@ -81,8 +81,10 @@ public final class Geology {
     }
 
     /**
-     * A recurring thin bed: one every {@code spacing} m (never closer than 3 blocks),
-     * {@code thick} m thick (at least one block), present along {@code presence} of its extent.
+     * A recurring thin bed: one every {@code spacing} m, {@code thick} m thick, present along
+     * {@code presence} of its extent. A bed thinner than a block is drawn one block thick and
+     * spaced out by the same factor, so it keeps its real share of the rock at every scale
+     * (a 2 m coal seam every 40 m is 5% of the measures whether blocks are 15 m or 4 m).
      * {@code ore} beds are seams: {@code mix} of their blocks are ore, the rest host rock.
      */
     record Bed(BlockState state, Ore ore, float spacing, float thick, float presence, float mix) {
@@ -141,7 +143,7 @@ public final class Geology {
         return new Sequence(cover, foldAmp, fs, p, basementOres, pluton, bif, vein, pipe, oceanic);
     }
 
-    private static final OreSpec[] BASEMENT_ORES = {o(Ore.IRON, 0.35f), o(Ore.GOLD, 0.06f), o(Ore.COPPER, 0.12f),
+    private static final OreSpec[] BASEMENT_ORES = {o(Ore.IRON, 0.35f), o(Ore.GOLD, 0.045f), o(Ore.COPPER, 0.12f),
             o(Ore.REDSTONE, 0.06f), o(Ore.LAPIS, 0.02f)};
 
     /** Colorado-Plateau style: flat-lying, strongly coloured sandstones, shales and limestones. */
@@ -154,7 +156,7 @@ public final class Geology {
             f("grey limestone", 150, STONE, ANDESITE, 0.3f, beds(), o(Ore.IRON, 0.3f)),
             f("green shale", 90, TUFF, GREEN_T, 0.25f, beds(), o(Ore.IRON, 0.15f)),
             f("coal shale", 160, LIGHT_GRAY_T, GRAY_T, 0.3f,
-                    beds(Bed.seam(Ore.COAL, GRAY_T, 45, 2.5f, 0.6f, 0.85f))),
+                    beds(Bed.seam(Ore.COAL, GRAY_T, 45, 2.5f, 0.6f, 0.7f))),
             f("brown sandstone", 70, BROWN_T, SANDSTONE, 0.4f, beds()),
     }, BASEMENT_ORES, 0.35f, 0.02f, 0.25f, 0f, false);
 
@@ -173,8 +175,8 @@ public final class Geology {
             f("mudstone", 70, PACKED_MUD, BROWN_T, 0.3f, beds()),
             f("red beds", 160, RED_T, RED_SANDSTONE, 0.35f, beds(), o(Ore.COPPER, 0.15f)),
             f("coal measures", 480, GRAY_T, SANDSTONE, 0.25f, beds(
-                    Bed.seam(Ore.COAL, GRAY_T, 40, 2f, 0.7f, 0.9f),
-                    Bed.seam(Ore.IRON, BROWN_T, 65, 1.5f, 0.5f, 0.4f))),
+                    Bed.seam(Ore.COAL, GRAY_T, 40, 2f, 0.65f, 0.75f),
+                    Bed.seam(Ore.IRON, BROWN_T, 65, 1.5f, 0.45f, 0.35f))),
             f("limestone", 110, STONE, ANDESITE, 0.2f, beds(), o(Ore.IRON, 0.25f)),
             f("siltstone", 140, BROWN_T, LIGHT_GRAY_T, 0.3f, beds(), o(Ore.IRON, 0.3f)),
     }, BASEMENT_ORES, 0.35f, 0.02f, 0.25f, 0f, false);
@@ -195,17 +197,17 @@ public final class Geology {
             f("arkose", 60, GRANITE, ANDESITE, 0.4f, beds()),
             f("shale", 60, STONE, TUFF, 0.2f, beds()),
     }, new OreSpec[]{o(Ore.IRON, 0.35f), o(Ore.GOLD, 0.1f), o(Ore.COPPER, 0.08f), o(Ore.REDSTONE, 0.05f),
-            o(Ore.LAPIS, 0.03f)}, 0.0f, 0.06f, 0.5f, 0.3f, false);
+            o(Ore.LAPIS, 0.03f)}, 0.1f, 0.05f, 0.5f, 0.3f, false);
 
     /** Ordinary continental platform: grey shales, sandstones and limestones over basement. */
     private static final Sequence ORDINARY_SEQ = seq(1300f, 220f, new Formation[]{
-            f("shale", 110, STONE, TUFF, 0.2f, beds(Bed.seam(Ore.COAL, TUFF, 110, 1.5f, 0.35f, 0.8f)),
-                    o(Ore.IRON, 0.15f), o(Ore.COAL, 0.2f)),
+            f("shale", 110, STONE, TUFF, 0.2f, beds(Bed.seam(Ore.COAL, TUFF, 25, 1.2f, 0.45f, 0.75f)),
+                    o(Ore.IRON, 0.15f), o(Ore.COAL, 0.4f)),
             f("sandstone", 70, ANDESITE, STONE, 0.3f, beds(), o(Ore.COPPER, 0.2f)),
             f("limestone", 100, STONE, DIORITE, 0.3f, beds(), o(Ore.IRON, 0.5f)),
             f("mudstone", 60, TUFF, STONE, 0.4f, beds(), o(Ore.IRON, 0.2f)),
             f("arkose", 30, GRANITE, ANDESITE, 0.5f, beds()),
-    }, BASEMENT_ORES, 0.35f, 0.02f, 0.25f, 0.12f, false);
+    }, BASEMENT_ORES, 0.3f, 0.02f, 0.25f, 0.12f, false);
 
     /** Ocean floor: pelagic clay over basaltic crust. */
     private static final Sequence OCEANIC_SEQ = seq(220f, 20f, new Formation[]{
@@ -243,7 +245,7 @@ public final class Geology {
     }
 
     private static final FastNoiseLite FOLD = noise(31337, 3);
-    private static final FastNoiseLite STRIKE = noise(42424, 2);
+    private static final FastNoiseLite STRIKE = noise(42424, 2);   // domain warp of the foliation
     private static final FastNoiseLite PLUTON = noise(51515, 3);
     private static final FastNoiseLite FOLIATION_WARP = noise(60606, 2);
     private static final FastNoiseLite PRESENCE = noise(70717, 2);
@@ -308,9 +310,10 @@ public final class Geology {
         final int sea;
         final Sequence seq;
         final float datum;
-        final float cosS, sinS;
-        final float foliationWarp;
-        final boolean pluton;
+        /** Coordinates along and across the (warped) regional foliation, metres. */
+        final double along, across;
+        /** Structural elevation (m) of the roof of a granite pluton under this column; -inf if none. */
+        final float plutonRoof;
         final boolean inPipe;
         final int deepTop;
 
@@ -345,11 +348,23 @@ public final class Geology {
                     + 0.35f * FOLD.GetNoise((float) (mx / 2200.0) + 13.1f, (float) (mz / 2200.0) - 7.7f));
             this.datum = uplift + fold;
 
-            float strike = (float) Math.PI * STRIKE.GetNoise((float) (mx / 30000.0), (float) (mz / 30000.0));
-            this.cosS = (float) Math.cos(strike);
-            this.sinS = (float) Math.sin(strike);
-            this.foliationWarp = 60f * FOLIATION_WARP.GetNoise((float) (mx / 900.0), (float) (mz / 900.0));
-            this.pluton = PLUTON.GetNoise((float) (mx / 2600.0), (float) (mz / 2600.0)) > seq.plutonThreshold;
+            // Foliation: a fixed regional strike, bent by a smooth domain warp so it wanders and
+            // folds (strike swings by tens of degrees, band spacing varies) without the band
+            // phase blowing up far from the origin.
+            double strike0 = Math.PI * u01(hash(seed, 0, 0, 0, 4242));
+            double c0 = Math.cos(strike0), s0 = Math.sin(strike0);
+            double wx = 2600.0 * STRIKE.GetNoise((float) (mx / 7000.0), (float) (mz / 7000.0));
+            double wz = 2600.0 * STRIKE.GetNoise((float) (mx / 7000.0) + 57.3f, (float) (mz / 7000.0) - 31.9f);
+            double px = mx + wx, pz = mz + wz;
+            this.along = px * c0 + pz * s0
+                    + 60.0 * FOLIATION_WARP.GetNoise((float) (mx / 900.0), (float) (mz / 900.0));
+            this.across = -px * s0 + pz * c0;
+            // plutons are domes: the roof rises steeply from the margin (where the noise crosses
+            // the threshold) and may intrude the lower part of the cover
+            float pn = PLUTON.GetNoise((float) (mx / 2600.0), (float) (mz / 2600.0)) - seq.plutonThreshold;
+            this.plutonRoof = pn > 0f && !seq.oceanic
+                    ? Math.min(-seq.cover - 500f + 1700f * (float) Math.sqrt(pn), -0.35f * seq.cover)
+                    : Float.NEGATIVE_INFINITY;
 
             // kimberlite pipes: one candidate per 1.5 km cell, 4-8 blocks across
             boolean pipe = false;
@@ -387,6 +402,7 @@ public final class Geology {
             if (deep) return deepCrust(y);
 
             double L = mid - datum;               // structural elevation (m)
+            if (L < plutonRoof) return plutonRock(y);
             if (L < -seq.cover) return basement(y, mid, L);
             return cover(y, L);
         }
@@ -407,9 +423,9 @@ public final class Geology {
 
             for (int b = 0; b < f.beds.length; b++) {
                 Bed bed = f.beds[b];
-                int k = bedIndex(o, bed);
-                if (k == Integer.MIN_VALUE) continue;
                 int salt = 1000 + fi * 37 + b * 7 + cycle * 101;
+                int k = bedIndex(o, bed, u01(hash(seed, cycle, fi, b, 1013)));
+                if (k == Integer.MIN_VALUE) continue;
                 float pres = PRESENCE.GetNoise((float) (x * res / 700.0) + k * 13.37f + salt * 0.01f,
                         (float) (z * res / 700.0) - k * 7.11f);
                 if (pres * 0.5f + 0.5f > bed.presence) continue;
@@ -425,26 +441,28 @@ public final class Geology {
             }
 
             if (f.altFrac <= 0f) return f.main;
-            // metre-scale beds alternate between main and secondary rock and pinch out sideways
-            float bedT = Math.max(res, 4f);
-            int bedNo = (int) Math.floor(o / bedT) + cycle * 1000;
-            float lateral = value2(seed, x * res / 140f, z * res / 140f, bedNo);
-            float v = u01(hash(seed, bedNo, fi, 17, 3)) + 0.3f * lateral;
+            // bed sets (at least two blocks) alternate between main and secondary rock; their
+            // boundaries undulate and pinch out over a few hundred metres
+            double bedT = Math.max(2.0 * res, 6.0);
+            double wave = 0.55 * value2(seed, (float) (x * res / 320.0), (float) (z * res / 320.0), fi * 31 + cycle * 7);
+            int bedNo = (int) Math.floor(o / bedT + wave) + cycle * 1000;
+            float lateral = value2(seed, (float) (x * res / 260.0), (float) (z * res / 260.0), bedNo);
+            float v = u01(hash(seed, bedNo, fi, 17, 3)) + 0.25f * lateral;
             return v < f.altFrac ? f.alt : f.main;
         }
 
-        /** Index of the bed overlapping this block, or MIN_VALUE. Beds start at the formation top. */
-        private int bedIndex(double o, Bed bed) {
-            double spacing = Math.max(bed.spacing, 3.0 * res);
-            double t = Math.max(bed.thick, res * 0.999);
-            double lo = o - 0.5 * res, hi = o + 0.5 * res;   // this block's span, metres below the formation top
-            double phase = 0.5 * spacing;
-            int k0 = (int) Math.floor((lo - t - phase) / spacing), k1 = (int) Math.floor((hi - phase) / spacing);
-            for (int k = Math.max(0, k0); k <= k1; k++) {
-                double s0 = phase + k * spacing;
-                if (s0 < hi && s0 + t > lo) return k;
-            }
-            return Integer.MIN_VALUE;
+        /**
+         * Index of the bed containing this block's middle ({@code o} metres below the formation
+         * top), or MIN_VALUE. {@code phase01} places the first bed within one spacing of the top,
+         * so a formation thinner than the spacing still holds a bed in that share of cycles.
+         */
+        private int bedIndex(double o, Bed bed, float phase01) {
+            double t = Math.max(bed.thick, res);
+            double spacing = Math.max(bed.spacing * (t / bed.thick), 3.0 * res);
+            double rel = o - phase01 * spacing;
+            if (rel < 0) return Integer.MIN_VALUE;
+            int k = (int) Math.floor(rel / spacing);
+            return rel - k * spacing < t ? k : Integer.MIN_VALUE;
         }
 
         private BlockState basement(int y, double e, double L) {
@@ -457,20 +475,24 @@ public final class Geology {
             }
             double mx = x * (double) res, mz = z * (double) res;
             // steeply dipping foliation (about 57 degrees) along a wandering strike
-            double g = (mx * cosS + mz * sinS) * 0.84 + e * 0.54 + foliationWarp;
-            int band = (int) Math.floor(g / 25.0);
+            double g = along * 0.84 + e * 0.54;
+            double bandW = Math.max(55.0, 3.5 * res);   // at least ~4 blocks across
+            double gb = g / bandW;
+            int band = (int) Math.floor(gb);
             long bh = hash(seed, band, 0, 0, 61);
 
-            // banded iron formation: thin alternating iron-rich and jasper beds
+            // banded iron formation: jasper and dark iron-rich laminae in the middle of a band
             if (u01(bh) < seq.bifChance) {
-                long hb = hash(seed, x, y, z, 62);
-                if (u01(hb) < 0.38f) return Ore.IRON.stone;
-                return (Math.floorMod(y, 2) == 0) ? RED_T : DEEPSLATE;
+                double inBand = gb - band;
+                if (inBand > 0.2 && inBand < 0.8) {
+                    if (u01(hash(seed, x, y, z, 62)) < 0.28f) return Ore.IRON.stone;
+                    return (Math.floorMod(y, 2) == 0) ? RED_T : DEEPSLATE;
+                }
             }
 
             // quartz veins with gold, across the foliation
             if (seq.veinChance > 0f) {
-                double v = (-mx * sinS + mz * cosS) + 0.3 * e;
+                double v = across + 0.3 * e;
                 double spacing = 180.0;
                 double rel = v - Math.floor(v / spacing) * spacing;
                 if (rel < Math.max(res * 0.999, 1.0)) {
@@ -488,14 +510,21 @@ public final class Geology {
             for (OreSpec os : seq.basementOres) {
                 if (pocket(seed, x, y, z, 300 + os.ore.ordinal() * 11, os.density)) return os.ore.stone;
             }
-            if (pluton) {
-                return u01(hash(seed, x >> 2, y >> 2, z >> 2, 65)) < 0.06f ? DIORITE : GRANITE;
-            }
+            // gneiss and schist: pink granitic, grey and dark bands; bright diorite is kept rare
             float t = u01(bh);
-            if (t < 0.34f) return GRANITE;
-            if (t < 0.56f) return DIORITE;
-            if (t < 0.80f) return ANDESITE;
-            return DEEPSLATE;
+            if (t < 0.30f) return GRANITE;
+            if (t < 0.58f) return ANDESITE;
+            if (t < 0.72f) return STONE;
+            if (t < 0.84f) return DEEPSLATE;
+            return DIORITE;
+        }
+
+        private BlockState plutonRock(int y) {
+            // granite with gold-quartz and copper pockets, and the odd dark diorite enclave
+            if (pocket(seed, x, y, z, 320, 0.0007f)) return Ore.GOLD.stone;
+            if (pocket(seed, x, y, z, 321, 0.0012f)) return Ore.COPPER.stone;
+            if (pocket(seed, x, y, z, 322, 0.0015f)) return Ore.IRON.stone;
+            return value2(seed, x / 7f, z / 7f, Math.floorDiv(y, 6)) > 0.8f ? DIORITE : GRANITE;
         }
 
         private BlockState deepCrust(int y) {
