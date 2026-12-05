@@ -4,6 +4,10 @@
     "terrain-diffusion-mc:coral_reef",
     "terrain-diffusion-mc:tropical_sea",
     "terrain-diffusion-mc:temperate_sea",
-    "terrain-diffusion-mc:cold_sea"
+    "terrain-diffusion-mc:cold_sea",
+    "terrain-diffusion-mc:coral_lagoon",
+    "terrain-diffusion-mc:seagrass_meadow",
+    "terrain-diffusion-mc:kelp_forest",
+    "terrain-diffusion-mc:iceberg_sea"
   ]
 }

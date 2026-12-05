@@ -1,0 +1,23 @@
+{
+  "type": "terrain-diffusion-mc:channels",
+  "config": {
+    "scale": 0.012,
+    "width": 0.07,
+    "min_depth": 4,
+    "max_depth": 9,
+    "height": 4,
+    "skylight": 0.75,
+    "wall": {
+      "Name": "minecraft:smooth_basalt"
+    },
+    "floor": {
+      "Name": "minecraft:basalt",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "lava_chance": 0.0,
+    "biome": "terrain-diffusion-mc:kipuka_forest",
+    "mode": "lava_tube"
+  }
+}

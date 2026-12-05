@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:shingle_beach",
+    "terrain-diffusion-mc:sea_cliffs",
+    "terrain-diffusion-mc:black_sand_beach",
+    "terrain-diffusion-mc:chalk_cliffs"
+  ]
+}

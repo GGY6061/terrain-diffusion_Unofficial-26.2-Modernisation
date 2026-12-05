@@ -13,6 +13,20 @@
     "terrain-diffusion-mc:alpine_scree",
     "terrain-diffusion-mc:alpine_glacier",
     "terrain-diffusion-mc:subalpine_forest",
-    "terrain-diffusion-mc:montane_conifer_forest"
+    "terrain-diffusion-mc:montane_conifer_forest",
+    "terrain-diffusion-mc:bristlecone_pine_woodland",
+    "terrain-diffusion-mc:mountain_hemlock_parkland",
+    "terrain-diffusion-mc:elfin_cloud_forest",
+    "terrain-diffusion-mc:kobresia_meadow",
+    "terrain-diffusion-mc:bofedal",
+    "terrain-diffusion-mc:avalanche_track",
+    "terrain-diffusion-mc:alpine_fellfield",
+    "terrain-diffusion-mc:afroalpine_moorland",
+    "terrain-diffusion-mc:dry_valley",
+    "terrain-diffusion-mc:balancing_rocks",
+    "terrain-diffusion-mc:rock_glacier",
+    "terrain-diffusion-mc:debris_covered_glacier",
+    "terrain-diffusion-mc:larch_stone_pine_forest",
+    "terrain-diffusion-mc:giant_sequoia_grove"
   ]
 }

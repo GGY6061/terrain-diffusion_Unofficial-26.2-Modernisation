@@ -1,0 +1,18 @@
+{
+  "type": "terrain-diffusion-mc:ice_shelf",
+  "config": {
+    "biome": "terrain-diffusion-mc:melt_pond_ice_shelf",
+    "top": {
+      "Name": "minecraft:blue_ice"
+    },
+    "body": {
+      "Name": "minecraft:packed_ice"
+    },
+    "base": {
+      "Name": "minecraft:blue_ice"
+    },
+    "min_above": 2,
+    "max_above": 6,
+    "below": 6
+  }
+}

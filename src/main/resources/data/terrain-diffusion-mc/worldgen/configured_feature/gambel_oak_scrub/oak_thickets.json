@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/shrub_scrub_oak",
+        "weight": 6
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/oak",
+        "weight": 1
+      }
+    ]
+  }
+}

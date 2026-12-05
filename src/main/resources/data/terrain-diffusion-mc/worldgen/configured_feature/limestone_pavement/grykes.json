@@ -1,0 +1,26 @@
+{
+  "type": "terrain-diffusion-mc:channels",
+  "config": {
+    "scale": 0.05,
+    "width": 0.035,
+    "min_depth": 3,
+    "max_depth": 5,
+    "floor": {
+      "Name": "minecraft:moss_block"
+    },
+    "wall": {
+      "Name": "minecraft:stone"
+    },
+    "band_thickness": 2.0,
+    "bands": [
+      {
+        "Name": "minecraft:stone"
+      },
+      {
+        "Name": "minecraft:andesite"
+      }
+    ],
+    "biome": "terrain-diffusion-mc:limestone_pavement",
+    "mode": "slot_canyon"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:cold_steppe",
+    "terrain-diffusion-mc:shortgrass_prairie",
+    "terrain-diffusion-mc:warm_steppe",
+    "terrain-diffusion-mc:alpine_steppe",
+    "terrain-diffusion-mc:shrub_steppe",
+    "terrain-diffusion-mc:tallgrass_prairie",
+    "terrain-diffusion-mc:wet_meadow",
+    "terrain-diffusion-mc:flooded_grassland",
+    "terrain-diffusion-mc:subalpine_meadow",
+    "terrain-diffusion-mc:mixed_grass_prairie",
+    "terrain-diffusion-mc:renosterveld",
+    "terrain-diffusion-mc:saline_steppe",
+    "terrain-diffusion-mc:sandhills_prairie",
+    "terrain-diffusion-mc:succulent_karoo",
+    "terrain-diffusion-mc:kobresia_meadow",
+    "terrain-diffusion-mc:basalt_scabland",
+    "terrain-diffusion-mc:lomas_fog_oasis",
+    "terrain-diffusion-mc:flint_hills_prairie",
+    "terrain-diffusion-mc:tussock_sedge_meadow",
+    "terrain-diffusion-mc:palm_grassland",
+    "terrain-diffusion-mc:prairie_potholes"
+  ]
+}

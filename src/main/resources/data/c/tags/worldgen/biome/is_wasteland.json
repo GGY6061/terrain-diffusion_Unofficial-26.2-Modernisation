@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:polar_desert",
+    "terrain-diffusion-mc:geothermal_fields",
+    "terrain-diffusion-mc:basalt_plains",
+    "terrain-diffusion-mc:salt_flats",
+    "terrain-diffusion-mc:takyr_clay_pan",
+    "terrain-diffusion-mc:dry_valley",
+    "terrain-diffusion-mc:painted_hills",
+    "terrain-diffusion-mc:gypsum_dunes"
+  ]
+}

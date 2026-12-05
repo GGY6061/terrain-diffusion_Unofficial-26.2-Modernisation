@@ -1,0 +1,182 @@
+{
+  "attributes": {
+    "minecraft:audio/background_music": {
+      "default": {
+        "max_delay": 24000,
+        "min_delay": 12000,
+        "sound": "minecraft:music.overworld.swamp"
+      }
+    },
+    "minecraft:gameplay/increased_fire_burnout": true,
+    "minecraft:visual/fog_color": "#c6d2c8",
+    "minecraft:visual/fog_end_distance": 280.0,
+    "minecraft:visual/fog_start_distance": 16.0,
+    "minecraft:visual/sky_color": "#86abdc",
+    "minecraft:visual/water_fog_color": "#17261c",
+    "minecraft:visual/water_fog_end_distance": {
+      "argument": 0.5,
+      "modifier": "multiply"
+    }
+  },
+  "carvers": [
+    "minecraft:cave",
+    "minecraft:cave_extra_underground",
+    "minecraft:canyon"
+  ],
+  "downfall": 0.95,
+  "effects": {
+    "water_color": "#47614e",
+    "grass_color": "#6a8a3e",
+    "foliage_color": "#5c7d35",
+    "dry_foliage_color": "#7b5334"
+  },
+  "features": [
+    [],
+    [
+      "minecraft:lake_lava_underground",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/sloughs"
+    ],
+    [
+      "minecraft:amethyst_geode"
+    ],
+    [
+      "minecraft:monster_room",
+      "minecraft:monster_room_deep"
+    ],
+    [],
+    [],
+    [
+      "minecraft:underwater_magma",
+      "minecraft:disk_sand",
+      "minecraft:disk_clay",
+      "minecraft:disk_gravel"
+    ],
+    [],
+    [
+      "minecraft:spring_water",
+      "minecraft:spring_lava"
+    ],
+    [
+      "minecraft:glow_lichen",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/canopy",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/understory",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/canebrake",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/ferns",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/litter",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/vines",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/fallen",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/mushrooms"
+    ],
+    [
+      "minecraft:freeze_top_layer"
+    ]
+  ],
+  "has_precipitation": true,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [
+      {
+        "type": "minecraft:bat",
+        "weight": 10,
+        "minCount": 8,
+        "maxCount": 8
+      }
+    ],
+    "axolotls": [],
+    "creature": [
+      {
+        "type": "minecraft:frog",
+        "weight": 12,
+        "minCount": 2,
+        "maxCount": 5
+      },
+      {
+        "type": "minecraft:cow",
+        "weight": 4,
+        "minCount": 2,
+        "maxCount": 4
+      },
+      {
+        "type": "minecraft:sheep",
+        "weight": 4,
+        "minCount": 2,
+        "maxCount": 4
+      }
+    ],
+    "misc": [],
+    "monster": [
+      {
+        "type": "minecraft:spider",
+        "weight": 100,
+        "minCount": 4,
+        "maxCount": 4
+      },
+      {
+        "type": "minecraft:zombie",
+        "weight": 95,
+        "minCount": 4,
+        "maxCount": 4
+      },
+      {
+        "type": "minecraft:zombie_villager",
+        "weight": 5,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "type": "minecraft:skeleton",
+        "weight": 70,
+        "minCount": 4,
+        "maxCount": 4
+      },
+      {
+        "type": "minecraft:creeper",
+        "weight": 100,
+        "minCount": 4,
+        "maxCount": 4
+      },
+      {
+        "type": "minecraft:slime",
+        "weight": 100,
+        "minCount": 4,
+        "maxCount": 4
+      },
+      {
+        "type": "minecraft:enderman",
+        "weight": 10,
+        "minCount": 1,
+        "maxCount": 4
+      },
+      {
+        "type": "minecraft:witch",
+        "weight": 5,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "type": "minecraft:bogged",
+        "weight": 30,
+        "minCount": 4,
+        "maxCount": 4
+      }
+    ],
+    "underground_water_creature": [
+      {
+        "type": "minecraft:glow_squid",
+        "weight": 10,
+        "minCount": 4,
+        "maxCount": 6
+      }
+    ],
+    "water_ambient": [
+      {
+        "type": "minecraft:tropical_fish",
+        "weight": 15,
+        "minCount": 4,
+        "maxCount": 6
+      }
+    ],
+    "water_creature": []
+  },
+  "temperature": 0.85
+}

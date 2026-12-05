@@ -7,6 +7,13 @@
     "terrain-diffusion-mc:alluvial_fan",
     "terrain-diffusion-mc:badlands",
     "terrain-diffusion-mc:slot_canyons",
-    "terrain-diffusion-mc:salt_flats"
+    "terrain-diffusion-mc:salt_flats",
+    "terrain-diffusion-mc:hamada",
+    "terrain-diffusion-mc:takyr_clay_pan",
+    "terrain-diffusion-mc:lomas_fog_oasis",
+    "terrain-diffusion-mc:cactus_bajada",
+    "terrain-diffusion-mc:painted_hills",
+    "terrain-diffusion-mc:slickrock_domes",
+    "terrain-diffusion-mc:gypsum_dunes"
   ]
 }

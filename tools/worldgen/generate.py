@@ -27,6 +27,7 @@ sys.path.insert(0, HERE)
 from wg import REG, NS, write_json, id_to_path, mc, td  # noqa: E402
 import surface as SF  # noqa: E402
 import biomes as BI  # noqa: E402
+import convention_tags as CT  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 RES = os.path.join(ROOT, "src", "main", "resources")
@@ -46,7 +47,8 @@ def clean_generated():
             shutil.rmtree(p)
     for p in (os.path.join(RES, "data", NS, "tags"),
               os.path.join(RES, "data", "minecraft", "tags", "worldgen", "biome"),
-              os.path.join(RES, "data", "minecraft", "wolf_variant")):
+              os.path.join(RES, "data", "minecraft", "wolf_variant"),
+              os.path.join(RES, "data", "c", "tags", "worldgen", "biome")):
         if os.path.isdir(p):
             shutil.rmtree(p)
     # the old vanilla-biome override is superseded
@@ -223,6 +225,10 @@ def write_tags(biome_list):
     # our own convenience tag: every biome of the mod
     write_json(os.path.join(RES, "data", NS, "tags", "worldgen", "biome", "all.json"),
                {"replace": False, "values": [b.id for b in biome_list]})
+    # convention tags (c:) read by other mods: ambient sound mods, seasons, mob and structure mods
+    for t, ids in sorted(CT.all_convention_tags(biome_list).items()):
+        write_json(os.path.join(RES, "data", "c", "tags", "worldgen", "biome", t + ".json"),
+                   {"replace": False, "values": ids})
 
 
 WOLF_EXTRA = {
@@ -234,8 +240,9 @@ WOLF_EXTRA = {
 }
 
 
-def write_wolf_variants():
-    for variant, (vanilla, ours) in WOLF_EXTRA.items():
+def write_wolf_variants(biome_list):
+    for variant, (vanilla, bases) in WOLF_EXTRA.items():
+        ours = [b.key for b in biome_list if b.base in bases]   # a variant keeps its parent's wolves
         obj = {
             "assets": {"angry": f"minecraft:entity/wolf/wolf_{variant}_angry",
                        "tame": f"minecraft:entity/wolf/wolf_{variant}_tame",
@@ -286,10 +293,19 @@ MAP_COLOR_OVERRIDES = {
 }
 
 
-def map_color(b, index_in_group, group_size):
+def map_color(b, index_in_group, group_size, parent_color=None):
     import colorsys
     if b.key in MAP_COLOR_OVERRIDES:
         return int(MAP_COLOR_OVERRIDES[b.key][1:], 16)
+    if parent_color is not None:
+        # a variant: its parent's colour, shifted in hue and lightness so the two stay apart on the map
+        r, g, bl = ((parent_color >> s) & 255 for s in (16, 8, 0))
+        h, sat, v = colorsys.rgb_to_hsv(r / 255, g / 255, bl / 255)
+        h = (h + (0.03 if sat > 0.15 else 0.0)) % 1.0
+        v = v - 0.16 if v > 0.6 else v + 0.18
+        sat = min(1.0, sat * 1.1 + (0.05 if sat < 0.15 else 0.0))
+        r, g, bl = colorsys.hsv_to_rgb(h, sat, max(0.15, min(1.0, v)))
+        return (int(r * 255) << 16) | (int(g * 255) << 8) | int(bl * 255)
     h, sat, val, spread = GROUP_HSV[b.group]
     f = 0.0 if group_size <= 1 else index_in_group / (group_size - 1) - 0.5
     hue = ((h + f * spread) % 360) / 360.0
@@ -318,13 +334,19 @@ def write_java_enum(biome_list):
     body = []
     members = {}
     for b in biome_list:
-        members.setdefault(b.group, []).append(b.key)
+        if b.base == b.key:          # spread over the original biomes only, so their colours never move
+            members.setdefault(b.group, []).append(b.key)
+    colors = {}
     for b in biome_list:
         grp = members[b.group]
-        color = map_color(b, grp.index(b.key), len(grp))
+        if b.base == b.key:
+            colors[b.key] = map_color(b, grp.index(b.key), len(grp))
+        else:
+            colors[b.key] = map_color(b, 0, 1, parent_color=colors[b.base])
+        color = colors[b.key]
         name = b.name.replace("\\", "\\\\").replace('"', '\\"')
         body.append(f'    {b.key.upper()}("{b.key}", Group.{GROUP_NAMES[b.group]}, {str(b.ocean).lower()}, '
-                    f'"{name}", 0x{color:06X})')
+                    f'"{name}", 0x{color:06X}, "{b.base}")')
     lines.append(",\n".join(body) + ";")
     lines += [
         "",
@@ -346,9 +368,11 @@ def write_java_enum(biome_list):
         "    public final String displayName;",
         "    /** RGB colour used for this biome on the explorer's biome map. */",
         "    public final int mapColor;",
+        "    private final String basePath;",
         "",
-        "    TDBiome(String path, Group group, boolean ocean, String displayName, int mapColor) {",
+        "    TDBiome(String path, Group group, boolean ocean, String displayName, int mapColor, String basePath) {",
         "        this.path = path;",
+        "        this.basePath = basePath;",
         "        this.group = group;",
         "        this.ocean = ocean;",
         "        this.displayName = displayName;",
@@ -364,6 +388,16 @@ def write_java_enum(biome_list):
         "    /** Biome for a numeric id, or {@code null} for 0 / out of range. */",
         "    public static TDBiome byId(int id) {",
         "        return id > 0 && id < BY_ID.length ? BY_ID[id] : null;",
+        "    }",
+        "",
+        "    /** The biome this one is a regional variant of; itself for the original biomes. */",
+        "    public TDBiome base() {",
+        "        return valueOf(basePath.toUpperCase(java.util.Locale.ROOT));",
+        "    }",
+        "",
+        "    /** True for a regional variant of another biome. */",
+        "    public boolean isVariant() {",
+        "        return !basePath.equals(path);",
         "    }",
         "",
         "    public static int count() {",
@@ -398,7 +432,7 @@ def main():
     ns_path = os.path.join(RES, "data", NS, "worldgen", "noise_settings", "terrain_diffusion.json")
     with open(ns_path, encoding="utf-8") as f:
         settings = json.load(f)
-    settings["surface_rule"] = SF.full_rule([(b.id, b.surface, b.key, b.group) for b in biome_list])
+    settings["surface_rule"] = SF.full_rule([(b.id, b.surface, b.base, b.group) for b in biome_list])
     # Scales 1-6 share these settings: sea level 63, generation from Y -64 up to the Y 2031 limit.
     settings["sea_level"] = 63
     settings["noise"]["min_y"], settings["noise"]["height"] = -64, 2096
@@ -412,7 +446,7 @@ def main():
         write_json(os.path.join(os.path.dirname(ns_path), f"terrain_diffusion_scale_{scale}.json"), variant)
 
     write_tags(biome_list)
-    write_wolf_variants()
+    write_wolf_variants(biome_list)
     write_lang(biome_list)
     write_java_enum(biome_list)
 

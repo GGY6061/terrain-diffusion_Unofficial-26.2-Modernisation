@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:montane_chaparral",
+    "terrain-diffusion-mc:alpine_steppe",
+    "terrain-diffusion-mc:subalpine_meadow",
+    "terrain-diffusion-mc:montane_savanna",
+    "terrain-diffusion-mc:subalpine_forest",
+    "terrain-diffusion-mc:bristlecone_pine_woodland",
+    "terrain-diffusion-mc:mountain_hemlock_parkland",
+    "terrain-diffusion-mc:kobresia_meadow",
+    "terrain-diffusion-mc:avalanche_track",
+    "terrain-diffusion-mc:afroalpine_moorland",
+    "terrain-diffusion-mc:larch_stone_pine_forest"
+  ]
+}

@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "terrain-diffusion-mc:heathland",
-    "terrain-diffusion-mc:inselbergs"
+    "terrain-diffusion-mc:inselbergs",
+    "terrain-diffusion-mc:juniper_sand_heath",
+    "terrain-diffusion-mc:balancing_rocks"
   ]
 }

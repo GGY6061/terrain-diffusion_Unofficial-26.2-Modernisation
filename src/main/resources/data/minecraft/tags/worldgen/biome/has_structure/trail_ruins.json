@@ -6,6 +6,12 @@
     "terrain-diffusion-mc:boreal_rainforest",
     "terrain-diffusion-mc:tropical_rainforest",
     "terrain-diffusion-mc:boreal_forest",
-    "terrain-diffusion-mc:hemiboreal_forest"
+    "terrain-diffusion-mc:hemiboreal_forest",
+    "terrain-diffusion-mc:mossy_maple_flats",
+    "terrain-diffusion-mc:old_growth_redwood_grove",
+    "terrain-diffusion-mc:mountain_hemlock_parkland",
+    "terrain-diffusion-mc:kerangas_heath_forest",
+    "terrain-diffusion-mc:burned_taiga",
+    "terrain-diffusion-mc:silver_birch_forest"
   ]
 }

@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/beech_tall",
+        "weight": 6
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/beech",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/maple",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/oak_big",
+        "weight": 1
+      }
+    ]
+  }
+}

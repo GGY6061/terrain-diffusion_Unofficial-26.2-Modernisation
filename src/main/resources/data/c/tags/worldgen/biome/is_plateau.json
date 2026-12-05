@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:alpine_steppe",
+    "terrain-diffusion-mc:puna_desert",
+    "terrain-diffusion-mc:kobresia_meadow",
+    "terrain-diffusion-mc:bofedal"
+  ]
+}

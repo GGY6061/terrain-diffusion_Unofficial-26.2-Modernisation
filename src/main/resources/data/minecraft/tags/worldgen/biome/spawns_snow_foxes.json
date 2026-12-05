@@ -6,6 +6,12 @@
     "terrain-diffusion-mc:ice_sheet",
     "terrain-diffusion-mc:ice_shelf",
     "terrain-diffusion-mc:nunataks",
-    "terrain-diffusion-mc:alpine_glacier"
+    "terrain-diffusion-mc:alpine_glacier",
+    "terrain-diffusion-mc:polygon_ground",
+    "terrain-diffusion-mc:wet_sedge_tundra",
+    "terrain-diffusion-mc:blue_ice_area",
+    "terrain-diffusion-mc:melt_pond_ice_shelf",
+    "terrain-diffusion-mc:dry_valley",
+    "terrain-diffusion-mc:debris_covered_glacier"
   ]
 }

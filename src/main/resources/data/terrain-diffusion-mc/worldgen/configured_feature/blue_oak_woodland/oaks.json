@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/oak",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/live_oak",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/oak_big",
+        "weight": 1
+      }
+    ]
+  }
+}

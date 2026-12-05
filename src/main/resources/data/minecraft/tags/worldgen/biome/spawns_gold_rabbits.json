@@ -6,6 +6,12 @@
     "terrain-diffusion-mc:cold_desert",
     "terrain-diffusion-mc:coastal_desert",
     "terrain-diffusion-mc:thorn_savanna",
-    "terrain-diffusion-mc:alluvial_fan"
+    "terrain-diffusion-mc:alluvial_fan",
+    "terrain-diffusion-mc:joshua_tree_woodland",
+    "terrain-diffusion-mc:hamada",
+    "terrain-diffusion-mc:takyr_clay_pan",
+    "terrain-diffusion-mc:lomas_fog_oasis",
+    "terrain-diffusion-mc:spiny_thicket",
+    "terrain-diffusion-mc:cactus_bajada"
   ]
 }

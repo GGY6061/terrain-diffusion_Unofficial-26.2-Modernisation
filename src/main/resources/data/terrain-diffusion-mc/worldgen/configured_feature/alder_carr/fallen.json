@@ -1,0 +1,63 @@
+{
+  "type": "minecraft:fallen_tree",
+  "config": {
+    "trunk_provider": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "minecraft:birch_log",
+        "Properties": {
+          "axis": "y"
+        }
+      }
+    },
+    "log_length": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 5,
+      "max_inclusive": 9
+    },
+    "log_decorators": [
+      {
+        "type": "minecraft:attached_to_logs",
+        "block_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "minecraft:moss_carpet"
+          }
+        },
+        "directions": [
+          "up"
+        ],
+        "probability": 0.35
+      },
+      {
+        "type": "minecraft:attached_to_logs",
+        "block_provider": {
+          "type": "minecraft:weighted_state_provider",
+          "entries": [
+            {
+              "data": {
+                "Name": "minecraft:brown_mushroom"
+              },
+              "weight": 2
+            },
+            {
+              "data": {
+                "Name": "minecraft:red_mushroom"
+              },
+              "weight": 1
+            }
+          ]
+        },
+        "directions": [
+          "up"
+        ],
+        "probability": 0.08
+      }
+    ],
+    "stump_decorators": [
+      {
+        "type": "minecraft:trunk_vine"
+      }
+    ]
+  }
+}

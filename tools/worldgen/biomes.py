@@ -216,6 +216,30 @@ VEG_FUNCS = {}
 
 def B(*a, **k):
     b = Biome(*a, **k)
+    b.ctor = (a, dict(k))
+    b.base = b.key            # the biome this one is a variant of (itself for the original set)
+    BIOMES.append(b)
+    return b
+
+
+def V(parent, key, name, *, surface=None, surf=None, tags_add=(), tags_remove=(), **over):
+    """A regional variant of `parent`: the parent's record (climate, colours, music, spawns, tags,
+    ground) with the given fields replaced. `surf` replaces single ground layers of the parent's
+    Surface (top, under, steep, ...); `surface` replaces the whole Surface."""
+    import copy
+    p = next(b for b in BIOMES if b.key == parent)
+    a, k = p.ctor
+    k = dict(k)
+    k.update(over)
+    if surface is None:
+        surface = copy.copy(p.surface)
+        for attr, val in (surf or {}).items():
+            setattr(surface, attr, val)
+    k["surface"] = surface
+    k["tags"] = (set(k.get("tags", ())) | set(tags_add)) - set(tags_remove)
+    b = Biome(key, name, p.group, **k)
+    b.ctor = ((key, name, p.group), k)
+    b.base = parent
     BIOMES.append(b)
     return b
 
@@ -313,7 +337,7 @@ B("mallee", "Mallee", 1, temp=1.3, downfall=0.25,
 # 2. Temperate rainforests
 # ===========================================================================
 
-B("perhumid_rainforest", "Perhumid (Classic) Rainforest", 2, temp=0.55, downfall=1.0,
+B("perhumid_rainforest", "Perhumid (Classic) Rainforest", 2, temp=0.45, downfall=1.0,
   grass="#5d8a3d", foliage="#4b7a34", dry="#7a6a44", water="boreal", sky="humid", fog="humid",
   fog_end=190.0, fog_start=12.0, music=MUS("old_growth_taiga"),
   surface=Surface(top=[(PODZOL, fine(0.05)), (MOSS, fine(-1.0, -0.4)), GRASS], under=DIRT,
@@ -322,7 +346,7 @@ B("perhumid_rainforest", "Perhumid (Classic) Rainforest", 2, temp=0.55, downfall
   tags=tags(LAND, STD_PORTAL, extra={"is_forest", "is_taiga", "has_structure/trail_ruins",
                                      "has_structure/village_taiga"}))
 
-B("redwood_rainforest", "Seasonal (Redwood) Rainforest", 2, temp=0.7, downfall=0.85,
+B("redwood_rainforest", "Seasonal (Redwood) Rainforest", 2, temp=0.48, downfall=0.85,
   grass="#64913f", foliage="#4e7d35", dry="#7d6a42", water="lake", sky="fog", fog="fog",
   fog_end=240.0, fog_start=16.0, music=MUS("old_growth_taiga"),
   surface=Surface(top=[(PODZOL, fine(-0.25)), (COARSE, fine(-1.0, -0.65)), GRASS], under=DIRT,
@@ -339,7 +363,7 @@ B("boreal_rainforest", "Boreal (Cold) Rainforest", 2, temp=0.3, downfall=0.95,
   tags=tags(LAND, STD_PORTAL, extra={"is_forest", "is_taiga", "spawns_cold_variant_farm_animals",
                                      "has_structure/trail_ruins"}))
 
-B("valdivian_rainforest", "Warm-Temperate (Valdivian/Kiwi) Rainforest", 2, temp=0.75, downfall=1.0,
+B("valdivian_rainforest", "Warm-Temperate (Valdivian/Kiwi) Rainforest", 2, temp=0.48, downfall=1.0,
   grass="#5a8f3a", foliage="#3f7a2e", dry="#77683f", water="tannin", sky="humid", fog="humid",
   fog_end=210.0, fog_start=14.0, music=MUS("jungle"), burnout=True,
   surface=Surface(top=[(MOSS, fine(0.3)), (PODZOL, fine(-1.0, -0.35)), GRASS], under=DIRT,
@@ -643,7 +667,7 @@ B("mangrove_forest", "Mangrove Forest", 9, temp=1.0, downfall=0.9,
                          "spawns_warm_variant_farm_animals", "has_structure/ruined_portal_swamp",
                          "has_structure/swamp_hut"}))
 
-B("peat_bog", "Peat Bog", 9, temp=0.35, downfall=0.9,
+B("peat_bog", "Peat Bog", 9, temp=0.5, downfall=0.9,
   grass="#9a9046", foliage="#6c7a3a", dry="#7b6334", water="tannin", sky="fog", fog="wet",
   fog_end=260.0, fog_start=20.0, music=MUS("swamp"), water_fog_mul=0.45,
   surface=Surface(top=[(PODZOL, fine(0.25)), (MUD, pool(0.4)), (S("rooted_dirt"), fine(-1.0, -0.65)), MOSS],
@@ -670,7 +694,7 @@ B("deepwater_swamp", "Deepwater Swamp", 9, temp=0.85, downfall=0.95,
   tags=tags(LAND, extra={"water_on_map_outlines", "allows_surface_slime_spawns", "has_structure/swamp_hut",
                          "has_structure/ruined_portal_swamp", "spawns_warm_variant_frogs"}))
 
-B("fen", "Fen", 9, temp=0.45, downfall=0.85,
+B("fen", "Fen", 9, temp=0.5, downfall=0.85,
   grass="#7c9a4c", foliage="#668a42", dry="#86704a", water="marsh", sky="temperate", fog="wet",
   music=MUS("swamp"),
   surface=Surface(top=[(MUD, pool(0.35)), (MOSS, fine(0.4)), GRASS], under=MUD, deep=CLAY, deep_depth=2,
@@ -960,7 +984,7 @@ B("aspen_parkland", "Aspen Parkland", 12, temp=0.4, downfall=0.5, grass="#8a9d52
   tags=tags(LAND, STD_PORTAL, extra={"has_structure/village_plains", "has_structure/pillager_outpost",
                                      "spawns_cold_variant_farm_animals"}))
 
-B("lichen_woodland", "Lichen Woodland (Open Taiga)", 12, temp=0.15, downfall=0.4, grass="#86955c",
+B("lichen_woodland", "Lichen Woodland (Open Taiga)", 12, temp=0.2, downfall=0.4, grass="#86955c",
   foliage="#5f7a48", dry="#7f6c49", water="boreal", sky="boreal", fog="boreal", music=MUS("snowy_slopes"),
   surface=Surface(top=[(S("pale_moss_block"), fine(0.05)), (MOSS, fine(-1.0, -0.6)), (PODZOL, fine(-0.6, -0.35)), GRASS],
                   under=DIRT, steep=ROCK["granite"], wet_top=SEA_FLOOR["peat"]),
@@ -1068,9 +1092,11 @@ def surface_pools(b, label, threshold, scale=0.035, depth=1, fluid=None, bed=Non
     return custom(b, label, td("surface_pools"), cfg, [], LAKES)
 
 
-def dunes(b, label, height, wavelength=48.0, block=None, coverage=0.6):
+def dunes(b, label, height, wavelength=48.0, block=None, coverage=0.6, top=None):
     cfg = {"biome": b.id, "max_height": height, "wavelength": wavelength, "coverage": coverage,
            "block": block or SAND}
+    if top is not None:
+        cfg["top"] = top
     return custom(b, label, td("dunes"), cfg, [], LOCAL)
 
 
@@ -1079,8 +1105,8 @@ def channels(b, label, mode, **cfg):
     return custom(b, label, td("channels"), cfg, [], RAW)
 
 
-def ice_shelf(b, label):
-    cfg = {"biome": b.id, "top": SNOW_BLOCK, "body": PICE, "base": BICE, "min_above": 2, "max_above": 6, "below": 6}
+def ice_shelf(b, label, top=SNOW_BLOCK):
+    cfg = {"biome": b.id, "top": top, "body": PICE, "base": BICE, "min_above": 2, "max_above": 6, "below": 6}
     return custom(b, label, td("ice_shelf"), cfg, [], RAW)
 
 
@@ -1992,14 +2018,18 @@ BANDS_COLUMN = weighted((S("terracotta"), 3), (S("orange_terracotta"), 3), (S("r
 def build_all():
     F.build_trees()
     extra_trees()
+    variants.variant_trees()
     F.build_plants()
     for b in BIOMES:
-        land = not b.ocean
-        standard_underground(b.sink, mountain=b.mountain, lava_surface=b.key in ("geothermal_fields", "basalt_plains"),
-                             dripstone=b.key in ("karst_stone_forest", "lava_tubes"))
+        standard_underground(b.sink, mountain=b.mountain, lava_surface=b.base in ("geothermal_fields", "basalt_plains"),
+                             dripstone=b.base in ("karst_stone_forest", "lava_tubes"))
         f = VEG_FUNCS.get(b.key)
         if f is None:
             raise KeyError(f"no vegetation for {b.key}")
         f(b.sink)
         use(b.sink, TOP, "freeze_top_layer")
     return BIOMES
+
+
+# One regional variant per biome (ids 82-162), defined in variants.py.
+import variants  # noqa: E402

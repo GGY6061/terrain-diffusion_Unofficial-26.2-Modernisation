@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:desert_chaparral",
+    "terrain-diffusion-mc:hot_desert",
+    "terrain-diffusion-mc:cold_desert",
+    "terrain-diffusion-mc:coastal_desert",
+    "terrain-diffusion-mc:puna_desert",
+    "terrain-diffusion-mc:alluvial_fan",
+    "terrain-diffusion-mc:salt_flats",
+    "terrain-diffusion-mc:joshua_tree_woodland",
+    "terrain-diffusion-mc:hamada",
+    "terrain-diffusion-mc:takyr_clay_pan",
+    "terrain-diffusion-mc:cactus_bajada",
+    "terrain-diffusion-mc:gypsum_dunes"
+  ]
+}

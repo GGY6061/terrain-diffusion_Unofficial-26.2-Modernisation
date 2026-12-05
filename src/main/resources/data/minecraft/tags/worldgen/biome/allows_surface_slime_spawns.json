@@ -5,6 +5,11 @@
     "terrain-diffusion-mc:peat_bog",
     "terrain-diffusion-mc:freshwater_marsh",
     "terrain-diffusion-mc:deepwater_swamp",
-    "terrain-diffusion-mc:fen"
+    "terrain-diffusion-mc:fen",
+    "terrain-diffusion-mc:nipa_palm_swamp",
+    "terrain-diffusion-mc:string_bog",
+    "terrain-diffusion-mc:reed_bed",
+    "terrain-diffusion-mc:bottomland_hardwood_forest",
+    "terrain-diffusion-mc:alder_carr"
   ]
 }

@@ -136,27 +136,28 @@ def slope(lo, rule, hi=None, jitter=SLOPE_JITTER):
 STRATA = {"type": "terrain-diffusion-mc:strata"}
 
 
-def _keeps_own_rock(steep):
-    """Glacier ice and badlands banding stay as they are; every other cliff shows the strata."""
+def _keeps_own_rock(steep, own=False):
+    """Glacier ice, badlands banding and biomes defined by their rock (chalk cliffs, slickrock)
+    stay as they are; every other cliff shows the strata."""
     txt = repr(steep)
-    return steep == BANDS or "packed_ice" in txt or "blue_ice" in txt
+    return own or steep == BANDS or "packed_ice" in txt or "blue_ice" in txt
 
 
-def cliff_rock(steep, forest):
+def cliff_rock(steep, forest, own=False):
     """Bare rock: the strata, with moss patches on humid cliffs."""
     from wg import S
-    if _keeps_own_rock(steep):
+    if _keeps_own_rock(steep, own):
         return layer(steep)
     if forest or "mossy_cobblestone" in repr(steep):
         return r_seq([r_if(fine(0.5), r_block(S("moss_block"))), STRATA])
     return STRATA
 
 
-def auto_scree(steep, forest):
+def auto_scree(steep, forest, own=False):
     """Talus for a rock palette: loose fragments of that rock with outcrops of the rock itself."""
     from wg import S
     txt = repr(steep)
-    rock = steep if _keeps_own_rock(steep) else STRATA
+    rock = steep if _keeps_own_rock(steep, own) else STRATA
     if steep == BANDS:
         return [(S("red_sand"), fine(0.05)), (S("coarse_dirt"), fine(-1.0, -0.7)), BANDS]
     if "packed_ice" in txt or "blue_ice" in txt:
@@ -211,7 +212,7 @@ def layer(entries):
 
 class Surface:
     def __init__(self, top, under=None, deep=None, deep_depth=0, steep=None, steep_under=True,
-                 wet_top=None, wet_under=None, under_extra=0, scree=None):
+                 wet_top=None, wet_under=None, under_extra=0, scree=None, own_rock=False):
         self.top = top
         self.under = under if under is not None else S("dirt")
         self.deep = deep
@@ -222,6 +223,7 @@ class Surface:
         self.wet_top = wet_top if wet_top is not None else [(S("gravel"), fine(0.25)), S("sand")]
         self.wet_under = wet_under if wet_under is not None else self.wet_top
         self.under_extra = under_extra
+        self.own_rock = own_rock
 
     def rule(self, key="", group=0):
         top_rules = [r_if(c_not(water(0)), layer(self.wet_top))]
@@ -229,12 +231,13 @@ class Surface:
         if self.steep is not None:
             scree_from, rock_from = slope_limits(key, group)
             forest = group in _FOREST_GROUPS or key in _FOREST_EXTRA
-            scree = self.scree if self.scree is not None else auto_scree(self.steep, forest)
-            top_rules.append(slope(rock_from, cliff_rock(self.steep, forest)))
+            own = self.own_rock
+            scree = self.scree if self.scree is not None else auto_scree(self.steep, forest, own)
+            top_rules.append(slope(rock_from, cliff_rock(self.steep, forest, own)))
             top_rules.append(slope(scree_from, layer(scree)))
             if self.steep_under:
                 # soil is thin on steep ground: rock right under the scree
-                under_rules.append(slope(scree_from, layer(self.steep) if _keeps_own_rock(self.steep) else STRATA))
+                under_rules.append(slope(scree_from, layer(self.steep) if _keeps_own_rock(self.steep, own) else STRATA))
         top_rules.append(layer(self.top))
         under_rules.append(layer(self.under))
 

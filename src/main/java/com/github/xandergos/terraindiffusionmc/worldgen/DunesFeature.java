@@ -2,6 +2,7 @@ package com.github.xandergos.terraindiffusionmc.worldgen;
 
 import com.github.xandergos.terraindiffusionmc.pipeline.FastNoiseLite;
 import com.mojang.serialization.Codec;
+import java.util.Optional;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -22,14 +23,17 @@ import net.minecraft.world.level.levelgen.feature.configurations.FeatureConfigur
  */
 public class DunesFeature extends Feature<DunesFeature.Config> {
 
-    public record Config(ResourceKey<Biome> biome, int maxHeight, float wavelength, float coverage, BlockState block)
+    public record Config(ResourceKey<Biome> biome, int maxHeight, float wavelength, float coverage, BlockState block,
+                         Optional<BlockState> top)
             implements FeatureConfiguration {
         public static final Codec<Config> CODEC = RecordCodecBuilder.create(i -> i.group(
                 ResourceKey.codec(Registries.BIOME).fieldOf("biome").forGetter(Config::biome),
                 Codec.intRange(1, 32).fieldOf("max_height").forGetter(Config::maxHeight),
                 Codec.floatRange(4f, 1024f).optionalFieldOf("wavelength", 48f).forGetter(Config::wavelength),
                 Codec.floatRange(0f, 1f).optionalFieldOf("coverage", 0.6f).forGetter(Config::coverage),
-                BlockState.CODEC.fieldOf("block").forGetter(Config::block)
+                BlockState.CODEC.fieldOf("block").forGetter(Config::block),
+                // optional surface block for stabilised (vegetated) dunes, e.g. grass over sand
+                BlockState.CODEC.optionalFieldOf("top").forGetter(Config::top)
         ).apply(i, Config::new));
     }
 
@@ -93,10 +97,16 @@ public class DunesFeature extends Feature<DunesFeature.Config> {
                 if (!ground.isSolidRender()) continue;
                 p.set(x, top + 1, z);
                 if (!level.getBlockState(p).isAir()) continue;
+                int last = 0;
                 for (int k = 1; k <= add; k++) {
                     p.set(x, top + k, z);
                     if (!level.getBlockState(p).isAir()) break;
                     level.setBlock(p, cfg.block(), 2);
+                    last = k;
+                }
+                if (last > 0 && cfg.top().isPresent()) {
+                    p.set(x, top + last, z);
+                    level.setBlock(p, cfg.top().get(), 2);
                 }
                 placed = true;
             }

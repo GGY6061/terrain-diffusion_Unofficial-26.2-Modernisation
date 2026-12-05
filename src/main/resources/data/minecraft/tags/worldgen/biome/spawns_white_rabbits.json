@@ -4,6 +4,10 @@
     "terrain-diffusion-mc:polar_desert",
     "terrain-diffusion-mc:high_arctic_tundra",
     "terrain-diffusion-mc:ice_sheet",
-    "terrain-diffusion-mc:alpine_glacier"
+    "terrain-diffusion-mc:alpine_glacier",
+    "terrain-diffusion-mc:polygon_ground",
+    "terrain-diffusion-mc:wet_sedge_tundra",
+    "terrain-diffusion-mc:blue_ice_area",
+    "terrain-diffusion-mc:debris_covered_glacier"
   ]
 }

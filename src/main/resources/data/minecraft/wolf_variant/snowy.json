@@ -15,8 +15,10 @@
         "type": "minecraft:biome",
         "biomes": [
           "minecraft:grove",
+          "terrain-diffusion-mc:high_arctic_tundra",
           "terrain-diffusion-mc:subalpine_forest",
-          "terrain-diffusion-mc:high_arctic_tundra"
+          "terrain-diffusion-mc:wet_sedge_tundra",
+          "terrain-diffusion-mc:larch_stone_pine_forest"
         ]
       },
       "priority": 1

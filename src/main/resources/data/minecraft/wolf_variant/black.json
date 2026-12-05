@@ -16,7 +16,9 @@
         "biomes": [
           "minecraft:old_growth_pine_taiga",
           "terrain-diffusion-mc:perhumid_rainforest",
-          "terrain-diffusion-mc:redwood_rainforest"
+          "terrain-diffusion-mc:redwood_rainforest",
+          "terrain-diffusion-mc:mossy_maple_flats",
+          "terrain-diffusion-mc:old_growth_redwood_grove"
         ]
       },
       "priority": 1

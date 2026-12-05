@@ -52,6 +52,7 @@ public final class BiomeClassifier {
     private static final FastNoiseLite VOLCANIC_DETAIL = fbm(89012, 3);
     private static final FastNoiseLite SEASON_NOISE = fbm(90123, 3);
     private static final FastNoiseLite CONTACT_WARP = fbm(11223, 3);
+    private static final FastNoiseLite VARIANT_NOISE = fbm(24680, 3);
 
     private static FastNoiseLite fbm(int seed, int octaves) {
         FastNoiseLite n = new FastNoiseLite(seed);
@@ -280,6 +281,11 @@ public final class BiomeClassifier {
     // ------------------------------------------------------------------
 
     static TDBiome classifyPixel(Pixel x) {
+        TDBiome b = baseBiome(x);
+        return variant(b, x);
+    }
+
+    static TDBiome baseBiome(Pixel x) {
         if (x.elev < 0f) return sea(x);
 
         // perennial ice
@@ -310,6 +316,154 @@ public final class BiomeClassifier {
         if (x.tMax < 14.2f + 0.6f * x.patch && !x.montane() && x.tStd > 7f && x.dry >= 0.8f && x.dry < 3.0f)
             return LICHEN_WOODLAND;
         return zonal(x);
+    }
+
+    // ------------------------------------------------------------------
+    // Regional variants
+    // ------------------------------------------------------------------
+
+    /** The variant of each original biome (indexed by ordinal), or null. */
+    private static final TDBiome[] VARIANT_OF = new TDBiome[TDBiome.values().length];
+
+    static {
+        for (TDBiome t : TDBiome.values()) if (t.isVariant()) VARIANT_OF[t.base().ordinal()] = t;
+    }
+
+    /**
+     * Noise level a variant must clear before its landform/substrate bias: with no bias a
+     * variant covers about a third of its parent. Calibrated on the noise distribution.
+     */
+    static final float VARIANT_THRESHOLD = 0.176f;
+
+    private static float r(float v, float lo, float hi) {
+        return Math.max(0f, Math.min(1f, (v - lo) / (hi - lo)));
+    }
+
+    private static float inv(float v, float lo, float hi) {
+        return 1f - r(v, lo, hi);
+    }
+
+    private static boolean prov(Pixel x, Province a) {
+        return x.province == a;
+    }
+
+    private static boolean prov(Pixel x, Province a, Province b) {
+        return x.province == a || x.province == b;
+    }
+
+    /** Variant patch noise, decorrelated per parent so neighbouring biomes' variants don't line up. */
+    static float variantNoise(Pixel x, TDBiome parent) {
+        int o = parent.ordinal();
+        return VARIANT_NOISE.GetNoise((float) (x.mx / 3000.0 + 31.7 * o), (float) (x.mz / 3000.0 - 17.3 * o));
+    }
+
+    /**
+     * Replaces a biome by its regional variant where the variant's patch noise, raised or lowered
+     * by the landform, substrate or climate it favours, clears {@link #VARIANT_THRESHOLD}.
+     */
+    static TDBiome variant(TDBiome b, Pixel x) {
+        TDBiome v = VARIANT_OF[b.ordinal()];
+        if (v == null) return b;
+        float bias = variantBias(b, x);
+        if (bias == Float.NEGATIVE_INFINITY) return b;
+        return variantNoise(x, b) + bias > VARIANT_THRESHOLD ? v : b;
+    }
+
+    /** How strongly the place favours the variant (0 = neutral); -infinity where it cannot occur. */
+    static float variantBias(TDBiome b, Pixel x) {
+        final float NO = Float.NEGATIVE_INFINITY;
+        return switch (b) {
+            // Mediterranean & shrublands
+            case DESERT_CHAPARRAL -> 0.3f * r(x.elev, 700, 1500) - 0.15f;                  // Joshua trees: high desert
+            case COASTAL_SAGE_SCRUB -> 0.3f * r(x.t, 14, 19) - 0.15f;                       // succulent scrub: warmest coast
+            case CHAMISE_CHAPARRAL -> 0.25f * inv(x.slope, 0.08f, 0.3f) - 0.1f + 0.1f * r(x.dry, 0.9f, 1.4f); // oak woodland: valleys, foothills
+            case MARITIME_CHAPARRAL -> 0.1f * r(x.dry, 1f, 1.5f);                          // closed-cone pines: foggier
+            case MONTANE_CHAPARRAL -> 0.35f * r(x.elev, 1800, 2800) - 0.2f + (prov(x, Province.LIMESTONE) ? 0.15f : 0f); // bristlecones: high, on dolomite
+            case FYNBOS -> (prov(x, Province.SOFT_SEDIMENT, Province.ORDINARY) ? 0.15f : -0.15f) + 0.15f * inv(x.dry, 0.8f, 1.4f); // renosterveld: shale, drier
+            case MALLEE -> (prov(x, Province.SANDSTONE, Province.GRANITE) ? 0.2f : -0.05f) + 0.1f * r(x.dry, 0.7f, 1.2f); // kwongan: sandplains
+            // temperate rainforests
+            case PERHUMID_RAINFOREST -> 0.3f * r(-x.tpiL, 0, 12) - 0.1f * r(x.slope, 0.1f, 0.3f); // maple flats: valley floors
+            case REDWOOD_RAINFOREST -> 0.25f * r(-x.tpiL, 0, 20) - 0.1f * r(x.slope, 0.15f, 0.4f) - 0.05f;  // old growth: alluvial flats
+            case BOREAL_RAINFOREST -> 0.35f * r(x.elev, 400, 1100) - 0.2f + 0.1f * r(x.tpiS, 0, 6);         // hemlock parkland: high ground
+            case VALDIVIAN_RAINFOREST -> 0.25f * r(x.t, 11, 15) - 0.1f + 0.1f * r(x.tpiS, 0, 6);            // kauri: warmer ridges
+            case CLOUD_FOREST -> 0.3f * r(x.tpiS, 0, 8) + 0.2f * r(x.elev, 2200, 3200) - 0.2f;              // elfin forest: exposed crests
+            // steppes
+            case COLD_STEPPE -> 0.3f * r(-x.tpiL, 0, 15) * inv(x.slope, 0.03f, 0.08f) - 0.1f + 0.1f * inv(x.dry, 0.6f, 0.9f); // saline: basin floors
+            case SHORTGRASS_PRAIRIE -> prov(x, Province.SANDSTONE, Province.SOFT_SEDIMENT) ? 0.2f : -0.1f;  // sandhills: on sand
+            case WARM_STEPPE -> 0.2f * inv(x.dry, 0.6f, 0.9f) - 0.1f + (x.realm == Realm.CAPE ? 0.15f : 0f); // succulent karoo
+            case ALPINE_STEPPE -> 0.25f * r(x.dry, 0.5f, 0.9f) - 0.1f - 0.15f * r(x.slope, 0.1f, 0.3f);     // kobresia: moister, gentle
+            case SHRUB_STEPPE -> (prov(x, Province.VOLCANIC) ? 0.3f : 0f) + 0.1f * r(x.tpiS, 0, 5) - 0.05f; // scabland: basalt
+            // deserts
+            case HOT_DESERT -> 0.25f * r(x.relief, 30, 150) + 0.1f * r(x.elev, 300, 1200) - 0.15f;          // hamada: plateaus
+            case COLD_DESERT -> 0.3f * r(-x.tpiL, 0, 12) * inv(x.slope, 0.02f, 0.06f) - 0.1f;               // takyr: clay pans
+            case COASTAL_DESERT -> 0.35f * r(x.elev, 150, 600) - 0.15f * r(x.elev, 1000, 1500) - 0.15f;     // lomas: fog belt
+            case POLAR_DESERT -> 0.25f * inv(x.slope, 0.02f, 0.08f) - 0.1f;                                  // patterned ground: flats
+            case PUNA_DESERT -> 0.35f * r(-x.tpiL, 0, 15) * inv(x.slope, 0.02f, 0.07f) - 0.15f + 0.1f * r(x.dry, 0.4f, 0.8f); // bofedal: wet hollows
+            // forests
+            case TROPICAL_RAINFOREST -> prov(x, Province.SANDSTONE) ? 0.15f : -0.15f;                         // kerangas: white sands
+            case MONSOON_FOREST -> 0.15f * r(x.slope, 0.05f, 0.25f) - 0.05f;                                  // bamboo: slopes
+            case TEMPERATE_DECIDUOUS_FOREST -> 0.15f * r(x.dry, 1.6f, 3f) + 0.1f * r(x.elev, 300, 900) - 0.1f; // beech: wetter uplands
+            case BOREAL_FOREST -> 0.15f * inv(x.dry, 1f, 2.5f) - 0.12f;                                       // burned: drier taiga
+            case SUBTROPICAL_EVERGREEN_FOREST -> 0.25f * inv(x.slope, 0.03f, 0.12f)
+                    + (prov(x, Province.SANDSTONE, Province.SOFT_SEDIMENT) ? 0.1f : -0.05f) - 0.1f + 0.1f * inv(x.elev, 100, 400); // longleaf: sandy lowlands
+            // plains
+            case TALLGRASS_PRAIRIE -> 0.3f * r(x.relief, 20, 80) + (prov(x, Province.LIMESTONE) ? 0.15f : 0f) - 0.15f; // flint hills
+            case WET_MEADOW, FLOODED_SAVANNA, FRESHWATER_MARSH, FEN, SLOT_CANYONS, HEMIBOREAL_FOREST -> 0f;
+            case HEATHLAND -> (prov(x, Province.SANDSTONE, Province.SOFT_SEDIMENT) ? 0.2f : -0.05f) + 0.1f * inv(x.dry, 1.8f, 3f); // sand heath
+            case FLOODED_GRASSLAND -> 0.2f * r(x.tpiS, -1, 4) + 0.15f * r(x.t, 15, 20) - 0.15f;              // palmares: rises, warm
+            case SUBALPINE_MEADOW -> 0.45f * r(x.slope, 0.25f, 0.6f) - 0.25f;                                 // avalanche tracks: steep
+            // tundras
+            case HIGH_ARCTIC_TUNDRA -> 0.3f * r(-x.tpiL, 0, 10) * inv(x.slope, 0.02f, 0.06f) - 0.1f;        // wet sedge: lowlands
+            case SHRUB_TUNDRA -> 0.15f * inv(x.slope, 0.03f, 0.1f) - 0.05f;                                   // tussock: gentle
+            case ALPINE_TUNDRA -> 0.3f * r(x.tpiS, 0, 8) + 0.15f * inv(x.tMax, 4, 9) - 0.15f;                // fellfield: ridges, cold
+            case FOREST_TUNDRA -> 0.3f * inv(x.slope, 0.02f, 0.06f) * r(-x.tpiL, -5, 10) - 0.12f;            // palsa: flat peatlands
+            // savannas
+            case OPEN_SAVANNA -> 0.2f * inv(x.dry, 1f, 1.4f) + 0.1f * r(x.t, 22, 27) - 0.12f;               // baobabs: dry, hot
+            case WOODED_SAVANNA -> 0.2f * r(x.t, 21, 26) + 0.15f * inv(x.elev, 400, 1000) - 0.15f;           // mopane: hot lowlands
+            case THORN_SAVANNA -> 0.1f * r(x.t, 20, 26) - 0.05f;                                              // spiny thicket
+            case MONTANE_SAVANNA -> 0.4f * r(x.elev, 2600, 3600) - 0.25f;                                     // afroalpine: highest
+            // wetlands
+            case MANGROVE_FOREST -> 0.25f * inv(x.sea, 0.02f, 0.2f) - 0.1f;                                   // nipa: estuaries
+            case PEAT_BOG -> 0.2f * r(x.tStd, 6, 12) - 0.1f;                                                  // aapa mires: continental
+            case DEEPWATER_SWAMP -> x.tropical() ? NO : 0.25f * r(x.tpiS, -2, 3) - 0.1f;                     // bottomland: low rises
+            // polar
+            case ICE_SHEET -> 0.15f * r(x.slope, 0.02f, 0.1f) - 0.1f;                                         // blue ice: wind-scoured slopes
+            case ICE_SHELF -> 0.3f * r(x.t, -18, -8) - 0.15f;                                                 // melt ponds: mildest shelves
+            case PACK_ICE -> 0.3f * inv(x.t, -14, -6) - 0.15f;                                                // multiyear ice: coldest
+            case NUNATAKS -> 0.25f * inv(x.slope, 0.4f, 0.9f) - 0.1f;                                         // dry valleys: floors
+            // azonal
+            case GEOTHERMAL_FIELDS -> -0.05f;
+            case BASALT_PLAINS -> 0.3f * r(x.dry, 1.2f, 2.5f) - 0.15f;                                        // mossy lava: wet climates
+            case LAVA_TUBES -> 0.25f * r(x.dry, 1f, 2f) - 0.15f;                                              // kipuka: wet climates
+            case RIPARIAN_FOREST -> x.t > 17f && x.dry < 0.8f ? 0.15f : NO;                                  // palm oasis: hot deserts only
+            case ALLUVIAL_FAN -> x.t > 14f ? 0.1f : NO;                                                       // cactus bajada: warm deserts
+            case BADLANDS -> 0.15f * inv(x.slope, 0.15f, 0.5f) - 0.05f;                                       // painted hills: rounded
+            case KARST_STONE_FOREST -> 0.3f * inv(x.slope, 0.03f, 0.12f) - 0.1f;                              // pavement: flat
+            case SALT_FLATS -> 0.3f * r(x.tpiL, -14, -6) - 0.15f;                                             // gypsum dunes: basin margins
+            case INSELBERGS -> prov(x, Province.GRANITE) ? 0.15f : -0.05f;                                    // balancing rocks
+            // transitional
+            case CORAL_REEF -> 0.2f * r(x.elev, -40, -10) - 0.1f;                                             // lagoon: shallow
+            case TROPICAL_SEA -> x.elev > -45f ? 0.25f * r(x.elev, -40, -10) : NO;                            // seagrass: shallows
+            case TEMPERATE_SEA -> x.elev > -60f ? 0.2f * r(x.elev, -50, -15) - 0.05f : NO;                    // kelp: rocky shallows
+            case COLD_SEA -> 0.35f * inv(x.t, 4, 9) - 0.2f;                                                   // icebergs: coldest
+            case POLAR_SEA -> 0.15f * r(x.elev, -200, -20) - 0.1f;                                            // polynya: shelf waters
+            case SANDY_BEACH -> 0.15f * inv(x.slope, 0.02f, 0.08f) - 0.05f;                                   // dunes: flat coasts
+            case SHINGLE_BEACH -> prov(x, Province.VOLCANIC) || x.volcanic > 0.3f ? 0.5f : -0.25f;            // black sand: volcanic
+            case SEA_CLIFFS -> prov(x, Province.LIMESTONE) ? 0.4f : -0.15f;                                   // chalk
+            case ALPINE_SCREE -> 0.25f * inv(x.slope, 0.5f, 0.9f) + 0.1f * inv(x.t, -6, 2) - 0.12f;          // rock glacier: cold cirques
+            case ALPINE_GLACIER -> 0.3f * r(-x.tpiL, 0, 40) + 0.1f * r(x.t, -8, -2) - 0.15f;                 // debris cover: valley tongues
+            case SUBALPINE_FOREST -> 0.2f * r(x.tStd, 5, 9) + 0.1f * inv(x.dry, 1.2f, 2.5f) - 0.12f;         // larch-arolla: continental
+            case MONTANE_CONIFER_FOREST -> 0.15f * r(x.dry, 1f, 2f) + 0.1f * r(-x.tpiS, -2, 6) - 0.2f;       // sequoias: moist draws
+            case MEDITERRANEAN_WOODLAND -> 0.25f * inv(x.slope, 0.05f, 0.18f) - 0.1f;                         // dehesa: rolling plains
+            case PINYON_JUNIPER_WOODLAND -> 0.2f * r(x.elev, 1800, 2500) + 0.1f * r(x.dry, 0.8f, 1f) - 0.15f; // gambel oak: higher
+            case MIXED_GRASS_PRAIRIE -> 0.25f * inv(x.relief, 10, 40) - 0.1f;                                 // potholes: flat glacial plain
+            case SALT_MARSH -> 0.2f * inv(x.elev, 2, 10) - 0.05f;                                             // mudflats: lowest
+            case OAK_SAVANNA -> prov(x, Province.SANDSTONE, Province.GRANITE) ? 0.2f : -0.08f;                // barrens: sandy
+            case ASPEN_PARKLAND -> 0.25f * r(x.dry, 1.2f, 1.7f) - 0.12f;                                      // aspen groves: moister
+            case LICHEN_WOODLAND -> 0.3f * inv(x.slope, 0.02f, 0.07f) * r(-x.tpiL, -5, 10) - 0.12f;          // muskeg: flat hollows
+            case EUCALYPT_FOREST -> 0.3f * inv(x.dry, 1.3f, 2f) - 0.12f;                                      // grassy woodland: drier
+            default -> NO;
+        };
     }
 
     static TDBiome sea(Pixel x) {

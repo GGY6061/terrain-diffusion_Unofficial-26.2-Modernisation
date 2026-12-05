@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:badlands",
+    "terrain-diffusion-mc:slot_canyons",
+    "terrain-diffusion-mc:hamada",
+    "terrain-diffusion-mc:painted_hills",
+    "terrain-diffusion-mc:slickrock_domes"
+  ]
+}

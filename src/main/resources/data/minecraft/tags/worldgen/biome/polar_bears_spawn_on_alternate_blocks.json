@@ -3,6 +3,9 @@
   "values": [
     "terrain-diffusion-mc:ice_shelf",
     "terrain-diffusion-mc:pack_ice",
-    "terrain-diffusion-mc:polar_sea"
+    "terrain-diffusion-mc:polar_sea",
+    "terrain-diffusion-mc:melt_pond_ice_shelf",
+    "terrain-diffusion-mc:ridged_multiyear_ice",
+    "terrain-diffusion-mc:polynya"
   ]
 }

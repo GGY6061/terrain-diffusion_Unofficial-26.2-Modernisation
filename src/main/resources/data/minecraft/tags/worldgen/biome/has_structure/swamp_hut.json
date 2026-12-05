@@ -3,6 +3,9 @@
   "values": [
     "terrain-diffusion-mc:mangrove_forest",
     "terrain-diffusion-mc:freshwater_marsh",
-    "terrain-diffusion-mc:deepwater_swamp"
+    "terrain-diffusion-mc:deepwater_swamp",
+    "terrain-diffusion-mc:nipa_palm_swamp",
+    "terrain-diffusion-mc:reed_bed",
+    "terrain-diffusion-mc:bottomland_hardwood_forest"
   ]
 }

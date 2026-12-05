@@ -12,6 +12,18 @@
     "terrain-diffusion-mc:forest_tundra",
     "terrain-diffusion-mc:subalpine_forest",
     "terrain-diffusion-mc:aspen_parkland",
-    "terrain-diffusion-mc:lichen_woodland"
+    "terrain-diffusion-mc:lichen_woodland",
+    "terrain-diffusion-mc:mountain_hemlock_parkland",
+    "terrain-diffusion-mc:saline_steppe",
+    "terrain-diffusion-mc:kobresia_meadow",
+    "terrain-diffusion-mc:polygon_ground",
+    "terrain-diffusion-mc:burned_taiga",
+    "terrain-diffusion-mc:wet_sedge_tundra",
+    "terrain-diffusion-mc:tussock_tundra",
+    "terrain-diffusion-mc:alpine_fellfield",
+    "terrain-diffusion-mc:palsa_mire",
+    "terrain-diffusion-mc:larch_stone_pine_forest",
+    "terrain-diffusion-mc:quaking_aspen_grove",
+    "terrain-diffusion-mc:black_spruce_muskeg"
   ]
 }

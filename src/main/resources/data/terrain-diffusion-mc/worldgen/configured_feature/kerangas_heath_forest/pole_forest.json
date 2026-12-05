@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/rainforest_understory",
+        "weight": 4
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/laurel",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/podocarp",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/kauri",
+        "weight": 1
+      }
+    ]
+  }
+}

@@ -7,6 +7,13 @@
     "terrain-diffusion-mc:subalpine_forest",
     "terrain-diffusion-mc:hemiboreal_forest",
     "terrain-diffusion-mc:montane_conifer_forest",
-    "terrain-diffusion-mc:lichen_woodland"
+    "terrain-diffusion-mc:lichen_woodland",
+    "terrain-diffusion-mc:mossy_maple_flats",
+    "terrain-diffusion-mc:burned_taiga",
+    "terrain-diffusion-mc:palsa_mire",
+    "terrain-diffusion-mc:larch_stone_pine_forest",
+    "terrain-diffusion-mc:silver_birch_forest",
+    "terrain-diffusion-mc:giant_sequoia_grove",
+    "terrain-diffusion-mc:black_spruce_muskeg"
   ]
 }

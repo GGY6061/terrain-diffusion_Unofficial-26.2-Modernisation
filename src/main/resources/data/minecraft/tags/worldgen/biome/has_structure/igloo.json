@@ -6,6 +6,12 @@
     "terrain-diffusion-mc:shrub_tundra",
     "terrain-diffusion-mc:forest_tundra",
     "terrain-diffusion-mc:ice_sheet",
-    "terrain-diffusion-mc:lichen_woodland"
+    "terrain-diffusion-mc:lichen_woodland",
+    "terrain-diffusion-mc:polygon_ground",
+    "terrain-diffusion-mc:wet_sedge_tundra",
+    "terrain-diffusion-mc:tussock_tundra",
+    "terrain-diffusion-mc:palsa_mire",
+    "terrain-diffusion-mc:blue_ice_area",
+    "terrain-diffusion-mc:black_spruce_muskeg"
   ]
 }

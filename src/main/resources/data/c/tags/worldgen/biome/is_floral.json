@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:fynbos",
+    "terrain-diffusion-mc:subalpine_meadow",
+    "terrain-diffusion-mc:renosterveld",
+    "terrain-diffusion-mc:kwongan_heath",
+    "terrain-diffusion-mc:succulent_karoo",
+    "terrain-diffusion-mc:lomas_fog_oasis",
+    "terrain-diffusion-mc:chalk_cliffs",
+    "terrain-diffusion-mc:dehesa"
+  ]
+}

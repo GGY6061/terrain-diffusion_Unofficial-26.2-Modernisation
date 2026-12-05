@@ -3,6 +3,9 @@
   "values": [
     "terrain-diffusion-mc:sandy_beach",
     "terrain-diffusion-mc:shingle_beach",
-    "terrain-diffusion-mc:salt_marsh"
+    "terrain-diffusion-mc:salt_marsh",
+    "terrain-diffusion-mc:coastal_dune_field",
+    "terrain-diffusion-mc:black_sand_beach",
+    "terrain-diffusion-mc:tidal_mudflats"
   ]
 }

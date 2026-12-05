@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/fan_palm",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/acacia",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/miombo",
+        "weight": 1
+      }
+    ]
+  }
+}

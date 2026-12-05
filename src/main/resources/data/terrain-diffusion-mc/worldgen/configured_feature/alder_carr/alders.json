@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/alder",
+        "weight": 6
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/birch",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/willow",
+        "weight": 1
+      }
+    ]
+  }
+}

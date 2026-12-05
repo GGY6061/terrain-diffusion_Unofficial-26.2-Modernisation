@@ -15,8 +15,10 @@
         "type": "minecraft:biome",
         "biomes": [
           "minecraft:snowy_taiga",
+          "terrain-diffusion-mc:shrub_tundra",
           "terrain-diffusion-mc:forest_tundra",
-          "terrain-diffusion-mc:shrub_tundra"
+          "terrain-diffusion-mc:tussock_tundra",
+          "terrain-diffusion-mc:palsa_mire"
         ]
       },
       "priority": 1

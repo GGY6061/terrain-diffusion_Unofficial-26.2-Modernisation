@@ -16,8 +16,11 @@
         "biomes": [
           "minecraft:forest",
           "terrain-diffusion-mc:temperate_deciduous_forest",
+          "terrain-diffusion-mc:riparian_forest",
           "terrain-diffusion-mc:hemiboreal_forest",
-          "terrain-diffusion-mc:riparian_forest"
+          "terrain-diffusion-mc:old_growth_beech_forest",
+          "terrain-diffusion-mc:desert_palm_oasis",
+          "terrain-diffusion-mc:silver_birch_forest"
         ]
       },
       "priority": 1

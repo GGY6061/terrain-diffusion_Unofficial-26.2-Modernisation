@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/aspen",
+        "weight": 9
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/spruce",
+        "weight": 1
+      }
+    ]
+  }
+}

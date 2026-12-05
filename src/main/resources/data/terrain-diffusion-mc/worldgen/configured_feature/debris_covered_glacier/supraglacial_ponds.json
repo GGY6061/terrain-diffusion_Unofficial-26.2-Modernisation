@@ -1,0 +1,22 @@
+{
+  "type": "terrain-diffusion-mc:surface_pools",
+  "config": {
+    "biome": "terrain-diffusion-mc:debris_covered_glacier",
+    "threshold": 0.55,
+    "scale": 0.05,
+    "depth": 1,
+    "ridged": false,
+    "fluid": {
+      "Name": "minecraft:water",
+      "Properties": {
+        "level": "0"
+      }
+    },
+    "bed": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "minecraft:packed_ice"
+      }
+    }
+  }
+}

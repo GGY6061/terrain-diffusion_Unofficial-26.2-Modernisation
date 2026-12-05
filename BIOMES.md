@@ -1,9 +1,10 @@
 # Terrain Diffusion biomes
 
 Terrain Diffusion worlds use none of Minecraft's vanilla biomes. Every
-overworld column gets one of **81 biomes** from this mod:
+overworld column gets one of **162 biomes** from this mod:
 - the **60 biomes** of the 11 requested groups
 - **21 transitional biomes**: seas, coasts, timberline belts and vegetation belts between zones, so neighbouring zones blend instead of meeting at a hard edge
+- **81 regional variants**, one for each of those biomes (see [Regional variants](#regional-variants))
 
 The data pack (biomes, features, surface rules, tags, translations) and the
 Java `TDBiome` enum are **generated**. Edit the Python sources in
@@ -35,6 +36,129 @@ The generator:
 | Polar & Ice | Ice Sheet, Ice Shelf, Pack Ice, Nunataks |
 | Azonal & Geological | Geothermal Fields, Basalt / Ash Plains, Lava Tubes, Riparian Forest, Alluvial Fan, Badlands, Slot Canyons, Karst (Stone Forests), Salt Flats (Playa), Inselbergs |
 | Transitional (added) | Coral Reef, Tropical / Temperate / Cold / Polar Sea, Sandy Beach, Shingle Beach, Sea Cliffs, Alpine Scree, Alpine Glacier, Subalpine Forest, Hemiboreal Mixed Forest, Montane Conifer Forest, Mediterranean Woodland (Maquis), Pinyon-Juniper Woodland, Mixed-Grass Prairie, Salt Marsh, Oak Savanna, Aspen Parkland, Lichen Woodland (Open Taiga), Eucalypt Forest |
+
+## Regional variants
+
+Every biome has one regional variant (ids 82-162, after the original 81 so
+existing ids never move). Each is a real landscape found inside its parent's
+climate. It differs from the parent in one of these ways:
+- substrate: sand heath on sandstone, renosterveld on shale
+- landform: old-growth groves on valley flats, elfin forest on exposed crests, muskeg in hollows
+- disturbance: burned taiga, avalanche tracks
+- regional flora: kauri, mopane, bristlecone pine
+
+A variant keeps its parent's climate, music, mobs and structures unless its
+record changes them. It has its own ground, plants, trees and colours.
+
+Where it appears: `BiomeClassifier.variant()` replaces a biome with its
+variant where a patch noise (features of ~3 km), plus a bias, clears a
+threshold. Each parent gets its own decorrelated copy of the noise. The bias
+comes from the landform, substrate (geological province) or climate the
+variant favours. With no bias, a variant covers about a third of its parent;
+where the bias is strong it takes most of it, and where it is weak it is
+rare. A few variants can only occur in part of their parent's range:
+- desert palm oases only in hot deserts
+- seagrass and kelp only in the shallows
+- bottomland hardwoods only outside the tropics
+
+Over the 24 calibration patches, most variants cover 20-50% of their
+parent's area.
+
+The variants are defined in `tools/worldgen/variants.py`. `V()` copies the
+parent's record and overrides single fields or single ground layers.
+
+| Group | Parent | Variant | Favoured where |
+|---|---|---|---|
+| Mediterranean & Shrublands | Desert Chaparral | **Joshua Tree Woodland** | high desert, 700-1500 m |
+|  | Coastal Sage Scrub | **Maritime Succulent Scrub** | the warmest coasts |
+|  | Interior (Chamise) Chaparral | **Blue Oak Woodland** | gentle foothills and valleys |
+|  | Maritime Chaparral | **Closed-Cone Pine Forest** | foggier coasts |
+|  | Montane Chaparral | **Bristlecone Pine Woodland** | above ~1800 m, favours limestone |
+|  | Fynbos | **Renosterveld** | shale and clay lowlands, drier |
+|  | Mallee | **Kwongan Sandplain Heath** | sandstone and granite sandplains |
+| Temperate Rainforests | Perhumid (Classic) Rainforest | **Mossy Maple Flats** | valley floors |
+|  | Seasonal (Redwood) Rainforest | **Old-Growth Redwood Grove** | alluvial flats |
+|  | Boreal (Cold) Rainforest | **Mountain Hemlock Parkland** | high ground, 400-1100 m |
+|  | Warm-Temperate (Valdivian/Kiwi) Rainforest | **Kauri Forest** | warmer ridges |
+|  | Montane (Cloud) Rainforest | **Elfin Cloud Forest** | exposed crests, high |
+| Steppes | Cold Steppe | **Saline Steppe** | flat basin floors, drier |
+|  | Temperate Shortgrass Prairie | **Sandhills Prairie** | sandstone and soft sediment |
+|  | Subtropical (Warm) Steppe | **Succulent Karoo** | driest parts, Cape realm |
+|  | Alpine Steppe | **Kobresia Sedge Meadow** | moister, gentle ground |
+|  | Shrub-Steppe | **Basalt Scabland** | volcanic provinces |
+| Deserts | Subtropical (Hot) Desert | **Hamada (Stony Desert)** | plateaus and rocky relief |
+|  | Cold Desert | **Takyr (Clay Pan Desert)** | flat basin floors |
+|  | Coastal Desert | **Lomas (Fog Oasis)** | the coastal fog belt, 150-1000 m |
+|  | Polar Desert | **Polygonal Patterned Ground** | flats |
+|  | High-Altitude (Puna) Desert | **Bofedal (High Andean Wetland)** | wet hollows |
+| Forests | Tropical Moist Forest (True Jungle) | **Kerangas (Heath Forest)** | sandstone |
+|  | Tropical Dry (Monsoon) Forest | **Bamboo Forest** | slopes |
+|  | Temperate Deciduous Forest | **Old-Growth Beech Forest** | wetter uplands |
+|  | Boreal Forest (True Taiga) | **Burned Taiga (Fire Regrowth)** | drier taiga |
+|  | Subtropical Evergreen (Humid) Forest | **Longleaf Pine Flatwoods** | flat sandy lowlands |
+| Plains | Tallgrass Prairie | **Flint Hills (Rocky Tallgrass)** | hilly ground, limestone |
+|  | Wet Meadow | **Tussock Sedge Meadow** | anywhere |
+|  | Heathland / Moorland | **Juniper Sand Heath** | sandstone and soft sediment |
+|  | Flooded Grassland (Pampas) | **Palm Grassland (Palmares)** | low rises, warmer |
+|  | Subalpine Meadow | **Avalanche Track** | steep slopes |
+| Tundras | High Arctic Tundra | **Wet Sedge Tundra** | flat lowlands |
+|  | Low Arctic Tundra (Shrub Tundra) | **Tussock Tundra** | gentle ground |
+|  | Alpine Tundra | **Alpine Fellfield** | ridges, coldest |
+|  | Forest-Tundra (Ecotone) | **Palsa Mire** | flat hollows |
+| Savannas | Typical (Open) Savanna | **Baobab Savanna** | drier, hottest |
+|  | Wooded Savanna | **Mopane Woodland** | hot lowlands |
+|  | Thorn Savanna (Veld) | **Spiny Thicket** | hottest |
+|  | Flooded Savanna (Pantanal) | **Murundu Mound Savanna** | anywhere |
+|  | Montane Savanna | **Afroalpine Moorland** | above ~2600 m |
+| Wetlands | Mangrove Forest | **Nipa Palm Swamp** | estuaries, away from open sea |
+|  | Peat Bog | **String Bog (Aapa Mire)** | continental climates |
+|  | Freshwater Marsh | **Reed Bed** | anywhere |
+|  | Deepwater Swamp | **Bottomland Hardwood Forest** | low rises, outside the tropics |
+|  | Fen | **Alder Carr** | anywhere |
+| Polar & Ice | Ice Sheet | **Blue Ice Area** | wind-scoured slopes |
+|  | Ice Shelf | **Ice Shelf Melt Ponds** | the mildest shelves |
+|  | Pack Ice | **Ridged Multiyear Ice** | the coldest pack |
+|  | Nunataks | **Dry Valley** | valley floors |
+| Azonal & Geological | Geothermal Fields | **Travertine Terraces** | anywhere |
+|  | Basalt / Ash Plains | **Mossy Lava Field** | wet climates |
+|  | Lava Tubes | **Kipuka Forest** | wet climates |
+|  | Riparian Forest | **Desert Palm Oasis** | hot deserts only |
+|  | Alluvial Fan | **Cactus Bajada** | warm deserts only |
+|  | Badlands | **Painted Hills** | rounded, gentler ground |
+|  | Slot Canyons | **Slickrock Domes** | anywhere |
+|  | Karst (Stone Forests) | **Limestone Pavement** | flat ground |
+|  | Salt Flats (Playa) | **Gypsum Dune Field** | basin margins |
+|  | Inselbergs (Monadnocks) | **Balancing Rock Hills** | granite |
+| Transitional | Coral Reef | **Coral Lagoon** | shallow reef |
+|  | Tropical Sea | **Tropical Seagrass Meadow** | shallows above 45 m depth |
+|  | Temperate Sea | **Kelp Forest** | shallows above 60 m depth |
+|  | Cold Sea | **Iceberg Alley** | coldest waters |
+|  | Polar Sea | **Polynya** | shelf waters |
+|  | Sandy Beach | **Coastal Dune Field** | flat coasts |
+|  | Shingle Beach | **Black Sand Beach** | volcanic coasts |
+|  | Sea Cliffs | **White Chalk Cliffs** | limestone coasts |
+|  | Alpine Scree | **Rock Glacier** | cold cirques |
+|  | Alpine Glacier | **Debris-Covered Glacier** | valley tongues |
+|  | Subalpine Forest | **Larch-Stone Pine Forest** | continental, drier |
+|  | Hemiboreal Mixed Forest | **Silver Birch Forest** | anywhere |
+|  | Montane Conifer Forest | **Giant Sequoia Grove** | moist draws |
+|  | Mediterranean Woodland (Maquis) | **Dehesa (Oak Pasture)** | rolling plains |
+|  | Pinyon-Juniper Woodland | **Gambel Oak Scrub** | higher, 1800-2500 m |
+|  | Mixed-Grass Prairie | **Prairie Potholes** | flat glacial plains |
+|  | Salt Marsh | **Tidal Mudflats** | lowest ground |
+|  | Oak Savanna | **Oak Barrens** | sandstone and granite |
+|  | Aspen Parkland | **Quaking Aspen Grove** | moister parkland |
+|  | Lichen Woodland (Open Taiga) | **Black Spruce Muskeg** | flat hollows |
+|  | Eucalypt Forest | **Grassy Gum Woodland** | drier eucalypt country |
+
+New trees for the variants:
+- Joshua tree, bristlecone pine
+- giant coast redwood and giant sequoia
+- kauri, elfin cloud-forest tree, tall beech
+- longleaf pine, saw palmetto, columnar juniper
+- big baobab, mopane, giant groundsel
+- nipa palm, Swiss stone pine
+- charred snag
 
 ## How a biome is chosen
 
@@ -169,7 +293,7 @@ Four Java features in `worldgen/` cover what vanilla features can't do:
 | Feature | Used for |
 |---|---|
 | `terrain-diffusion-mc:surface_pools` | Bog pools, marsh open water, flood sheets, thermokarst ponds, hot springs, brine sheets and tidal or backwater creeks (`ridged`). It only places water where the blocks around and below are solid, so pools never leak. |
-| `terrain-diffusion-mc:dunes` | Transverse dunes with a long windward slope, a steep slip face, sinuous crests and slowly drifting wind direction. They fade out at the biome edge. |
+| `terrain-diffusion-mc:dunes` | Transverse dunes with a long windward slope, a steep slip face, sinuous crests and slowly drifting wind direction. They fade out at the biome edge. An optional `top` block caps them, as in the grass-stabilised sandhills. |
 | `terrain-diffusion-mc:channels` | `slot_canyon`: narrow, deep, swaying slots with banded sandstone walls. `lava_tube`: buried basalt tubes with skylight collapses and rare lava. |
 | `terrain-diffusion-mc:ice_shelf` | A floating shelf with a sheer front, snow cover, crevasses and blue basal ice. |
 
@@ -187,3 +311,38 @@ Tags also drive these mob variants:
 - wolf variants (woods, ashen, black, chestnut, snowy, rusty, spotted, striped)
 - warm and cold farm-animal variants
 - frog variants
+
+## Ambient sound mods
+
+Sound mods that know nothing about these biomes (AmbientSounds, Atmosfera and
+others) work out what a biome is from its tags. So every biome also carries
+the convention `c:` tags that Fabric and NeoForge mods share, written by
+`tools/worldgen/convention_tags.py`:
+- climate: `c:is_hot`, `c:is_temperate`, `c:is_cold`, `c:is_wet`, `c:is_dry`, `c:is_snowy`, each also with an `/overworld` form where one exists
+- vegetation: `c:is_dense_vegetation`, `c:is_sparse_vegetation`
+- tree types: `c:is_coniferous_tree`, `c:is_deciduous_tree`, `c:is_jungle_tree`, `c:is_savanna_tree`
+- landscape:
+  - land cover: `c:is_forest`, `c:is_taiga`, `c:is_jungle`, `c:is_savanna`, `c:is_desert`, `c:is_badlands`, `c:is_plains`, `c:is_snowy_plains`, `c:is_swamp`
+  - coasts and seas: `c:is_beach`, `c:is_stony_shores`, `c:is_ocean`, `c:is_shallow_ocean`, `c:is_aquatic`, `c:is_aquatic_icy`
+  - relief: `c:is_mountain` (with `/peak`, `/slope`), `c:is_hill`, `c:is_plateau`
+  - character: `c:is_icy`, `c:is_old_growth`, `c:is_birch_forest`, `c:is_floral`, `c:is_sandy`, `c:is_wasteland`, `c:is_dead`, `c:is_lush`
+
+**AmbientSounds** picks a sound set by matching words against the biome id
+(for example "desert", "swamp", "bog", "marsh", "beach", "glacier",
+"steppe") and against tag ids. Its tag entries ("#is_jungle", "#is_taiga",
+"#is_savanna", "#is_badlands", "#is_beach", "#is_ocean", "#is_mountain",
+"#is_hill") also match the `c:` tags above. Through those, most biomes reach
+a fitting set:
+- taiga sounds in conifer forests
+- jungle sounds in tropical forests
+- savanna sounds on savannas, prairies and chaparral
+- mesa sounds in badlands, canyons, steppes and stony desert
+- swamp sounds in swamps, marshes and bogs
+- beach, ocean and highland sounds on coasts, at sea and in mountains
+- cold winds on ice
+
+Biomes with no match fall back to AmbientSounds' generic forest and grass
+sounds, which it plays wherever trees or grass are near. AmbientSounds only
+plays jungle sounds where the biome's temperature is 0.5 or higher. So the
+cool temperate rainforests sit just below that, and get taiga sounds
+instead.

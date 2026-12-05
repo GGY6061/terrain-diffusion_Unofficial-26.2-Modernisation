@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:open_savanna",
+    "terrain-diffusion-mc:wooded_savanna",
+    "terrain-diffusion-mc:thorn_savanna",
+    "terrain-diffusion-mc:flooded_savanna",
+    "terrain-diffusion-mc:montane_savanna",
+    "terrain-diffusion-mc:baobab_savanna",
+    "terrain-diffusion-mc:mopane_woodland",
+    "terrain-diffusion-mc:spiny_thicket",
+    "terrain-diffusion-mc:murundu_savanna"
+  ]
+}

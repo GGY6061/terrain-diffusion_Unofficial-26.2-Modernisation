@@ -16,6 +16,25 @@
     "terrain-diffusion-mc:hemiboreal_forest",
     "terrain-diffusion-mc:montane_conifer_forest",
     "terrain-diffusion-mc:lichen_woodland",
-    "terrain-diffusion-mc:eucalypt_forest"
+    "terrain-diffusion-mc:eucalypt_forest",
+    "terrain-diffusion-mc:closed_cone_pine_forest",
+    "terrain-diffusion-mc:mossy_maple_flats",
+    "terrain-diffusion-mc:old_growth_redwood_grove",
+    "terrain-diffusion-mc:kauri_forest",
+    "terrain-diffusion-mc:elfin_cloud_forest",
+    "terrain-diffusion-mc:kerangas_heath_forest",
+    "terrain-diffusion-mc:bamboo_forest",
+    "terrain-diffusion-mc:old_growth_beech_forest",
+    "terrain-diffusion-mc:burned_taiga",
+    "terrain-diffusion-mc:longleaf_pine_flatwoods",
+    "terrain-diffusion-mc:bottomland_hardwood_forest",
+    "terrain-diffusion-mc:alder_carr",
+    "terrain-diffusion-mc:kipuka_forest",
+    "terrain-diffusion-mc:larch_stone_pine_forest",
+    "terrain-diffusion-mc:silver_birch_forest",
+    "terrain-diffusion-mc:giant_sequoia_grove",
+    "terrain-diffusion-mc:quaking_aspen_grove",
+    "terrain-diffusion-mc:black_spruce_muskeg",
+    "terrain-diffusion-mc:grassy_gum_woodland"
   ]
 }

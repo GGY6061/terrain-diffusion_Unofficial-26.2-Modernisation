@@ -1,0 +1,12 @@
+{
+  "type": "terrain-diffusion-mc:dunes",
+  "config": {
+    "biome": "terrain-diffusion-mc:gypsum_dunes",
+    "max_height": 9,
+    "wavelength": 56.0,
+    "coverage": 0.75,
+    "block": {
+      "Name": "minecraft:white_concrete_powder"
+    }
+  }
+}

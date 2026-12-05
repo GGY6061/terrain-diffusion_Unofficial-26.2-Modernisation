@@ -5,6 +5,11 @@
     "terrain-diffusion-mc:flooded_grassland",
     "terrain-diffusion-mc:flooded_savanna",
     "terrain-diffusion-mc:mangrove_forest",
-    "terrain-diffusion-mc:deepwater_swamp"
+    "terrain-diffusion-mc:deepwater_swamp",
+    "terrain-diffusion-mc:kerangas_heath_forest",
+    "terrain-diffusion-mc:palm_grassland",
+    "terrain-diffusion-mc:murundu_savanna",
+    "terrain-diffusion-mc:nipa_palm_swamp",
+    "terrain-diffusion-mc:bottomland_hardwood_forest"
   ]
 }

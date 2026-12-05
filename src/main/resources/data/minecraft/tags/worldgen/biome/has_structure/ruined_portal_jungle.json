@@ -4,6 +4,10 @@
     "terrain-diffusion-mc:valdivian_rainforest",
     "terrain-diffusion-mc:cloud_forest",
     "terrain-diffusion-mc:tropical_rainforest",
-    "terrain-diffusion-mc:monsoon_forest"
+    "terrain-diffusion-mc:monsoon_forest",
+    "terrain-diffusion-mc:kauri_forest",
+    "terrain-diffusion-mc:elfin_cloud_forest",
+    "terrain-diffusion-mc:kerangas_heath_forest",
+    "terrain-diffusion-mc:bamboo_forest"
   ]
 }

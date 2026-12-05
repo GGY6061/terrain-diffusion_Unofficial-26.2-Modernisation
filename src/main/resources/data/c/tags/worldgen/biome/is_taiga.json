@@ -1,0 +1,22 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:perhumid_rainforest",
+    "terrain-diffusion-mc:redwood_rainforest",
+    "terrain-diffusion-mc:boreal_rainforest",
+    "terrain-diffusion-mc:boreal_forest",
+    "terrain-diffusion-mc:forest_tundra",
+    "terrain-diffusion-mc:subalpine_forest",
+    "terrain-diffusion-mc:hemiboreal_forest",
+    "terrain-diffusion-mc:montane_conifer_forest",
+    "terrain-diffusion-mc:lichen_woodland",
+    "terrain-diffusion-mc:mossy_maple_flats",
+    "terrain-diffusion-mc:old_growth_redwood_grove",
+    "terrain-diffusion-mc:mountain_hemlock_parkland",
+    "terrain-diffusion-mc:burned_taiga",
+    "terrain-diffusion-mc:palsa_mire",
+    "terrain-diffusion-mc:larch_stone_pine_forest",
+    "terrain-diffusion-mc:giant_sequoia_grove",
+    "terrain-diffusion-mc:black_spruce_muskeg"
+  ]
+}

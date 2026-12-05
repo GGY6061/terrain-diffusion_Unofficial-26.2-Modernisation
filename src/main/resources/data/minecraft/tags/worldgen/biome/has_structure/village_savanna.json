@@ -7,6 +7,12 @@
     "terrain-diffusion-mc:open_savanna",
     "terrain-diffusion-mc:wooded_savanna",
     "terrain-diffusion-mc:thorn_savanna",
-    "terrain-diffusion-mc:montane_savanna"
+    "terrain-diffusion-mc:montane_savanna",
+    "terrain-diffusion-mc:blue_oak_woodland",
+    "terrain-diffusion-mc:kwongan_heath",
+    "terrain-diffusion-mc:succulent_karoo",
+    "terrain-diffusion-mc:baobab_savanna",
+    "terrain-diffusion-mc:mopane_woodland",
+    "terrain-diffusion-mc:spiny_thicket"
   ]
 }

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/larch",
+        "weight": 5
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/arolla_pine",
+        "weight": 3
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/spruce",
+        "weight": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/snag_charred",
+        "weight": 1
+      }
+    ]
+  }
+}

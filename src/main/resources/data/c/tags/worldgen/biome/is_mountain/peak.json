@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "terrain-diffusion-mc:alpine_tundra",
+    "terrain-diffusion-mc:nunataks",
+    "terrain-diffusion-mc:alpine_scree",
+    "terrain-diffusion-mc:alpine_glacier",
+    "terrain-diffusion-mc:alpine_fellfield",
+    "terrain-diffusion-mc:dry_valley",
+    "terrain-diffusion-mc:rock_glacier",
+    "terrain-diffusion-mc:debris_covered_glacier"
+  ]
+}

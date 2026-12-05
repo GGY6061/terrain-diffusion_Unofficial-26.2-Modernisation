@@ -8,6 +8,14 @@
     "terrain-diffusion-mc:forest_tundra",
     "terrain-diffusion-mc:peat_bog",
     "terrain-diffusion-mc:fen",
-    "terrain-diffusion-mc:lichen_woodland"
+    "terrain-diffusion-mc:lichen_woodland",
+    "terrain-diffusion-mc:polygon_ground",
+    "terrain-diffusion-mc:burned_taiga",
+    "terrain-diffusion-mc:wet_sedge_tundra",
+    "terrain-diffusion-mc:tussock_tundra",
+    "terrain-diffusion-mc:palsa_mire",
+    "terrain-diffusion-mc:string_bog",
+    "terrain-diffusion-mc:alder_carr",
+    "terrain-diffusion-mc:black_spruce_muskeg"
   ]
 }

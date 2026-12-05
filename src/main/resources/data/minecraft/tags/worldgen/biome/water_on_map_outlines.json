@@ -17,6 +17,23 @@
     "terrain-diffusion-mc:temperate_sea",
     "terrain-diffusion-mc:cold_sea",
     "terrain-diffusion-mc:polar_sea",
-    "terrain-diffusion-mc:salt_marsh"
+    "terrain-diffusion-mc:salt_marsh",
+    "terrain-diffusion-mc:tussock_sedge_meadow",
+    "terrain-diffusion-mc:palm_grassland",
+    "terrain-diffusion-mc:murundu_savanna",
+    "terrain-diffusion-mc:nipa_palm_swamp",
+    "terrain-diffusion-mc:string_bog",
+    "terrain-diffusion-mc:reed_bed",
+    "terrain-diffusion-mc:bottomland_hardwood_forest",
+    "terrain-diffusion-mc:alder_carr",
+    "terrain-diffusion-mc:melt_pond_ice_shelf",
+    "terrain-diffusion-mc:ridged_multiyear_ice",
+    "terrain-diffusion-mc:desert_palm_oasis",
+    "terrain-diffusion-mc:coral_lagoon",
+    "terrain-diffusion-mc:seagrass_meadow",
+    "terrain-diffusion-mc:kelp_forest",
+    "terrain-diffusion-mc:iceberg_sea",
+    "terrain-diffusion-mc:polynya",
+    "terrain-diffusion-mc:tidal_mudflats"
   ]
 }

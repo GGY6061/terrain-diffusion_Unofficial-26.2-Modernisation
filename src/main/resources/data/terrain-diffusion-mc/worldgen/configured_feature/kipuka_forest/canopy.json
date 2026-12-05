@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:weighted_random_selector",
+  "config": {
+    "features": [
+      {
+        "data": "terrain-diffusion-mc:tree/cloud_tree_tall",
+        "weight": 2
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/laurel",
+        "weight": 1
+      },
+      {
+        "data": "terrain-diffusion-mc:tree/tree_fern",
+        "weight": 1
+      }
+    ]
+  }
+}
