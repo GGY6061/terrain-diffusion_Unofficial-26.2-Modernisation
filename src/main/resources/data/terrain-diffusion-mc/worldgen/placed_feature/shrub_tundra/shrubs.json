@@ -4,8 +4,8 @@
     {
       "type": "minecraft:noise_threshold_count",
       "noise_level": 0.0,
-      "below_noise": 2,
-      "above_noise": 6
+      "below_noise": 6,
+      "above_noise": 22
     },
     {
       "type": "minecraft:in_square"

@@ -53,6 +53,7 @@
     [
       "minecraft:glow_lichen",
       "terrain-diffusion-mc:redwood_rainforest/redwoods",
+      "terrain-diffusion-mc:redwood_rainforest/understory",
       "terrain-diffusion-mc:redwood_rainforest/sword_ferns",
       "terrain-diffusion-mc:redwood_rainforest/redwood_sorrel",
       "terrain-diffusion-mc:redwood_rainforest/litter",

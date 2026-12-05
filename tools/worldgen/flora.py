@@ -484,25 +484,36 @@ def water_patch(b: FeatureSink, label: str, cf: str, avg, tries=24, xz=6, y=2, s
     return pid
 
 
-def trees(b: FeatureSink, label: str, entries, avg=None, noise=None, max_water=0, step=VEG):
-    """Weighted tree mix. entries: list of (tree name or placed id, weight)."""
+def trees(b: FeatureSink, label: str, entries, avg=None, noise=None, max_water=0, step=VEG, under=False):
+    """Weighted tree mix. entries: list of (tree name or placed id, weight).
+
+    During decoration the final heightmaps already see leaves placed earlier, so a tree
+    positioned with OCEAN_FLOOR fails wherever a crown covers the ground: canopy trees fill
+    gaps and stop when the canopy closes. `under=True` positions on the worldgen heightmap
+    (the bare ground, not updated during decoration) so understory shrubs, tree ferns and
+    saplings grow beneath the canopy; they still need open air at the stem base."""
     feats = []
     for name, w in entries:
         pid = TREES.get(name, name)
         feats.append({"data": pid, "weight": int(w)})
     sel = REG.cf(f"{b.bid}/{label}", "weighted_random_selector", {"features": feats})
     head = density(avg) if noise is None else [noise_threshold_count(*noise)]
-    pid = REG.pf(f"{b.bid}/{label}", sel, head + [IN_SQUARE, water_depth(max_water), heightmap("OCEAN_FLOOR"), BIOME])
+    pos = [heightmap("OCEAN_FLOOR_WG"), filt(P_AIR)] if under else [heightmap("OCEAN_FLOOR")]
+    pid = REG.pf(f"{b.bid}/{label}", sel, head + [IN_SQUARE, water_depth(max_water)] + pos + [BIOME])
     b.add(step, pid)
     return pid
 
 
-def tree_clusters(b: FeatureSink, label: str, tree_name: str, avg, per_cluster=(2, 4), spread=2):
-    """Multi-stemmed clumps (mallee, willow thickets, krummholz islands)."""
-    pid = REG.pf(f"{b.bid}/{label}", TREES[tree_name],
-                 density(avg) + [IN_SQUARE, water_depth(0), heightmap("OCEAN_FLOOR"), BIOME,
-                                 count(uniform(*per_cluster)), offset_spread(spread, 0),
-                                 heightmap("OCEAN_FLOOR")])
+def tree_clusters(b: FeatureSink, label: str, tree_name: str, avg, per_cluster=(2, 4), spread=2, noise=None):
+    """Multi-stemmed clumps (mallee, willow thickets, krummholz islands).
+
+    The clump centre needs open ground (OCEAN_FLOOR), but its stems are positioned on the
+    worldgen heightmap so they grow through each other's crowns instead of failing on them."""
+    head = density(avg) if noise is None else [noise_threshold_count(*noise)]
+    pid = REG.pf(f"{b.bid}/{label}", td("tree/" + tree_name),
+                 head + [IN_SQUARE, water_depth(0), heightmap("OCEAN_FLOOR"), BIOME,
+                         count(uniform(*per_cluster)), offset_spread(spread, 0),
+                         heightmap("OCEAN_FLOOR_WG"), filt(p_all(P_AIR, p_tag(SOIL_TAG, (0, -1, 0))))])
     b.add(VEG, pid)
     return pid
 

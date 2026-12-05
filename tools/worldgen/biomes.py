@@ -1081,7 +1081,7 @@ def standard_underground(b, mountain=False, extra_ore=None, lava_surface=False, 
 
 @veg("desert_chaparral")
 def _(b):
-    trees(b, "shrubs", [("shrub_chamise", 3), ("saxaul", 3), ("shrub_scrub_oak", 1), ("shrub_thorn", 2)], 3.5)
+    trees(b, "shrubs", [("shrub_chamise", 3), ("saxaul", 3), ("shrub_scrub_oak", 1), ("shrub_thorn", 2)], 6)
     patch(b, "cholla", PLANT["cholla"], 0.6, tries=6, pred=p_tag("sand", (0, -1, 0)))
     patch(b, "saguaro", PLANT["saguaro"], 0.15, tries=3, pred=p_any(p_tag("sand", (0, -1, 0)), p_blocks("coarse_dirt", (0, -1, 0))))
     grass(b, 1.5, "dry_grass", tries=20)
@@ -1093,7 +1093,7 @@ def _(b):
 
 @veg("coastal_sage_scrub")
 def _(b):
-    trees(b, "shrubs", [("sagebrush", 5), ("shrub_chamise", 2), ("shrub_scrub_oak", 1), ("shrub_laurel", 1)], 5)
+    trees(b, "shrubs", [("sagebrush", 5), ("shrub_chamise", 2), ("shrub_scrub_oak", 1), ("shrub_laurel", 1)], 12)
     patch(b, "bush", PLANT["bush"], 3, tries=24)
     grass(b, 3, "dry_grass", tries=32)
     grass(b, 1, "grass_mix", label="green_grass")
@@ -1104,7 +1104,7 @@ def _(b):
 
 @veg("chamise_chaparral")
 def _(b):
-    trees(b, "shrubs", [("shrub_chamise", 8), ("shrub_manzanita", 3), ("shrub_ceanothus", 2), ("shrub_scrub_oak", 3)], 10)
+    trees(b, "shrubs", [("shrub_chamise", 8), ("shrub_manzanita", 3), ("shrub_ceanothus", 2), ("shrub_scrub_oak", 3)], 22)
     trees(b, "oaks", [("live_oak", 1), ("holm_oak", 1)], 0.2)
     grass(b, 1, "dry_grass", tries=16)
     patch(b, "dead_bush", PLANT["dead_bush"], 0.5, tries=4)
@@ -1114,8 +1114,8 @@ def _(b):
 
 @veg("maritime_chaparral")
 def _(b):
-    trees(b, "shrubs", [("shrub_manzanita", 5), ("shrub_ceanothus", 3), ("shrub_laurel", 2), ("sagebrush", 2)], 8)
-    trees(b, "cypress", [("monterey_cypress", 3), ("pine_twisted", 2)], 0.6)
+    trees(b, "shrubs", [("shrub_manzanita", 5), ("shrub_ceanothus", 3), ("shrub_laurel", 2), ("sagebrush", 2)], 14)
+    trees(b, "cypress", [("monterey_cypress", 3), ("pine_twisted", 2)], 0.8)
     grass(b, 2, "grass_mix", tries=24)
     patch(b, "flowers", fl("maritime", ("cornflower", 2), ("orange_tulip", 2), ("pink_petals", 1)), 0.4, tries=12)
     patch(b, "lichen", PLANT["pale_moss_carpet"], 0.8, tries=12)
@@ -1123,8 +1123,8 @@ def _(b):
 
 @veg("montane_chaparral")
 def _(b):
-    trees(b, "shrubs", [("shrub_manzanita", 4), ("shrub_scrub_oak", 4), ("shrub_ceanothus", 2), ("shrub_chamise", 1)], 7)
-    trees(b, "conifers", [("ponderosa", 3), ("juniper", 2), ("limber_pine", 1)], 0.8)
+    trees(b, "shrubs", [("shrub_manzanita", 4), ("shrub_scrub_oak", 4), ("shrub_ceanothus", 2), ("shrub_chamise", 1)], 11)
+    trees(b, "conifers", [("ponderosa", 3), ("juniper", 2), ("limber_pine", 1)], 1.2)
     grass(b, 2, "grass_mix", tries=24)
     patch(b, "flowers", fl("montane_chap", ("cornflower", 2), ("poppy", 1), ("dandelion", 1)), 0.4, tries=12)
     boulders(b, "boulders", S("granite"), 0.25)
@@ -1133,7 +1133,7 @@ def _(b):
 
 @veg("fynbos")
 def _(b):
-    trees(b, "proteas", [("shrub_protea", 5), ("shrub_rhododendron", 1), ("shrub_laurel", 1)], 6)
+    trees(b, "proteas", [("shrub_protea", 5), ("shrub_rhododendron", 1), ("shrub_laurel", 1)], 14)
     patch(b, "ericas", PLANT["heather"], 4, tries=24)
     patch(b, "restios", PLANT["dry_grass_tall"], 3, tries=32)
     grass(b, 2, "dry_grass", tries=24, label="dry_grass")
@@ -1144,7 +1144,7 @@ def _(b):
 
 @veg("mallee")
 def _(b):
-    tree_clusters(b, "mallee", "mallee_eucalypt", 2.5, per_cluster=(2, 5), spread=2)
+    tree_clusters(b, "mallee", "mallee_eucalypt", 3, per_cluster=(2, 5), spread=2)
     trees(b, "eucalypts", [("eucalypt", 1)], 0.3)
     patch(b, "spinifex", PLANT["dry_grass"], 6, tries=40)
     patch(b, "saltbush", PLANT["bush"], 2, tries=16)
@@ -1167,7 +1167,8 @@ def rainforest_floor(b, fern_avg=8, moss_avg=3, logs=1.5, log_block="spruce_log"
 @veg("perhumid_rainforest")
 def _(b):
     trees(b, "canopy", [("sitka_spruce", 3), ("hemlock", 6), ("red_cedar", 3), ("douglas_fir", 2), ("maple_mossy", 2),
-                        ("alder", 1)], 9)
+                        ("alder", 1)], 22)
+    trees(b, "understory", [("shrub_laurel", 2), ("shrub_hazel", 1), ("shrub_rhododendron", 1)], 3, under=True)
     rainforest_floor(b, 12, 4, 2.0)
     patch(b, "salmonberry", PLANT["berries"], 0.6, tries=12)
     grass(b, 1, "grass_mix", tries=16)
@@ -1175,7 +1176,8 @@ def _(b):
 
 @veg("redwood_rainforest")
 def _(b):
-    trees(b, "redwoods", [("redwood", 4), ("redwood_young", 4), ("douglas_fir", 2), ("tanoak", 2), ("laurel", 1)], 6)
+    trees(b, "redwoods", [("redwood", 4), ("redwood_young", 4), ("douglas_fir", 2), ("tanoak", 2), ("laurel", 1)], 18)
+    trees(b, "understory", [("shrub_rhododendron", 1), ("shrub_laurel", 1)], 2, under=True)
     patch(b, "sword_ferns", PLANT["fern"], 10, tries=48)
     patch(b, "redwood_sorrel", fl("sorrel", ("pink_petals", 3), ("wildflowers", 1)), 2, tries=32)
     patch(b, "litter", PLANT["leaf_litter"], 3, tries=32)
@@ -1185,7 +1187,7 @@ def _(b):
 
 @veg("boreal_rainforest")
 def _(b):
-    trees(b, "canopy", [("sitka_spruce", 1), ("hemlock", 5), ("spruce_tall", 4), ("red_cedar", 1), ("birch", 1)], 8)
+    trees(b, "canopy", [("sitka_spruce", 1), ("hemlock", 5), ("spruce_tall", 4), ("red_cedar", 1), ("birch", 1)], 20)
     rainforest_floor(b, 8, 6, 1.5)
     patch(b, "blueberries", PLANT["berries_young"], 1.2, tries=20)
     patch(b, "lichen_floor", PLANT["pale_moss_carpet"], 0.8, tries=16)
@@ -1193,8 +1195,8 @@ def _(b):
 
 @veg("valdivian_rainforest")
 def _(b):
-    trees(b, "canopy", [("southern_beech", 5), ("podocarp", 2), ("laurel", 3), ("laurel_big", 1)], 8)
-    trees(b, "tree_ferns", [("tree_fern", 1)], 4)
+    trees(b, "canopy", [("southern_beech", 5), ("podocarp", 2), ("laurel", 3), ("laurel_big", 1)], 18)
+    trees(b, "tree_ferns", [("tree_fern", 1)], 6, under=True)
     patch(b, "chusquea", PLANT["bamboo"], 0.6, tries=10, noise=(0.0, 0, 2))
     rainforest_floor(b, 10, 5, 1.2, log_block="dark_oak_log")
     patch(b, "gunnera", PLANT["big_dripleaf"], 0.5, tries=8)
@@ -1204,8 +1206,8 @@ def _(b):
 
 @veg("cloud_forest")
 def _(b):
-    trees(b, "canopy", [("cloud_tree", 6), ("cloud_tree_tall", 3), ("podocarp", 1)], 10)
-    trees(b, "tree_ferns", [("tree_fern", 1)], 3)
+    trees(b, "canopy", [("cloud_tree", 6), ("cloud_tree_tall", 3), ("podocarp", 1)], 24)
+    trees(b, "tree_ferns", [("tree_fern", 1)], 5, under=True)
     rainforest_floor(b, 12, 8, 1.0, log_block="jungle_log")
     patch(b, "bromeliads", PLANT["small_dripleaf"], 1.5, tries=16)
     patch(b, "giant_leaves", PLANT["big_dripleaf"], 0.8, tries=10)
@@ -1258,7 +1260,7 @@ def _(b):
 
 @veg("shrub_steppe")
 def _(b):
-    trees(b, "sagebrush", [("sagebrush", 6), ("saxaul", 1)], 7)
+    trees(b, "sagebrush", [("sagebrush", 6), ("saxaul", 1)], 9)
     patch(b, "bunchgrass", PLANT["dry_grass"], 4, tries=40)
     grass(b, 1, "short_grass", tries=20)
     patch(b, "flowers", fl("shrub_steppe", ("golden_dandelion", 2), ("allium", 1), ("orange_tulip", 1)), 0.3, tries=12)
@@ -1315,9 +1317,9 @@ def _(b):
 
 @veg("tropical_rainforest")
 def _(b):
-    trees(b, "emergents", [("kapok", 1)], 0.6)
-    trees(b, "canopy", [("rainforest_tree", 6), ("laurel_big", 1), ("fig", 1), ("palm", 1)], 10)
-    trees(b, "understory", [("rainforest_understory", 3), ("shrub_jungle", 5), ("tree_fern", 1)], 10)
+    trees(b, "emergents", [("kapok", 1)], 0.8)
+    trees(b, "canopy", [("rainforest_tree", 6), ("laurel_big", 1), ("fig", 1), ("palm", 1)], 28)
+    trees(b, "understory", [("rainforest_understory", 3), ("shrub_jungle", 5), ("tree_fern", 1)], 10, under=True)
     patch(b, "ferns", PLANT["fern"], 6, tries=40)
     patch(b, "large_ferns", PLANT["large_fern"], 3, tries=24)
     patch(b, "aroids", PLANT["big_dripleaf"], 1.5, tries=16)
@@ -1329,8 +1331,8 @@ def _(b):
 
 @veg("monsoon_forest")
 def _(b):
-    trees(b, "canopy", [("teak", 4), ("sal", 4), ("rainforest_tree", 1), ("miombo", 1)], 7)
-    trees(b, "understory", [("shrub_jungle", 2), ("shrub_laurel", 1)], 3)
+    trees(b, "canopy", [("teak", 4), ("sal", 4), ("rainforest_tree", 1), ("miombo", 1)], 14)
+    trees(b, "understory", [("shrub_jungle", 2), ("shrub_laurel", 1)], 3, under=True)
     patch(b, "bamboo", PLANT["bamboo"], 2, tries=24, noise=(0.2, 0, 3))
     patch(b, "litter", PLANT["leaf_litter"], 6, tries=48)
     grass(b, 3, "grass_mix", tries=32)
@@ -1341,9 +1343,9 @@ def _(b):
 def _(b):
     # closed canopy of tall hardwoods: oak, beech, maple, linden and hornbeam, birch in light gaps
     trees(b, "canopy", [("oak_big", 3), ("oak", 3), ("beech", 4), ("maple", 3), ("linden", 2), ("hornbeam", 2),
-                        ("birch", 1)], 16)
-    # understory: hazel thickets and holly
-    trees(b, "understory", [("shrub_hazel", 3), ("shrub_laurel", 1)], 4)
+                        ("birch", 1)], 26)
+    # understory: hazel and holly beneath the canopy
+    trees(b, "understory", [("shrub_hazel", 3), ("shrub_laurel", 1)], 3, under=True)
     patch(b, "litter", PLANT["leaf_litter"], 10, tries=64)
     patch(b, "ferns", PLANT["fern"], 3, tries=24)
     # little grass under a closed canopy
@@ -1356,7 +1358,8 @@ def _(b):
 
 @veg("boreal_forest")
 def _(b):
-    trees(b, "canopy", [("spruce", 6), ("black_spruce", 4), ("pine", 2), ("birch", 1), ("aspen", 1), ("larch", 1)], 9)
+    trees(b, "canopy", [("spruce", 6), ("black_spruce", 4), ("pine", 2), ("birch", 1), ("aspen", 1), ("larch", 1)],
+          noise=(0.0, 16, 40))  # closed spruce stands and open lichen woodland
     patch(b, "lingonberry", PLANT["berries_young"], 1.5, tries=24)
     patch(b, "ferns", PLANT["fern"], 2, tries=24)
     patch(b, "moss", PLANT["moss_carpet"], 2, tries=32)
@@ -1368,8 +1371,8 @@ def _(b):
 
 @veg("subtropical_evergreen_forest")
 def _(b):
-    trees(b, "canopy", [("laurel", 5), ("laurel_big", 2), ("live_oak", 2), ("pine", 1), ("fig", 1)], 9)
-    trees(b, "understory", [("shrub_laurel", 3), ("shrub_rhododendron", 2), ("tree_fern", 1)], 3)
+    trees(b, "canopy", [("laurel", 5), ("laurel_big", 2), ("live_oak", 2), ("pine", 1), ("fig", 1)], 20)
+    trees(b, "understory", [("shrub_laurel", 3), ("shrub_rhododendron", 2), ("tree_fern", 1)], 4, under=True)
     patch(b, "bamboo", PLANT["bamboo"], 3, tries=32, noise=(0.3, 0, 3))
     patch(b, "azaleas", PLANT["heather"], 1, tries=12)
     patch(b, "ferns", PLANT["fern"], 4, tries=32)
@@ -1451,7 +1454,7 @@ def _(b):
 
 @veg("shrub_tundra")
 def _(b):
-    trees(b, "shrubs", [("shrub_dwarf_birch", 4), ("shrub_willow", 3)], 4, noise=(0.0, 2, 6))
+    trees(b, "shrubs", [("shrub_dwarf_birch", 4), ("shrub_willow", 3)], noise=(0.0, 6, 22))
     grass(b, 4, "grass_mix", tries=40)
     patch(b, "cottongrass", fl("cottongrass", ("azure_bluet", 3), ("oxeye_daisy", 1)), 1.2, tries=24)
     patch(b, "cloudberry", PLANT["berries_young"], 1, tries=16)
@@ -1473,8 +1476,8 @@ def _(b):
 
 @veg("forest_tundra")
 def _(b):
-    trees(b, "taiga_islands", [("spruce_stunted", 4), ("black_spruce", 3), ("larch", 2), ("birch", 1)], 2.5, noise=(0.0, 0, 5))
-    trees(b, "shrubs", [("shrub_dwarf_birch", 3), ("shrub_willow", 2)], 2)
+    trees(b, "taiga_islands", [("spruce_stunted", 4), ("black_spruce", 3), ("larch", 2), ("birch", 1)], noise=(0.0, 0, 10))
+    trees(b, "shrubs", [("shrub_dwarf_birch", 3), ("shrub_willow", 2)], 3)
     patch(b, "reindeer_lichen", PLANT["pale_moss_carpet"], 3, tries=40)
     patch(b, "moss", PLANT["moss_carpet"], 2, tries=32)
     patch(b, "berries", PLANT["berries_young"], 1, tries=16)
@@ -1502,7 +1505,7 @@ def _(b):
 
 @veg("wooded_savanna")
 def _(b):
-    trees(b, "woodland", [("miombo", 5), ("acacia", 2), ("acacia_wide", 1), ("baobab", 1)], 2.5)
+    trees(b, "woodland", [("miombo", 5), ("acacia", 2), ("acacia_wide", 1), ("baobab", 1)], 3)
     trees(b, "shrubs", [("shrub_thorn", 2), ("shrub_jungle", 1)], 1.5)
     patch(b, "grass", PLANT["dry_grass_tall"], 6, tries=48)
     grass(b, 4, "grass_mix", tries=40)
@@ -1512,7 +1515,7 @@ def _(b):
 
 @veg("thorn_savanna")
 def _(b):
-    trees(b, "thorns", [("shrub_thorn", 5), ("acacia", 2), ("saxaul", 1)], 2.5)
+    trees(b, "thorns", [("shrub_thorn", 5), ("acacia", 2), ("saxaul", 1)], 3)
     patch(b, "grass", PLANT["dry_grass"], 6, tries=48)
     patch(b, "dead_bush", PLANT["dead_bush"], 0.5, tries=6)
     termite_mounds(b, 0.08)
@@ -1524,7 +1527,7 @@ def _(b):
     surface_pools(b, "bahias", 0.32, scale=0.025, bed=MUD, edge=MUD)
     patch(b, "grass", PLANT["tall_grass"], 10, tries=56)
     grass(b, 6, "short_grass", tries=40)
-    trees(b, "cordilheiras", [("fan_palm", 3), ("fig", 1), ("laurel", 1)], 1.0, noise=(0.3, 0, 4))
+    trees(b, "cordilheiras", [("fan_palm", 3), ("fig", 1), ("laurel", 1)], noise=(0.3, 0, 8))
     water_patch(b, "water_hyacinth", PLANT["lily_pad"], 3, surface_plant=True)
     patch(b, "reeds", PLANT["sugar_cane"], 1, tries=16, pred=p_any(p_fluids("water", (1, -1, 0)), p_fluids("water", (-1, -1, 0)),
                                                                   p_fluids("water", (0, -1, 1)), p_fluids("water", (0, -1, -1))))
@@ -1549,7 +1552,7 @@ REEDS_PRED = p_any(p_fluids("water", (1, -1, 0)), p_fluids("water", (-1, -1, 0))
 def _(b):
     F.vanilla_tree("mangrove_checked", "mangrove_v")
     F.vanilla_tree("tall_mangrove_checked", "tall_mangrove_v")
-    trees(b, "mangroves", [("mangrove_v", 4), ("tall_mangrove_v", 1)], 14, max_water=5)
+    trees(b, "mangroves", [("mangrove_v", 4), ("tall_mangrove_v", 1)], 25, max_water=5)
     surface_pools(b, "creeks", 0.4, scale=0.03, bed=MUD, ridged=True)
     water_patch(b, "seagrass", PLANT["seagrass_short"], 1)
     patch(b, "grass", PLANT["short_grass"], 1, tries=16)
@@ -1582,7 +1585,7 @@ def _(b):
 @veg("deepwater_swamp")
 def _(b):
     surface_pools(b, "standing_water", 0.0, scale=0.03, depth=2, bed=MUD)
-    trees(b, "cypress", [("bald_cypress", 5), ("willow", 1), ("live_oak", 1)], 5, max_water=3)
+    trees(b, "cypress", [("bald_cypress", 5), ("willow", 1), ("live_oak", 1)], 10, max_water=3)
     water_patch(b, "duckweed", PLANT["lily_pad"], 10, tries=48, surface_plant=True)
     patch(b, "ferns", PLANT["fern"], 2, tries=24)
     patch(b, "vines", PLANT["vines"], 3, tries=32, y=8, pred=P_TRUE)
@@ -1690,11 +1693,12 @@ def _(b):
 @veg("riparian_forest")
 def _(b):
     surface_pools(b, "backwaters", 0.55, scale=0.03, bed=MUD, ridged=True)
-    trees(b, "gallery", [("cottonwood", 4), ("willow", 3), ("alder", 2), ("fig", 1)], 7)
-    trees(b, "thickets", [("shrub_willow", 3)], 2)
+    trees(b, "gallery", [("cottonwood", 4), ("willow", 3), ("alder", 2), ("fig", 1)], 14)
+    trees(b, "thickets", [("shrub_willow", 3)], 3)
     patch(b, "reeds", PLANT["sugar_cane"], 3, tries=24, pred=REEDS_PRED)
-    grass(b, 6, "grass_mix", tries=40)
-    patch(b, "horsetails", PLANT["fern"], 2, tries=24)
+    # shaded floor: horsetails, ferns and sedges more than open grass
+    grass(b, 3, "grass_mix", tries=40)
+    patch(b, "horsetails", PLANT["fern"], 3, tries=24)
     patch(b, "fireflies", PLANT["firefly_bush"], 0.3, tries=6)
     water_patch(b, "pondweed", PLANT["seagrass_short"], 1)
 
@@ -1733,7 +1737,7 @@ def _(b):
     columns(b, "stone_forest", [(uniform(3, 12), weighted((S("stone"), 4), (S("andesite"), 2), (S("calcite"), 1))),
                                 (uniform(0, 2), S("andesite"))], 3.0, tries=14, xz=6)
     pools(b, "dolines", 24, S("stone"), fluid=S("air"))
-    trees(b, "trees", [("laurel", 3), ("shrub_laurel", 3), ("oak", 1)], 1.5)
+    trees(b, "trees", [("laurel", 3), ("shrub_laurel", 3), ("oak", 1)], 2.5)
     patch(b, "bamboo", PLANT["bamboo"], 0.6, tries=12, noise=(0.4, 0, 2))
     patch(b, "ferns", PLANT["fern"], 3, tries=32)
     grass(b, 4, "grass_mix", tries=32)
@@ -1820,19 +1824,19 @@ def _(b):
 
 @veg("subalpine_forest")
 def _(b):
-    trees(b, "canopy", [("subalpine_fir", 5), ("engelmann", 4), ("limber_pine", 1), ("spruce", 1)], 7)
+    trees(b, "canopy", [("subalpine_fir", 5), ("engelmann", 4), ("limber_pine", 1), ("spruce", 1)], 18)
     tree_clusters(b, "krummholz", "krummholz", 0.3, per_cluster=(2, 4), spread=2)
-    patch(b, "huckleberry", PLANT["berries_young"], 1, tries=16)
-    grass(b, 3, "grass_mix", tries=32)
+    patch(b, "huckleberry", PLANT["berries_young"], 2, tries=16)
+    grass(b, 1.5, "grass_mix", tries=32)
     patch(b, "beargrass", fl("subalpine", ("oxeye_daisy", 2), ("cornflower", 1), ("poppy", 1)), 0.5, tries=12)
-    patch(b, "moss", PLANT["moss_carpet"], 1, tries=16)
+    patch(b, "moss", PLANT["moss_carpet"], 2, tries=16)
     boulders(b, "boulders", S("andesite"), 0.1)
     fallen_logs(b, "fallen", "spruce_log", 0.3, mossy=False)
 
 
 @veg("hemiboreal_forest")
 def _(b):
-    trees(b, "canopy", [("spruce", 4), ("pine", 3), ("birch", 3), ("aspen", 1), ("oak", 1), ("linden", 1), ("maple", 1)], 9)
+    trees(b, "canopy", [("spruce", 4), ("pine", 3), ("birch", 3), ("aspen", 1), ("oak", 1), ("linden", 1), ("maple", 1)], 20)
     patch(b, "bilberry", PLANT["berries_young"], 1, tries=16)
     patch(b, "ferns", PLANT["fern"], 3, tries=32)
     patch(b, "moss", PLANT["moss_carpet"], 2, tries=24)
@@ -1844,8 +1848,8 @@ def _(b):
 
 @veg("montane_conifer_forest")
 def _(b):
-    trees(b, "canopy", [("ponderosa", 5), ("douglas_fir", 1), ("spruce_tall", 2), ("pine", 1)], 4)
-    trees(b, "shrubs", [("shrub_manzanita", 2), ("shrub_ceanothus", 1)], 1)
+    trees(b, "canopy", [("ponderosa", 5), ("douglas_fir", 1), ("spruce_tall", 2), ("pine", 1)], 8)
+    trees(b, "shrubs", [("shrub_manzanita", 2), ("shrub_ceanothus", 1)], 1.5)
     grass(b, 4, "grass_mix", tries=32)
     patch(b, "needles", PLANT["leaf_litter"], 1, tries=16)
     patch(b, "flowers", fl("montane", ("poppy", 1), ("cornflower", 1)), 0.2, tries=8)
@@ -1854,8 +1858,8 @@ def _(b):
 
 @veg("mediterranean_woodland")
 def _(b):
-    trees(b, "woodland", [("holm_oak", 5), ("olive", 2), ("stone_pine", 2), ("oak", 1)], 2.5)
-    trees(b, "maquis", [("shrub_laurel", 4), ("shrub_scrub_oak", 3), ("shrub_chamise", 2), ("sagebrush", 1)], 4)
+    trees(b, "woodland", [("holm_oak", 5), ("olive", 2), ("stone_pine", 2), ("oak", 1)], 4)
+    trees(b, "maquis", [("shrub_laurel", 4), ("shrub_scrub_oak", 3), ("shrub_chamise", 2), ("sagebrush", 1)], 6)
     patch(b, "dry_grass", PLANT["dry_grass"], 3, tries=32)
     grass(b, 2, "grass_mix", tries=24)
     patch(b, "flowers", fl("mediterranean", ("poppy", 4), ("cornflower", 2), ("allium", 1), ("golden_dandelion", 1)),
@@ -1865,7 +1869,7 @@ def _(b):
 
 @veg("pinyon_juniper_woodland")
 def _(b):
-    trees(b, "pj", [("juniper", 5), ("pinyon", 4)], 3)
+    trees(b, "pj", [("juniper", 5), ("pinyon", 4)], 4.5)
     trees(b, "sage", [("sagebrush", 1)], 2)
     patch(b, "dry_grass", PLANT["dry_grass"], 2, tries=24)
     patch(b, "prickly_pear", PLANT["cholla"], 0.15, tries=4, pred=p_solid((0, -1, 0)))

@@ -2,8 +2,10 @@
   "feature": "terrain-diffusion-mc:boreal_forest/canopy",
   "placement": [
     {
-      "type": "minecraft:count",
-      "count": 9
+      "type": "minecraft:noise_threshold_count",
+      "noise_level": 0.0,
+      "below_noise": 16,
+      "above_noise": 40
     },
     {
       "type": "minecraft:in_square"

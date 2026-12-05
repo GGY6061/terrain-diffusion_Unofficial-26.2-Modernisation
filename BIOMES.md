@@ -121,6 +121,33 @@ How the layers are arranged:
 
 Vanilla's ore, dirt, gravel and granite/diorite/andesite blobs are not used.
 
+## Tree and shrub density
+
+During decoration Minecraft's final heightmaps already include the leaves
+of trees placed a moment earlier. A canopy tree positioned on the
+`OCEAN_FLOOR` heightmap therefore fails wherever a crown already covers the
+ground. Trees fill the gaps until the canopy closes, so the number of
+attempts sets canopy cover, not the number of trunks. Vanilla forests use
+about 10 attempts per chunk and reach roughly 50% cover. The counts here
+were calibrated by simulating that rule against each tree's crown size.
+
+| Biomes | Canopy cover |
+|---|---|
+| Tropical, cloud, Valdivian and temperate rainforests; temperate deciduous and subtropical evergreen forest | 85–92%, about 7–9 canopy trees per chunk |
+| Boreal (patchy: closed spruce stands and open lichen woodland), hemiboreal, monsoon and riparian forest | 75–85% |
+| Deepwater swamp, subalpine and montane conifer forest | 60–70% |
+| Mallee, Mediterranean woodland, wooded savanna, chaparral | 40–65% |
+| Pinyon-juniper, thorn savanna, forest-tundra, shrub-steppe | 20–35% |
+
+Two kinds of planting use the worldgen heightmap (`OCEAN_FLOOR_WG`), which
+is not updated during decoration:
+- understory shrubs, tree ferns and small trees (`trees(..., under=True)`), so they grow beneath the canopy
+- the stems of multi-stemmed clumps (mallee, krummholz, fir islands), so they grow through each other's crowns
+
+Ground plants use `WORLD_SURFACE_WG` for the same reason: they reach the
+forest floor instead of landing on the leaves. Closed forests carry ferns,
+moss and leaf litter rather than grass.
+
 ## Custom features
 
 Four Java features in `worldgen/` cover what vanilla features can't do:

@@ -54,6 +54,7 @@
     [
       "minecraft:glow_lichen",
       "terrain-diffusion-mc:perhumid_rainforest/canopy",
+      "terrain-diffusion-mc:perhumid_rainforest/understory",
       "terrain-diffusion-mc:perhumid_rainforest/ferns",
       "terrain-diffusion-mc:perhumid_rainforest/large_ferns",
       "terrain-diffusion-mc:perhumid_rainforest/moss",
