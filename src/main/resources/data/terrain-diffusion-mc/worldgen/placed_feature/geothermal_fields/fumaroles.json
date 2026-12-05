@@ -45,6 +45,14 @@
               -1,
               0
             ]
+          },
+          {
+            "type": "minecraft:solid",
+            "offset": [
+              0,
+              -1,
+              0
+            ]
           }
         ]
       }

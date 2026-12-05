@@ -44,6 +44,14 @@
             "tag": "minecraft:air"
           },
           {
+            "type": "minecraft:solid",
+            "offset": [
+              0,
+              -1,
+              0
+            ]
+          },
+          {
             "type": "minecraft:any_of",
             "predicates": [
               {

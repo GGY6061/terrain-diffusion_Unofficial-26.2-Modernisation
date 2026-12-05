@@ -452,9 +452,18 @@ class FeatureSink:
 
 def patch(b: FeatureSink, label: str, cf: str, avg=None, tries=32, xz=7, y=3, hm="WORLD_SURFACE_WG",
           pred=None, noise=None, step=VEG):
-    """Scattered patch of a plant: `avg` patches per chunk, `tries` placements each."""
+    """Scattered patch of a plant: `avg` patches per chunk, `tries` placements each.
+
+    Ground plants must stand on a solid block: carpets (moss, lichen) and snow layers would
+    otherwise settle on top of grass and flowers placed earlier and float in the air.
+    `pred=P_TRUE` marks climbers (vines) that attach sideways and skip that check."""
     head = density(avg) if noise is None else [noise_threshold_count(*noise)]
-    pr = P_AIR if pred is None else p_all(P_AIR, pred)
+    if pred is P_TRUE:
+        pr = P_AIR
+    elif pred is None:
+        pr = p_all(P_AIR, p_solid((0, -1, 0)))
+    else:
+        pr = p_all(P_AIR, p_solid((0, -1, 0)), pred)
     pid = REG.pf(f"{b.bid}/{label}", cf, head + [IN_SQUARE, heightmap(hm), BIOME, count(tries),
                                                  offset_spread(xz, y), filt(pr)])
     b.add(step, pid)

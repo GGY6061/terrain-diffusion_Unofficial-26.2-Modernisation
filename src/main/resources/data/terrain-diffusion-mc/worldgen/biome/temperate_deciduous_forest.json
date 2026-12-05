@@ -76,6 +76,7 @@
     [
       "minecraft:glow_lichen",
       "terrain-diffusion-mc:temperate_deciduous_forest/canopy",
+      "terrain-diffusion-mc:temperate_deciduous_forest/understory",
       "terrain-diffusion-mc:temperate_deciduous_forest/litter",
       "terrain-diffusion-mc:temperate_deciduous_forest/ferns",
       "terrain-diffusion-mc:temperate_deciduous_forest/grass_mix",

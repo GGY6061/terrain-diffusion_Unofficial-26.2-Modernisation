@@ -996,6 +996,8 @@ def extra_trees():
     # Engelmann spruce
     t("engelmann", log("spruce_log"), L("spruce_leaves"), F.straight(10, 5, 1), F.spruce_fp(1, 2, 0, 1, 1, 3),
       F.two_layers(2, 0, 1))
+    # hazel: multi-stemmed understory shrub of deciduous woods
+    t("shrub_hazel", log("oak_log"), L("oak_leaves"), F.straight(2, 1, 0), F.bush_fp(2, 2, 1), F.two_layers(0, 0, 0))
     # linden / ash for mixed forests
     t("linden", log("oak_log"), L("oak_leaves"), F.straight(8, 4, 0), F.blob(3, 3), F.two_layers(1, 0, 1),
       decorators=[F.d_litter(), F.d_beehive(0.01)])
@@ -1344,11 +1346,15 @@ def _(b):
 
 @veg("temperate_deciduous_forest")
 def _(b):
-    trees(b, "canopy", [("oak", 4), ("oak_big", 1), ("beech", 3), ("maple", 3), ("linden", 1), ("hornbeam", 1),
-                        ("birch", 1)], 10)
-    patch(b, "litter", PLANT["leaf_litter"], 8, tries=56)
-    patch(b, "ferns", PLANT["fern"], 2, tries=24)
-    grass(b, 2, "grass_mix", tries=24)
+    # closed canopy of tall hardwoods: oak, beech, maple, linden and hornbeam, birch in light gaps
+    trees(b, "canopy", [("oak_big", 3), ("oak", 3), ("beech", 4), ("maple", 3), ("linden", 2), ("hornbeam", 2),
+                        ("birch", 1)], 16)
+    # understory: hazel thickets and holly
+    trees(b, "understory", [("shrub_hazel", 3), ("shrub_laurel", 1)], 4)
+    patch(b, "litter", PLANT["leaf_litter"], 10, tries=64)
+    patch(b, "ferns", PLANT["fern"], 3, tries=24)
+    # little grass under a closed canopy
+    grass(b, 0.7, "grass_mix", tries=16)
     patch(b, "spring_flowers", fl("deciduous", ("lily_of_the_valley", 3), ("azure_bluet", 2), ("white_tulip", 1),
                                   ("dandelion", 1)), 0.5, tries=24)
     fallen_logs(b, "fallen", "oak_log", 0.4)
