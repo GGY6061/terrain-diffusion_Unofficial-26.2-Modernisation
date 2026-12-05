@@ -1,0 +1,372 @@
+package com.github.xandergos.terraindiffusionmc.hydro;
+
+import com.github.xandergos.terraindiffusionmc.infinitetensor.FloatTensor;
+import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.PriorityQueue;
+
+/**
+ * Continental drainage on the coarse grid (one cell = 256 native pixels, 7.68 km).
+ *
+ * <h2>Method</h2>
+ * <ol>
+ *   <li>The coarse model's 5th-percentile elevation ({@code p5}) stands for the valley floor of
+ *       each cell. Cells whose mean elevation is below sea level are the sea.</li>
+ *   <li>A priority flood from the sea (and the window edge) fills every closed depression to
+ *       its spill level and gives each land cell one receiver, so all water finds a way down.</li>
+ *   <li>Discharge accumulates downstream from local runoff. Runoff is precipitation minus
+ *       actual evapotranspiration from the Budyko curve (Fu's form), with potential
+ *       evapotranspiration from temperature. Rivers crossing dry land lose water to their
+ *       bed, and filled depressions (lakes) lose open-water evaporation: a basin whose
+ *       evaporation exceeds its inflow never spills and becomes endorheic.</li>
+ * </ol>
+ *
+ * <h2>Determinism across the infinite world</h2>
+ * The world is split into regions {@value #R} cells apart. Each region solves the drainage
+ * on a window reaching {@value #H} cells beyond the area it is used for, so routing inside
+ * that area is independent of where the window ends. Discharge of a cell is the bilinear
+ * blend of the four nearest regions, so rivers whose basins are larger than a window change
+ * width gradually rather than with a step at a region border. Every value is a pure function
+ * of the world seed and the cell, whichever tile asks first.
+ */
+public final class HydroNetwork {
+    /** Native pixels per coarse cell. */
+    public static final int CELL = 256;
+    /** Region spacing in coarse cells. */
+    static final int R = 32;
+    /** Extra halo around the area a region answers for. */
+    static final int H = 24;
+    static final int WIN = 2 * (R + H);
+
+    public static final int SEA = 1, LAKE = 2, ENDORHEIC = 4, RIVER = 8, EDGE = 16;
+
+    /** Smallest discharge (m^3/s) drawn as a river: headwaters start well below the divides. */
+    public static final float RIVER_MIN_Q = 15f;
+    /** Filled depth (m) above which a cell counts as part of a lake/closed depression. */
+    static final float LAKE_MIN_DEPTH = 3f;
+    static final float FLOOD_EPS = 0.02f;
+    static final double YEAR_S = 3.156e7;
+
+    /** D8 offsets (di, dj); index is the stored direction. */
+    public static final int[] DI = {-1, -1, -1, 0, 0, 1, 1, 1};
+    public static final int[] DJ = {-1, 0, 1, -1, 1, -1, 0, 1};
+
+    /** Supplies coarse tensor slices [7, ci1-ci0, cj1-cj0] (weighted channels, weight in 6). */
+    public interface CoarseSource {
+        FloatTensor get(int ci0, int cj0, int ci1, int cj1);
+    }
+
+    /** Hydrology of one coarse cell. */
+    public record Cell(int ci, int cj, int dir, float discharge, float level, float p5, float elev,
+                       float temperature, float precipitation, int flags) {
+        public boolean is(int flag) {
+            return (flags & flag) != 0;
+        }
+
+        /** Receiver cell row, or Integer.MIN_VALUE for an outlet (sea or window edge). */
+        public int receiverI() {
+            return dir >= 0 ? ci + DI[dir] : Integer.MIN_VALUE;
+        }
+
+        public int receiverJ() {
+            return dir >= 0 ? cj + DJ[dir] : Integer.MIN_VALUE;
+        }
+
+        public boolean isRiver() {
+            return is(RIVER);
+        }
+    }
+
+    private final CoarseSource source;
+    private final float cellArea;
+    private final long seed;
+    private final Map<Long, Region> regions = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Region> e) {
+            return size() > 40;
+        }
+    };
+
+    public HydroNetwork(CoarseSource source, long seed) {
+        this.source = source;
+        this.seed = seed;
+        float cellM = CELL * WorldPipelineModelConfig.nativeResolution();
+        this.cellArea = cellM * cellM;
+    }
+
+    public synchronized void clear() {
+        regions.clear();
+    }
+
+    // ------------------------------------------------------------------
+    // Queries
+    // ------------------------------------------------------------------
+
+    /** Hydrology of coarse cell (ci = row/Z, cj = column/X). */
+    public Cell cell(int ci, int cj) {
+        int a0 = Math.floorDiv(ci, R), b0 = Math.floorDiv(cj, R);
+        float fa = (ci - a0 * R) / (float) R, fb = (cj - b0 * R) / (float) R;
+        float q = 0f, lvl = 0f, wBest = -1f;
+        Region best = null;
+        for (int da = 0; da <= 1; da++) {
+            float wa = da == 0 ? 1f - fa : fa;
+            if (wa <= 0f) continue;
+            for (int db = 0; db <= 1; db++) {
+                float wb = db == 0 ? 1f - fb : fb;
+                float w = wa * wb;
+                if (w <= 0f) continue;
+                Region r = region(a0 + da, b0 + db);
+                int k = r.index(ci, cj);
+                q += w * r.q[k];
+                lvl += w * r.level[k];
+                if (w > wBest) {
+                    wBest = w;
+                    best = r;
+                }
+            }
+        }
+        int k = best.index(ci, cj);
+        int flags = best.flags[k] & ~RIVER;
+        if (q >= RIVER_MIN_Q && (flags & SEA) == 0) flags |= RIVER;
+        return new Cell(ci, cj, best.dir[k], q, lvl, best.p5[k], best.elev[k], best.temp[k], best.precip[k], flags);
+    }
+
+    private Region region(int a, int b) {
+        long key = ((long) a << 32) ^ (b & 0xffffffffL);
+        synchronized (this) {
+            Region r = regions.get(key);
+            if (r != null) return r;
+        }
+        Region r = new Region(a, b);   // computed outside the lock; the coarse source is thread-confined
+        synchronized (this) {
+            Region prev = regions.putIfAbsent(key, r);
+            return prev != null ? prev : r;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Climate helpers
+    // ------------------------------------------------------------------
+
+    /** Potential evapotranspiration (mm/yr) from mean annual temperature (degC). */
+    public static float pet(float t) {
+        return Math.max(60f, 350f + 45f * t);
+    }
+
+    /** Annual runoff (mm/yr): precipitation minus Budyko (Fu, w = 2.6) evapotranspiration. */
+    public static float runoff(float t, float p) {
+        if (p <= 1f) return 0f;
+        double phi = pet(t) / p, w = 2.6;
+        double etRatio = 1.0 + phi - Math.pow(1.0 + Math.pow(phi, w), 1.0 / w);
+        return (float) Math.max(0.0, p * (1.0 - etRatio));
+    }
+
+    // ------------------------------------------------------------------
+    // Region solve
+    // ------------------------------------------------------------------
+
+    private final class Region {
+        final int ci0, cj0;
+        final byte[] dir;
+        final float[] q, level, p5, elev, temp, precip;
+        final byte[] flags;
+
+        int index(int ci, int cj) {
+            int r = ci - ci0, c = cj - cj0;
+            if (r < 0 || c < 0 || r >= WIN || c >= WIN) {
+                throw new IllegalStateException("cell outside region window");
+            }
+            return r * WIN + c;
+        }
+
+        Region(int a, int b) {
+            this.ci0 = a * R - R - H;
+            this.cj0 = b * R - R - H;
+            int n = WIN * WIN;
+            FloatTensor t = source.get(ci0, cj0, ci0 + WIN, cj0 + WIN);
+            dir = new byte[n];
+            q = new float[n];
+            level = new float[n];
+            p5 = new float[n];
+            elev = new float[n];
+            temp = new float[n];
+            precip = new float[n];
+            flags = new byte[n];
+            for (int i = 0; i < n; i++) {
+                float w = t.data[6 * n + i];
+                float e = w > 1e-6f ? t.data[i] / w : 0f;
+                float p = w > 1e-6f ? t.data[n + i] / w : 0f;
+                elev[i] = Math.signum(e) * e * e;
+                p5[i] = Math.min(elev[i], Math.signum(p) * p * p);
+                temp[i] = w > 1e-6f ? t.data[2 * n + i] / w : 0f;
+                precip[i] = w > 1e-6f ? Math.max(0f, t.data[4 * n + i] / w) : 0f;
+            }
+            solve(n);
+        }
+
+        /**
+         * Valley floors plus a little roughness scaled by local relief. A smooth coarse surface
+         * routes water down parallel lines; real slopes are uneven, which is what makes streams
+         * converge into trunk valleys. The roughness is a fixed function of the cell.
+         */
+        private float[] routingSurface(int n) {
+            float[] z = new float[n];
+            for (int i = 0; i < n; i++) {
+                int r = i / WIN, c = i % WIN;
+                float lo = p5[i], hi = p5[i];
+                for (int d = 0; d < 8; d++) {
+                    int nr = r + DI[d], nc = c + DJ[d];
+                    if (nr < 0 || nc < 0 || nr >= WIN || nc >= WIN) continue;
+                    float v = p5[nr * WIN + nc];
+                    lo = Math.min(lo, v);
+                    hi = Math.max(hi, v);
+                }
+                float amp = Math.max(1.5f, Math.min(90f, 0.35f * (hi - lo)));
+                z[i] = p5[i] + amp * roughness(ci0 + r, cj0 + c);
+            }
+            return z;
+        }
+
+        private void solve(int n) {
+            float[] zr = routingSurface(n);
+            boolean[] seen = new boolean[n];
+            int[] order = new int[n];
+            int ord = 0;
+            PriorityQueue<long[]> pq = new PriorityQueue<>(n, (x, y) -> {
+                int c = Long.compare(x[0], y[0]);
+                return c != 0 ? c : Long.compare(x[1], y[1]);
+            });
+            for (int i = 0; i < n; i++) {
+                int r = i / WIN, c = i % WIN;
+                boolean border = r == 0 || c == 0 || r == WIN - 1 || c == WIN - 1;
+                if (elev[i] < 0f) {
+                    flags[i] |= SEA;
+                    level[i] = Math.min(0f, p5[i]);
+                    dir[i] = -1;
+                    seen[i] = true;
+                    pq.add(new long[]{sortable(level[i]), i});
+                } else if (border) {
+                    flags[i] |= EDGE;
+                    level[i] = zr[i];
+                    dir[i] = -1;
+                    seen[i] = true;
+                    pq.add(new long[]{sortable(level[i]), i});
+                }
+            }
+            while (!pq.isEmpty()) {
+                int c = (int) pq.poll()[1];
+                order[ord++] = c;
+                int r = c / WIN, col = c % WIN;
+                for (int d = 0; d < 8; d++) {
+                    int nr = r + DI[d], nc = col + DJ[d];
+                    if (nr < 0 || nc < 0 || nr >= WIN || nc >= WIN) continue;
+                    int nb = nr * WIN + nc;
+                    if (seen[nb]) continue;
+                    seen[nb] = true;
+                    float step = (d == 0 || d == 2 || d == 5 || d == 7) ? 1.4142f : 1f;
+                    level[nb] = Math.max(zr[nb], level[c] + FLOOD_EPS * step);
+                    if (level[nb] - zr[nb] > LAKE_MIN_DEPTH) flags[nb] |= LAKE;
+                    pq.add(new long[]{sortable(level[nb]), nb});
+                }
+            }
+
+            // receivers: steepest descent on the filled surface (every land cell has a lower
+            // neighbour, its flood parent, so water always reaches an outlet)
+            for (int c = 0; c < n; c++) {
+                if ((flags[c] & (SEA | EDGE)) != 0) continue;
+                int r = c / WIN, col = c % WIN;
+                float best = 0f;
+                int bestD = -1;
+                for (int d = 0; d < 8; d++) {
+                    int nr = r + DI[d], nc = col + DJ[d];
+                    if (nr < 0 || nc < 0 || nr >= WIN || nc >= WIN) continue;
+                    float drop = level[c] - level[nr * WIN + nc];
+                    if (drop <= 0f) continue;
+                    float slope = drop / ((d == 0 || d == 2 || d == 5 || d == 7) ? 1.4142f : 1f);
+                    if (slope > best) {
+                        best = slope;
+                        bestD = d;
+                    }
+                }
+                dir[c] = (byte) bestD;
+            }
+
+            // discharge, highest filled level first
+            for (int k = ord - 1; k >= 0; k--) {
+                int c = order[k];
+                if ((flags[c] & SEA) != 0) continue;
+                float pet = pet(temp[c]);
+                float before = q[c] + (float) (runoff(temp[c], precip[c]) / 1000.0 * cellArea / YEAR_S);
+                float qq = before;
+                if ((flags[c] & LAKE) != 0) {
+                    // open-water evaporation from the part of the cell under the lake
+                    float frac = Math.min(1f, 0.25f + (level[c] - p5[c]) / 200f);
+                    float loss = (float) (Math.max(0f, pet * 1.25f - precip[c]) / 1000.0 * cellArea * frac / YEAR_S);
+                    qq = Math.max(0f, qq - loss);
+                    if (before > 0.05f && qq <= 0f) flags[c] |= ENDORHEIC;
+                }
+                float phi = pet / Math.max(precip[c], 1f);
+                if (phi > 1.5f) {
+                    // transmission losses of rivers crossing dry country
+                    qq *= (float) Math.max(0.55, Math.exp(-0.08 * (phi - 1.5)));
+                }
+                q[c] = qq;
+                if (dir[c] >= 0) {
+                    int r = c / WIN + DI[dir[c]], col = c % WIN + DJ[dir[c]];
+                    q[r * WIN + col] += qq;
+                }
+            }
+            // a closed basin is endorheic all the way to its floor when nothing leaves it
+            for (int c = 0; c < n; c++) {
+                if ((flags[c] & ENDORHEIC) != 0) continue;
+                if ((flags[c] & LAKE) != 0 && q[c] <= 0.05f) {
+                    float phi = pet(temp[c]) / Math.max(precip[c], 1f);
+                    if (phi > 1.2f) flags[c] |= ENDORHEIC;
+                }
+            }
+        }
+    }
+
+    /** Smooth value noise in [-1, 1] with a correlation length of about two cells. */
+    private float roughness(int ci, int cj) {
+        float x = ci / 2.3f, y = cj / 2.3f;
+        int x0 = (int) Math.floor(x), y0 = (int) Math.floor(y);
+        float fx = x - x0, fy = y - y0;
+        fx = fx * fx * (3 - 2 * fx);
+        fy = fy * fy * (3 - 2 * fy);
+        float a = hash01(x0, y0), b = hash01(x0 + 1, y0), c = hash01(x0, y0 + 1), d = hash01(x0 + 1, y0 + 1);
+        float v = a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+        float fine = hash01(ci * 7 + 3, cj * 7 + 5);
+        return (v * 2f - 1f) * 0.75f + (fine * 2f - 1f) * 0.25f;
+    }
+
+    private float hash01(int a, int b) {
+        long h = seed ^ (a * 0x9E3779B97F4A7C15L) ^ (b * 0xC2B2AE3D27D4EB4FL) ^ 0x5DEECE66DL;
+        h = (h ^ (h >>> 30)) * 0xbf58476d1ce4e5b9L;
+        h = (h ^ (h >>> 27)) * 0x94d049bb133111ebL;
+        h ^= h >>> 31;
+        return (h >>> 40) / (float) (1L << 24);
+    }
+
+    private static long sortable(float f) {
+        int bits = Float.floatToIntBits(f);
+        bits ^= (bits >> 31) & 0x7fffffff;
+        return bits;
+    }
+
+    // ------------------------------------------------------------------
+    // Hydraulic geometry
+    // ------------------------------------------------------------------
+
+    /** Bankfull channel width (m): W = 4.5 Q^0.5 (Leopold and Maddock). */
+    public static float width(float q) {
+        return 4.5f * (float) Math.sqrt(Math.max(q, 0f));
+    }
+
+    /** Bankfull depth (m): D = 0.4 Q^0.4. */
+    public static float depth(float q) {
+        return 0.4f * (float) Math.pow(Math.max(q, 0f), 0.4);
+    }
+}

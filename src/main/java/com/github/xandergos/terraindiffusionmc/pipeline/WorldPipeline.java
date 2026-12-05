@@ -1,5 +1,6 @@
 package com.github.xandergos.terraindiffusionmc.pipeline;
 
+import com.github.xandergos.terraindiffusionmc.hydro.HydroNetwork;
 import com.github.xandergos.terraindiffusionmc.infinitetensor.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,6 +79,9 @@ public final class WorldPipeline implements AutoCloseable {
     final InfiniteTensor latents;
     final InfiniteTensor residual;
 
+    /** Continental drainage on the coarse grid; reads coarse slices through this pipeline. */
+    private volatile HydroNetwork hydro;
+
     /** Uses shared models from PipelineModels (e.g. from mod init). Does not close models on close(). Seed is 64-bit (Python: seed & 0xFFFFFFFFFFFFFFFF). */
     public WorldPipeline(long seed, PipelineModels models) {
         this.seed = seed & 0xFFFFFFFFFFFFFFFFL;
@@ -90,6 +94,7 @@ public final class WorldPipeline implements AutoCloseable {
         this.coarse = buildCoarseStage();
         this.latents = buildLatentStage();
         this.residual = buildDecoderStage();
+        this.hydro = new HydroNetwork(this::getCoarseSlice, this.seed);
     }
 
     /** Loads its own models (e.g. for tests). Caller must close. */
@@ -105,6 +110,7 @@ public final class WorldPipeline implements AutoCloseable {
         this.coarse = buildCoarseStage();
         this.latents = buildLatentStage();
         this.residual = buildDecoderStage();
+        this.hydro = new HydroNetwork(this::getCoarseSlice, this.seed);
     }
 
     /** Lightweight seed change (Python change_seed): update seed and synthetic map, clear tile caches. Models stay loaded. */
@@ -114,6 +120,30 @@ public final class WorldPipeline implements AutoCloseable {
         this.seed = s;
         this.syntheticMapFactory = new SyntheticMapFactory(s);
         tileStore.clearAllCaches();
+        this.hydro = new HydroNetwork(this::getCoarseSlice, s);
+    }
+
+    /** Drainage network of this world. Call only on the inference thread. */
+    public HydroNetwork hydro() {
+        return hydro;
+    }
+
+    /**
+     * Low-frequency elevation (m) at latent resolution (one sample per
+     * {@code LATENT_COMPRESSION} native pixels) for latent rows {@code li0..li1} and columns {@code lj0..lj1}: the
+     * elevation the decoder adds detail to. Cheap once the latents of the area exist.
+     */
+    public float[] getLowfreqElevation(int li0, int lj0, int li1, int lj1) {
+        FloatTensor s = latents.getSlice(new int[]{0, li0, lj0}, new int[]{6, li1, lj1});
+        int n = (li1 - li0) * (lj1 - lj0);
+        float[] out = new float[n];
+        for (int i = 0; i < n; i++) {
+            float wt = s.data[5 * n + i];
+            float v = (wt > 1e-6f) ? s.data[4 * n + i] / wt : 0f;
+            v = v * LOWFREQ_STD + LOWFREQ_MEAN;
+            out[i] = Math.signum(v) * v * v;
+        }
+        return out;
     }
 
     // =========================================================================
