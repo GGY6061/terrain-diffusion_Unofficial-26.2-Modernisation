@@ -348,8 +348,8 @@ public final class BiomeClassifier {
                 && x.tMax > 12f) return ALLUVIAL_FAN;
 
         // ---- sandstone and soft-sediment country ----
-        if (x.province == Province.SANDSTONE && x.dry < 0.85f && x.t > 4f && x.elev > 600f && x.slope < 0.3f)
-            return SLOT_CANYONS;
+        if (x.province == Province.SANDSTONE && x.dry < 0.85f && x.t > 4f && x.elev > 600f && x.slope < 0.3f
+                && x.patch + 0.3f * x.detail > -0.1f) return SLOT_CANYONS;
         // badlands: dissected soft rock in dry country - gullied hills, not whole mountain ranges
         if ((x.province == Province.SOFT_SEDIMENT || x.province == Province.SANDSTONE)
                 && x.dry < 0.7f && x.t > 6f && x.slope > 0.12f && x.slope < 0.9f
@@ -474,12 +474,18 @@ public final class BiomeClassifier {
             if (x.tMin > 6f) return x.dry < 1.3f ? OPEN_SAVANNA : WOODED_SAVANNA;
             return x.dry < 1.3f ? MIXED_GRASS_PRAIRIE : TALLGRASS_PRAIRIE;
         }
-        if (x.montane()) return x.tMax < 15f ? SUBALPINE_FOREST : MONTANE_CONIFER_FOREST;
+        if (x.montane()) return montaneForest(x);
         if (x.t >= 3f) {
             if (x.tStd > 7f) return x.dry < 1.3f ? MIXED_GRASS_PRAIRIE : TALLGRASS_PRAIRIE;
             return x.t >= 7f ? TEMPERATE_DECIDUOUS_FOREST : HEMIBOREAL_FOREST;
         }
         return BOREAL_FOREST;
+    }
+
+    /** Mountain forest below the subalpine belt: pine/fir in temperate ranges, larch-spruce taiga in cold ones. */
+    static TDBiome montaneForest(Pixel x) {
+        if (x.tMax < 15f) return SUBALPINE_FOREST;
+        return x.t < 1f ? BOREAL_FOREST : MONTANE_CONIFER_FOREST;
     }
 
     static TDBiome humid(Pixel x) {
@@ -511,7 +517,7 @@ public final class BiomeClassifier {
             }
             if (x.tStd < 5.5f && x.tMax < 16.5f && x.dry > 1.8f && x.elev > 150f && x.elev < 1100f
                     && x.tpiS > -2f && x.patch > -0.15f) return HEATHLAND;
-            if (x.montane()) return x.tMax < 15f ? SUBALPINE_FOREST : MONTANE_CONIFER_FOREST;
+            if (x.montane()) return montaneForest(x);
             return x.t >= 7f ? TEMPERATE_DECIDUOUS_FOREST : HEMIBOREAL_FOREST;
         }
         if (x.dry > 3.0f && x.tStd < 7f) return BOREAL_RAINFOREST;
