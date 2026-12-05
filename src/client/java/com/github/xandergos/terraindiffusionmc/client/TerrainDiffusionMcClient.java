@@ -1,6 +1,11 @@
 package com.github.xandergos.terraindiffusionmc.client;
 
+import com.github.xandergos.terraindiffusionmc.weather.ClientWeather;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherPayload;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.PresetEditor;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
@@ -42,6 +47,14 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         PresetEditor editor = (createWorldScreen, worldCreationContext) ->
                 new WorldScaleSettingsScreen(createWorldScreen);
         registerPresetEditor(editor);
+
+        // regional weather: the server reports the weather where the player stands
+        ClientWeather.setClientThread(Thread.currentThread());
+        ClientPlayNetworking.registerGlobalReceiver(WeatherPayload.TYPE, (payload, context) -> ClientWeather.receive(payload));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level != null && !client.isPaused()) ClientWeather.tick();
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientWeather.reset());
     }
 
     /**

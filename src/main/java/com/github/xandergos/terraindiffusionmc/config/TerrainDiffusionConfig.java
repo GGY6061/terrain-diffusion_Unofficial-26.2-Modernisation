@@ -65,6 +65,11 @@ public final class TerrainDiffusionConfig {
         return readInt("spawn_search.max_size", 128);
     }
 
+    /** Whether Terrain Diffusion worlds get regional weather instead of vanilla's world-wide cycle. */
+    public static boolean regionalWeather() {
+        return readBoolean("weather.regional", true);
+    }
+
     /** Region side length in blocks. Must be a positive power of 2 (128, 256, 512, ...). */
     public static int tileSize() {
         int configuredTileSize = readInt("tile_size", DEFAULT_TILE_SIZE);

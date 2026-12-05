@@ -1,5 +1,7 @@
 package com.github.xandergos.terraindiffusionmc.mixin;
 
+import com.github.xandergos.terraindiffusionmc.weather.ClientWeather;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherService;
 import com.github.xandergos.terraindiffusionmc.worldgen.TDBiomeMembership;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.biome.Biome;
@@ -21,8 +23,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   the biome's own temperature (including the {@code frozen} modifier).</li>
  *   <li>For every other biome the old behaviour stays: biomes with a base
  *   temperature of at least 0.15 get rain rather than altitude snow.</li>
+ *   <li>Regional weather (see {@code WeatherService}) shifts the temperature of the mod's
+ *   biomes, so the snow line rises in warm spells and falls in cold ones.</li>
  * </ul>
- * Verified against 26.2: {@code private float getHeightAdjustedTemperature(BlockPos, int)}
+ * Verified against 26.2: {@code private float getHeightAdjustedTemperature(BlockPos, int)},
+ * {@code private float getTemperature(BlockPos, int)}
  * and {@code public Biome.Precipitation getPrecipitationAt(BlockPos, int)}.
  */
 @Mixin(Biome.class)
@@ -45,6 +50,23 @@ public abstract class BiomeMixin {
             return new BlockPos(pos.getX(), LOW_ALTITUDE_Y, pos.getZ());
         }
         return pos;
+    }
+
+    /**
+     * Today's weather moves the snow line of the mod's biomes: warm and cold spells, rain-cooled
+     * air and the day-night swing shift the temperature (on the server for snow cover and ice,
+     * on the client for whether the player sees rain or snow; never during world generation).
+     * Added after the per-position cache, so cached values stay the climate's own.
+     */
+    @Inject(method = "getTemperature", at = @At("RETURN"), cancellable = true)
+    private void terrainDiffusion$weather(BlockPos pos, int seaLevel, CallbackInfoReturnable<Float> cir) {
+        float shift;
+        if (WeatherService.onServerThread()) shift = WeatherService.temperatureShift(pos);
+        else if (ClientWeather.onClientThread()) shift = ClientWeather.temperatureShift();
+        else return;
+        if (shift != 0f && TDBiomeMembership.contains((Biome) (Object) this)) {
+            cir.setReturnValue(cir.getReturnValueF() + shift);
+        }
     }
 
     @Inject(method = "getPrecipitationAt", at = @At("HEAD"), cancellable = true)

@@ -15,7 +15,11 @@ import java.util.PriorityQueue;
  *   <li>The coarse model's 5th-percentile elevation ({@code p5}) stands for the valley floor of
  *       each cell. Cells whose mean elevation is below sea level are the sea.</li>
  *   <li>A priority flood from the sea (and the window edge) fills every closed depression to
- *       its spill level and gives each land cell one receiver, so all water finds a way down.</li>
+ *       its spill level and gives each land cell one receiver, so all water finds a way down.
+ *       On open slopes the receiver is the steepest way down. Across a filled depression,
+ *       where the filled surface is flat, water takes the cheapest way to the depression's
+ *       outlet along the lowest valley floors, as real rivers thread a basin along its
+ *       valleys rather than straight across its ridges.</li>
  *   <li>Discharge accumulates downstream from local runoff. Runoff is precipitation minus
  *       actual evapotranspiration from the Budyko curve (Fu's form), with potential
  *       evapotranspiration from temperature. Rivers crossing dry land lose water to their
@@ -143,6 +147,22 @@ public final class HydroNetwork {
         return new Cell(ci, cj, best.dir[k], q, lvl, best.p5[k], best.elev[k], best.temp[k], best.precip[k], flags);
     }
 
+    /**
+     * Elevation (m), mean temperature (degC) and annual precipitation (mm) of a cell, read only
+     * from regions already solved: null when its region has not been solved. Never computes, so
+     * it is safe to call from any thread.
+     */
+    public float[] peekClimate(int ci, int cj) {
+        long key = ((long) Math.floorDiv(ci, R) << 32) ^ (Math.floorDiv(cj, R) & 0xffffffffL);
+        Region r;
+        synchronized (this) {
+            r = regions.get(key);
+        }
+        if (r == null) return null;
+        int k = r.index(ci, cj);
+        return new float[]{r.elev[k], r.temp[k], r.precip[k]};
+    }
+
     private Region region(int a, int b) {
         long key = ((long) a << 32) ^ (b & 0xffffffffL);
         synchronized (this) {
@@ -217,6 +237,43 @@ public final class HydroNetwork {
         }
 
         /**
+         * Receivers across filled depressions: the cheapest way to where the depression drains
+         * (an open slope, the sea or the window edge), never uphill on the filled surface, and
+         * cheaper the deeper a cell's valley floor lies below the filled level.
+         */
+        private void routeFlats(int n, boolean[] filled) {
+            float[] dist = new float[n];
+            java.util.Arrays.fill(dist, Float.MAX_VALUE);
+            PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> x[0] != y[0] ? Long.compare(x[0], y[0]) : Long.compare(x[1], y[1]));
+            for (int c = 0; c < n; c++) {
+                if (filled[c]) continue;
+                dist[c] = 0f;
+                pq.add(new long[]{sortable(0f), c});
+            }
+            while (!pq.isEmpty()) {
+                long[] e = pq.poll();
+                int c = (int) e[1];
+                if (sortable(dist[c]) != e[0]) continue;
+                int r = c / WIN, col = c % WIN;
+                for (int d : FLOW_DIRS) {
+                    int nr = r + DI[d], nc = col + DJ[d];
+                    if (nr < 0 || nc < 0 || nr >= WIN || nc >= WIN) continue;
+                    int nb = nr * WIN + nc;
+                    if (!filled[nb] || level[nb] < level[c] - 1e-3f) continue;
+                    // a cell whose floor lies just under the filled level is a ridge between valleys
+                    float depth = level[nb] - p5[nb];
+                    float cost = 1f + 4f * Math.max(0f, Math.min(1f, 1f - depth / 150f));
+                    float nd = dist[c] + cost;
+                    if (nd < dist[nb]) {
+                        dist[nb] = nd;
+                        dir[nb] = (byte) (7 - d);   // towards c
+                        pq.add(new long[]{sortable(nd), nb});
+                    }
+                }
+            }
+        }
+
+        /**
          * Valley floors plus a little roughness scaled by local relief. A smooth coarse surface
          * routes water down parallel lines; real slopes are uneven, which is what makes streams
          * converge into trunk valleys. The roughness is a fixed function of the cell.
@@ -281,10 +338,12 @@ public final class HydroNetwork {
                 }
             }
 
-            // receivers: steepest descent on the filled surface across the four edges (every land
-            // cell has a lower edge neighbour, its flood parent, so water always reaches an outlet)
+            // receivers on open slopes: steepest descent on the filled surface across the four
+            // edges; filled cells are routed below
+            boolean[] filled = new boolean[n];
+            for (int c = 0; c < n; c++) filled[c] = (flags[c] & (SEA | EDGE)) == 0 && level[c] > zr[c] + 1e-3f;
             for (int c = 0; c < n; c++) {
-                if ((flags[c] & (SEA | EDGE)) != 0) continue;
+                if ((flags[c] & (SEA | EDGE)) != 0 || filled[c]) continue;
                 int r = c / WIN, col = c % WIN;
                 float best = 0f;
                 int bestD = -1;
@@ -301,10 +360,25 @@ public final class HydroNetwork {
                 }
                 dir[c] = (byte) bestD;
             }
+            routeFlats(n, filled);
 
-            // discharge, highest filled level first
-            for (int k = ord - 1; k >= 0; k--) {
-                int c = order[k];
+            // discharge, upstream cells first
+            int[] indeg = new int[n];
+            for (int c = 0; c < n; c++) {
+                if ((flags[c] & SEA) != 0 || dir[c] < 0) continue;
+                indeg[(c / WIN + DI[dir[c]]) * WIN + c % WIN + DJ[dir[c]]]++;
+            }
+            int[] topo = new int[n];
+            int head = 0, tail = 0;
+            for (int c = 0; c < n; c++) if (indeg[c] == 0) topo[tail++] = c;
+            while (head < tail) {
+                int c = topo[head++];
+                if ((flags[c] & SEA) != 0 || dir[c] < 0) continue;
+                int r = (c / WIN + DI[dir[c]]) * WIN + c % WIN + DJ[dir[c]];
+                if (--indeg[r] == 0) topo[tail++] = r;
+            }
+            for (int k = 0; k < tail; k++) {
+                int c = topo[k];
                 if ((flags[c] & SEA) != 0) continue;
                 float pet = pet(temp[c]);
                 float before = q[c] + (float) (runoff(temp[c], precip[c]) / 1000.0 * cellArea / YEAR_S);

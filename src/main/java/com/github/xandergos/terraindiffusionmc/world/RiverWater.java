@@ -36,6 +36,11 @@ public final class RiverWater {
         active = on;
     }
 
+    /** Whether this game runs a Terrain Diffusion world. */
+    public static boolean isActive() {
+        return active;
+    }
+
     /** True for noise settings whose terrain comes from Terrain Diffusion. */
     public static boolean isTerrainDiffusion(NoiseGeneratorSettings settings) {
         DensityFunction f = settings.noiseRouter().finalDensity();
@@ -119,9 +124,12 @@ public final class RiverWater {
         int level = HeightConverter.convertToMinecraftHeight(w);
         if (e.getY() > level + 1 || e.getY() < HeightConverter.convertToMinecraftHeight(d.heightmap[lz][lx]) - 3) return;
         int f = d.flow[lz][lx] & 0xffff;
+        if ((f & 0xff) == 0) return;   // still water (a lake)
         double angle = (f >>> 8) / 256.0 * 2.0 * Math.PI;
         double strength = (f & 0xff) / 255.0;
         double push = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * strength;
+        // after rain upstream the river runs faster
+        push *= 1.0 + 0.6 * com.github.xandergos.terraindiffusionmc.weather.WeatherService.recentRain(e.level(), e.getX(), e.getZ());
         Vec3 v = e.getDeltaMovement();
         e.setDeltaMovement(v.x + Math.cos(angle) * push, v.y, v.z + Math.sin(angle) * push);
     }

@@ -1,0 +1,219 @@
+package com.github.xandergos.terraindiffusionmc.weather;
+
+import com.github.xandergos.terraindiffusionmc.pipeline.FastNoiseLite;
+
+import java.util.Arrays;
+import java.util.Random;
+
+/**
+ * Regional weather: a function of place (world metres) and game time, the same for every caller,
+ * so neighbouring places and every player agree and nothing needs saving.
+ *
+ * <ul>
+ *   <li><b>Moving systems.</b> A moisture field of large systems (~500 km) and rain bands
+ *   (~60 km) drifts with a steering wind that changes direction and speed every game day and a
+ *   half, and evolves as it goes. Rain falls where the field is low enough for the place's
+ *   climate: the share of the time it rains follows the annual precipitation of the place.</li>
+ *   <li><b>Orography.</b> Air forced up a slope rains more, and the lee of a high range lies in
+ *   a rain shadow, depending on today's wind, not only on the climate average.</li>
+ *   <li><b>Temperature.</b> Warm and cold spells (a few degrees either way), cooling under rain,
+ *   and a day-night swing damped by cloud shift the snow line up and down.</li>
+ *   <li><b>Thunder.</b> Convective cells in heavy rain, where it is warm and wet.</li>
+ *   <li><b>Wind.</b> The steering wind plus the circulation around lows and highs.</li>
+ * </ul>
+ */
+public final class WeatherModel {
+    /** Weather at a place and moment. Temperatures in degC, wind in m/s (x east, z south). */
+    public record Sample(float rain, float thunder, float cloud, float tempAnomaly, float windU, float windV) {
+        public static final Sample CLEAR = new Sample(0f, 0f, 0f, 0f, 0f, 0f);
+    }
+
+    /** What the weather knows of a place: its climate and the lie of the land. NaN where unknown. */
+    public interface Climate {
+        /** Mean annual precipitation (mm) at world metres (x, z). */
+        float precipitation(double x, double z);
+
+        /** Mean annual temperature (degC). */
+        float temperature(double x, double z);
+
+        /** Ground elevation (m), on a scale of kilometres. */
+        float elevation(double x, double z);
+    }
+
+    static final float SYNOPTIC_M = 500_000f, MESO_M = 90_000f, CELL_M = 9_000f, WARM_M = 900_000f;
+    static final float SYNOPTIC_S = 3_600f, MESO_S = 1_500f, CELL_S = 300f, WARM_S = 6_000f;
+    /** Seconds between changes of the steering wind. */
+    static final float EPOCH_S = 1_800f;
+    /** How fast the weather moves over the ground (world metres per game second). */
+    static final float SPEED_MIN = 40f, SPEED_MAX = 120f;
+
+    private final long seed;
+    private final FastNoiseLite synoptic, meso, cell, warm;
+    /** Thresholds of the moisture field for rain fractions 0, 0.005, ..., 1. */
+    private final float[] quantiles = new float[201];
+
+    // steering displacement, kept for the last time asked
+    private double dispT = Double.NaN, dispX, dispZ;
+    private long sumEpoch = 0;
+    private double sumX = 0, sumZ = 0;
+
+    public WeatherModel(long seed) {
+        this.seed = seed;
+        synoptic = noise(seed ^ 0x51A7L, 2);
+        meso = noise(seed ^ 0x3E50L, 2);
+        cell = noise(seed ^ 0xCE11L, 2);
+        warm = noise(seed ^ 0x7A3AL, 2);
+        // the distribution of the moisture field, for climate-true rain fractions
+        Random r = new Random(seed ^ 0x9E3779B9L);
+        int n = 40_000;
+        float[] v = new float[n];
+        for (int i = 0; i < n; i++) {
+            float sx = r.nextFloat() * 1000f, sz = r.nextFloat() * 1000f, st = r.nextFloat() * 1000f;
+            v[i] = moisture(sx, sz, st, sx * 7.3f, sz * 7.3f, st * 3.1f);
+        }
+        Arrays.sort(v);
+        for (int k = 0; k <= 200; k++) quantiles[k] = v[Math.min(n - 1, (int) ((long) k * n / 200))];
+    }
+
+    private static FastNoiseLite noise(long seed, int octaves) {
+        FastNoiseLite f = new FastNoiseLite((int) (seed ^ (seed >>> 32)));
+        f.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+        f.SetFractalType(FastNoiseLite.FractalType.FBm);
+        f.SetFractalOctaves(octaves);
+        f.SetFrequency(1f);
+        return f;
+    }
+
+    private float moisture(float sx, float sz, float st, float mx, float mz, float mt) {
+        return 0.68f * synoptic.GetNoise(sx, sz, st) + 0.32f * meso.GetNoise(mx, mz, mt);
+    }
+
+    /** Moisture threshold below which it rains a share {@code f} of the time. */
+    private float threshold(float f) {
+        float k = Math.max(0f, Math.min(200f, f * 200f));
+        int k0 = (int) Math.floor(k);
+        int k1 = Math.min(200, k0 + 1);
+        return quantiles[k0] + (quantiles[k1] - quantiles[k0]) * (k - k0);
+    }
+
+    // ------------------------------------------------------------------
+    // Steering wind
+    // ------------------------------------------------------------------
+
+    private double hash(long k, int salt) {
+        long h = seed ^ (k * 0x9E3779B97F4A7C15L) ^ (salt * 0xC2B2AE3D27D4EB4FL);
+        h = (h ^ (h >>> 30)) * 0xbf58476d1ce4e5b9L;
+        h = (h ^ (h >>> 27)) * 0x94d049bb133111ebL;
+        h ^= h >>> 31;
+        return (h >>> 11) / (double) (1L << 53);
+    }
+
+    /** Steering velocity at the start of epoch k (world m/s): mostly westerly, now and then not. */
+    private double[] steer(long k) {
+        double ang = (hash(k, 1) - 0.5) * 2.4;          // within ~70 degrees of eastward
+        if (hash(k, 2) < 0.15) ang += Math.PI * (0.5 + hash(k, 3));   // a blocking spell from elsewhere
+        double sp = SPEED_MIN + (SPEED_MAX - SPEED_MIN) * hash(k, 4);
+        return new double[]{sp * Math.cos(ang), sp * Math.sin(ang)};
+    }
+
+    /** How far the weather has moved by game second t: the integral of the steering wind. */
+    private synchronized double[] displacement(double t) {
+        if (t == dispT) return new double[]{dispX, dispZ};
+        long k = (long) Math.floor(t / EPOCH_S);
+        if (k < sumEpoch) {
+            sumEpoch = 0;
+            sumX = sumZ = 0;
+        }
+        while (sumEpoch < k) {   // whole epochs: the mean of their end velocities
+            double[] a = steer(sumEpoch), b = steer(sumEpoch + 1);
+            sumX += EPOCH_S * 0.5 * (a[0] + b[0]);
+            sumZ += EPOCH_S * 0.5 * (a[1] + b[1]);
+            sumEpoch++;
+        }
+        double dt = t - k * (double) EPOCH_S;
+        double[] a = steer(k), b = steer(k + 1);
+        double f = dt * dt / (2.0 * EPOCH_S);
+        dispX = sumX + dt * a[0] + f * (b[0] - a[0]);
+        dispZ = sumZ + dt * a[1] + f * (b[1] - a[1]);
+        dispT = t;
+        return new double[]{dispX, dispZ};
+    }
+
+    /** Steering velocity at game second t (world m/s). */
+    public double[] steering(double t) {
+        long k = (long) Math.floor(t / EPOCH_S);
+        double s = (t - k * (double) EPOCH_S) / EPOCH_S;
+        double[] a = steer(k), b = steer(k + 1);
+        return new double[]{a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s};
+    }
+
+    // ------------------------------------------------------------------
+    // Sampling
+    // ------------------------------------------------------------------
+
+    /**
+     * The weather at world metres (x, z) at game second t.
+     *
+     * @param sun height of the sun, 1 at noon and -1 at midnight
+     */
+    public Sample sample(double x, double z, double t, Climate climate, float sun) {
+        double[] d = displacement(t);
+        double[] u = steering(t);
+        double us = Math.hypot(u[0], u[1]);
+        double ux = u[0] / Math.max(1e-6, us), uz = u[1] / Math.max(1e-6, us);
+
+        float precip = climate.precipitation(x, z);
+        float temp = climate.temperature(x, z);
+        if (Float.isNaN(precip)) precip = 700f;
+        if (Float.isNaN(temp)) temp = 10f;
+
+        // the share of the time it rains here: the climate, then today's wind over the ground
+        float frac = Math.max(0.02f, Math.min(0.45f, 0.02f + 0.16f * precip / 800f));
+        float lift = 0f, shadow = 0f;
+        float h = climate.elevation(x, z);
+        if (!Float.isNaN(h)) {
+            float ahead = climate.elevation(x + ux * 4000, z + uz * 4000);
+            float behind = climate.elevation(x - ux * 4000, z - uz * 4000);
+            if (!Float.isNaN(ahead) && !Float.isNaN(behind)) lift = (ahead - behind) / 8000f;
+            float up1 = climate.elevation(x - ux * 15000, z - uz * 15000);
+            float up2 = climate.elevation(x - ux * 35000, z - uz * 35000);
+            float ridge = Math.max(Float.isNaN(up1) ? h : up1, Float.isNaN(up2) ? h : up2);
+            shadow = Math.max(0f, Math.min(0.7f, (ridge - h - 300f) / 1500f));
+        }
+        frac *= Math.max(0.5f, Math.min(2f, 1f + 40f * lift)) * (1f - shadow);
+        frac = Math.max(0.005f, Math.min(0.7f, frac));
+
+        // the moisture field, carried along by the steering wind
+        double ax = x - d[0], az = z - d[1];
+        float sx = (float) (ax / SYNOPTIC_M), sz = (float) (az / SYNOPTIC_M), st = (float) (t / SYNOPTIC_S);
+        float mx = (float) (ax / MESO_M), mz = (float) (az / MESO_M), mt = (float) (t / MESO_S);
+        float m = moisture(sx, sz, st, mx, mz, mt);
+
+        float rain = (float) Math.pow(clamp01((threshold(frac) - m) / 0.10f), 0.8);
+        float cloud = clamp01((threshold(Math.min(0.85f, 2.2f * frac + 0.1f)) - m) / 0.15f);
+        cloud = Math.max(cloud, rain);
+
+        // warm and cold spells, rain-cooled air, and the day-night swing under clear skies
+        float spell = 6f * warm.GetNoise((float) (ax / WARM_M), (float) (az / WARM_M), (float) (t / WARM_S));
+        float anomaly = spell - 2.5f * rain + 2.5f * sun * (1f - 0.7f * cloud);
+
+        // thunderstorms: convective cells in heavy rain where it is warm and wet
+        float c = cell.GetNoise((float) (ax / CELL_M), (float) (az / CELL_M), (float) (t / CELL_S));
+        float unstable = clamp01((temp + anomaly - 10f) / 12f) * Math.max(0.3f, Math.min(1f, precip / 1200f))
+                * (1f + Math.max(0f, 20f * lift));
+        float thunder = clamp01((rain - 0.4f) / 0.3f) * clamp01(c / 0.35f) * Math.min(1f, unstable);
+
+        // wind: the steering flow plus the turn around lows (rain) and highs (fair weather)
+        float e = 0.02f;
+        float gx = (moisture(sx + e * MESO_M / SYNOPTIC_M, sz, st, mx + e, mz, mt) - m) / e;
+        float gz = (moisture(sx, sz + e * MESO_M / SYNOPTIC_M, st, mx, mz + e, mt) - m) / e;
+        float speed = (float) (2.5 + 5.0 * (us - SPEED_MIN) / (SPEED_MAX - SPEED_MIN));
+        float wu = (float) (ux * speed) - 4f * gz + 3f * rain * (float) ux;
+        float wv = (float) (uz * speed) + 4f * gx + 3f * rain * (float) uz;
+        return new Sample(rain, thunder, cloud, anomaly, wu, wv);
+    }
+
+    private static float clamp01(float v) {
+        return v < 0f ? 0f : (v > 1f ? 1f : v);
+    }
+}

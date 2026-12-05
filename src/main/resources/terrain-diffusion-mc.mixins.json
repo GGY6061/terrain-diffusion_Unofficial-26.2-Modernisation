@@ -6,10 +6,13 @@
   "mixins": [
     "BiomeMixin",
     "EntityRiverCurrentMixin",
+    "LevelWeatherMixin",
     "MinecraftServerMixin",
     "NoiseBasedChunkGeneratorMixin",
     "OceanMonumentStructureMixin",
+    "ServerLevelWeatherMixin",
     "VerticalAnchorAbsoluteMixin",
+    "WeatherCommandMixin",
     "WorldCarverMixin",
     "WorldGenerationContextMixin"
   ],

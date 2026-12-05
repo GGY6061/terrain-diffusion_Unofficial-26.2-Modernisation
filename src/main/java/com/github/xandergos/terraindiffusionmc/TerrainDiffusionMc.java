@@ -17,6 +17,11 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherPayload;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherService;
+import com.github.xandergos.terraindiffusionmc.world.RiverWater;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -61,27 +66,60 @@ public class TerrainDiffusionMc implements ModInitializer {
             WorldScaleManager.prepareForServer(server);
         });
 
+        PayloadTypeRegistry.clientboundPlay().register(WeatherPayload.TYPE, WeatherPayload.CODEC);
+
         ServerLevelEvents.LOAD.register((server, world) -> {
             if (world.dimension() == Level.OVERWORLD) {
                 WorldScaleManager.initializeForWorld(world);
                 LocalTerrainProvider.init(world.getSeed());
+                WeatherService.setServer(server);
+                if (RiverWater.isActive()) WeatherService.start(world.getSeed());
+                else WeatherService.stop();
             }
         });
+        ServerTickEvents.END_SERVER_TICK.register(WeatherService::tick);
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             ExplorerServer.stop();
             ExplorerServer.setGameServer(null);
         });
 
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> WorldScaleManager.resetAfterServer());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            WorldScaleManager.resetAfterServer();
+            WeatherService.stop();
+            WeatherService.setServer(null);
+        });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore))
-        );
+        {
+                dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore));
+                dispatcher.register(literal("td-weather").executes(TerrainDiffusionMc::executeWeather));
+        });
     }
 
     private static void registerFeature(String name, Feature<?> feature) {
         Registry.register(BuiltInRegistries.FEATURE, Identifier.fromNamespaceAndPath(MOD_ID, name), feature);
+    }
+
+    /** Reports the regional weather where the command is run. */
+    private static int executeWeather(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack src = ctx.getSource();
+        if (!WeatherService.governs(src.getLevel())) {
+            src.sendFailure(Component.literal("Regional weather is not running here (Terrain Diffusion overworld only; "
+                    + "see weather.regional in the config)."));
+            return 0;
+        }
+        var s = WeatherService.at(src.getLevel(), src.getPosition().x, src.getPosition().z);
+        double speed = Math.hypot(s.windU(), s.windV());
+        // compass direction the wind blows from (x east, z south)
+        String[] names = {"east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"};
+        double from = Math.atan2(-s.windV(), -s.windU());
+        String dir = names[Math.floorMod((int) Math.round(from / (Math.PI / 4)), 8)];
+        String msg = String.format("Rain %d%%, thunder %d%%, cloud %d%%, %+.1f °C against the usual, wind %.0f m/s from the %s",
+                Math.round(s.rain() * 100), Math.round(s.thunder() * 100), Math.round(s.cloud() * 100),
+                s.tempAnomaly(), speed, dir);
+        src.sendSuccess(() -> Component.literal(msg), false);
+        return 1;
     }
 
     private static int executeExplore(CommandContext<CommandSourceStack> ctx) {

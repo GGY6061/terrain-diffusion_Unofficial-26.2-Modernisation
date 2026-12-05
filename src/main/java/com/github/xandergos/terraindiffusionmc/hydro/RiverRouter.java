@@ -3,6 +3,7 @@ package com.github.xandergos.terraindiffusionmc.hydro;
 import com.github.xandergos.terraindiffusionmc.pipeline.FastNoiseLite;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -32,9 +33,12 @@ import java.util.PriorityQueue;
  * </ul>
  *
  * <h2>Water level</h2>
- * The level at a crossing is the ground there. Inside a cell the level follows the lowest
- * ground met so far and never drops below the level where the river leaves the cell: where the
- * valley floor dips below that sill, the river stands in a pool behind it.
+ * The level at a crossing is the ground there. Inside a cell the water runs down the valley
+ * floor and never rises. A river cuts up to {@link #CUT_MAX} into a sill across its way; behind a
+ * higher sill the water rises into a lake until it spills over (less that cut), and the river
+ * goes on from the outlet. A river only takes ways along which its water never has to rise, so
+ * it goes round a ridge rather than through it. A lake stays inside its cell and below the
+ * rivers that feed it; where it would not, its outlet is cut deeper, at most as deep as a gorge.
  *
  * <h2>Ridges across the way</h2>
  * The drainage network is solved on cells 7.68 km wide, so now and then it sends a river over
@@ -75,6 +79,14 @@ public final class RiverRouter {
     static final float GORGE_MAX_CUT = 40f;
     /** Samples before the crossing over which the rapids of a gorge fall at the least. */
     static final int RAPIDS_MIN_SAMPLES = 3;
+    /** Deepest a river cuts (m) into a sill across its valley; behind a higher one the water rises into a lake. */
+    static final float CUT_MAX = 20f;
+    /** Deepest a river's way out of a lake, or down from where it enters a cell, is cut (m); deeper, it is barred. */
+    static final float OUTLET_MAX_CUT = 60f;
+    /** Water this much (m) above the ground makes a lake that fills its basin, not just a channel. */
+    static final float LAKE_MIN_DEPTH = 3f;
+    /** {@code Tree.badness()} of a way out that is barred. */
+    static final float BLOCKED = 1e6f;
 
     /** A river course: a polyline with its hydraulic geometry at every vertex. */
     public static final class Reach {
@@ -122,10 +134,66 @@ public final class RiverRouter {
         }
     }
 
+    /**
+     * A lake filling a basin of one cell up to the level where it spills: the samples of the cell
+     * below that level. Water stands at the level wherever the ground lies below it within the
+     * squares of four samples that touch the basin.
+     */
+    public static final class Lake {
+        public final int ci, cj;
+        /** Water surface (m). */
+        public final float level;
+        private final boolean[] mask;
+        /** Bounds of the basin, native pixels. */
+        public final float minI, minJ, maxI, maxJ;
+
+        Lake(int ci, int cj, float level, boolean[] mask) {
+            this.ci = ci;
+            this.cj = cj;
+            this.level = level;
+            this.mask = mask;
+            int r0 = CL, c0 = CL, r1 = -1, c1 = -1;
+            for (int v = 0; v < mask.length; v++) {
+                if (!mask[v]) continue;
+                r0 = Math.min(r0, v / CL);
+                r1 = Math.max(r1, v / CL);
+                c0 = Math.min(c0, v % CL);
+                c1 = Math.max(c1, v % CL);
+            }
+            this.minI = (ci * CL + r0 - 0.5f) * LC;
+            this.maxI = (ci * CL + r1 + 1.5f) * LC;
+            this.minJ = (cj * CL + c0 - 0.5f) * LC;
+            this.maxJ = (cj * CL + c1 + 1.5f) * LC;
+        }
+
+        /** Whether native pixel position (i, j) lies where this lake may stand. */
+        public boolean covers(float i, float j) {
+            float rs = i / LC - ci * CL, cs = j / LC - cj * CL;
+            int a = (int) Math.floor(rs - 0.5f), b = (int) Math.floor(cs - 0.5f);
+            return has(a, b) || has(a + 1, b) || has(a, b + 1) || has(a + 1, b + 1);
+        }
+
+        boolean has(int r, int c) {
+            return r >= 0 && r < CL && c >= 0 && c < CL && mask[r * CL + c];
+        }
+
+        boolean has(int v) {
+            return mask[v];
+        }
+
+        public int samples() {
+            int n = 0;
+            for (boolean b : mask) if (b) n++;
+            return n;
+        }
+    }
+
     /** The rivers of one coarse cell. */
     public static final class CellRivers {
         public final int ci, cj;
         public final List<Reach> reaches;
+        /** Lakes the rivers fill on their way. */
+        public final List<Lake> lakes;
         /** Pools behind sills where the river leaves the cell higher than it entered (diagnostics). */
         public final float pondRise;
         /** Diagnostics: the crossings and trees of the cell. */
@@ -135,16 +203,17 @@ public final class RiverRouter {
         /** Gorges cut through low ridges, and rivers turned from where the network sent them (diagnostics). */
         public int gorges, turns;
 
-        CellRivers(int ci, int cj, List<Reach> reaches, float pondRise, ExitInfo info) {
+        CellRivers(int ci, int cj, List<Reach> reaches, List<Lake> lakes, float pondRise, ExitInfo info) {
             this.ci = ci;
             this.cj = cj;
             this.reaches = reaches;
+            this.lakes = lakes;
             this.pondRise = pondRise;
             this.info = info;
         }
 
         public boolean isEmpty() {
-            return reaches.isEmpty();
+            return reaches.isEmpty() && lakes.isEmpty();
         }
     }
 
@@ -329,7 +398,15 @@ public final class RiverRouter {
     private boolean canTurn(HydroNetwork.Cell x, HydroNetwork.Cell n) {
         if (!x.isRiver() || x.is(HydroNetwork.SEA)) return false;
         if (n.is(HydroNetwork.SEA)) return true;
-        if (!n.isRiver() || n.dir() < 0) return false;
+        if (n.dir() < 0) return false;
+        if (!n.isRiver()) {
+            // a side valley without a river of its own carries the water down to the river (or
+            // sea) it drains into; lower than x, so water turned this way never comes round again
+            if (!carrier(n) || n.level() >= x.level() - 0.01f) return false;
+            n = hydro.cell(n.receiverI(), n.receiverJ());
+            if (n.ci() == x.ci() && n.cj() == x.cj()) return false;
+            if (n.is(HydroNetwork.SEA)) return true;
+        }
         // follow n's river down until it is lower than x (it can then never reach x)
         HydroNetwork.Cell c = n;
         for (int step = 0; step < 256; step++) {
@@ -338,6 +415,14 @@ public final class RiverRouter {
             c = hydro.cell(c.receiverI(), c.receiverJ());
         }
         return false;
+    }
+
+    /** A land cell without a river that drains straight into a river or the sea. */
+    private boolean carrier(HydroNetwork.Cell n) {
+        if (n.isRiver() || n.is(HydroNetwork.SEA) || n.dir() < 0) return false;
+        if (HydroNetwork.DI[n.dir()] != 0 && HydroNetwork.DJ[n.dir()] != 0) return false;
+        HydroNetwork.Cell r = hydro.cell(n.receiverI(), n.receiverJ());
+        return r.is(HydroNetwork.SEA) || r.isRiver();
     }
 
     /** Of two rivers turned towards each other across the edge between x and n, whether x's goes on. */
@@ -428,12 +513,18 @@ public final class RiverRouter {
         for (int k = 0; k < 4; k++) clean[k] = in[k] == null && out[k] == null;
         // neighbours that may turn their river into this cell across an edge without network flow
         boolean[] mayTurnIn = new boolean[4];
-        for (int k = 0; k < 4; k++) mayTurnIn[k] = clean[k] && canTurn(at(h, SIDE_DI[k], SIDE_DJ[k]), self);
+        for (int k = 0; k < 4; k++) {
+            HydroNetwork.Cell m = at(h, SIDE_DI[k], SIDE_DJ[k]);
+            mayTurnIn[k] = clean[k] && (canTurn(m, self) || (fin && carrier(m)
+                    && m.receiverI() == ci && m.receiverJ() == cj));
+        }
+        boolean carrying = !fin && carrier(self);
 
         boolean any = false;
         for (int k = 0; k < 4; k++) any |= in[k] != null || out[k] != null || (fin && mayTurnIn[k]);
         boolean source = self.isRiver() && !self.is(HydroNetwork.SEA);
-        if (!any && !source) return new CellRivers(ci, cj, List.of(), 0f, NO_EXITS);
+        if (carrying) return carrierExits(ci, cj, h, self, clean);
+        if (!any && !source) return new CellRivers(ci, cj, List.of(), List.of(), 0f, NO_EXITS);
 
         // the exits this cell decided on, and the water its neighbours send in
         ExitInfo own = fin ? exitInfo(ci, cj) : new ExitInfo();
@@ -463,12 +554,12 @@ public final class RiverRouter {
             }
             boolean anyOut = false;
             for (int k = 0; k < 4; k++) anyOut |= own.out[k] != null;
-            if (!anyIn && !anyOut) return new CellRivers(ci, cj, List.of(), 0f, NO_EXITS);
+            if (!anyIn && !anyOut) return new CellRivers(ci, cj, List.of(), List.of(), 0f, NO_EXITS);
         }
 
         int ownExit = -1;   // side, or -1 for none
         boolean ownSea = self.is(HydroNetwork.SEA);
-        if (!ownSea && self.isRiver() && self.dir() >= 0) {
+        if (!ownSea && (self.isRiver() || carrier(self)) && self.dir() >= 0) {
             int da = HydroNetwork.DI[self.dir()], db = HydroNetwork.DJ[self.dir()];
             if (da == 0 || db == 0) ownExit = sideOf(da, db);
             else {
@@ -483,6 +574,7 @@ public final class RiverRouter {
             if (in[k] != null) qMax = Math.max(qMax, in[k].q);
             if (out[k] != null) qMax = Math.max(qMax, out[k].q);
             if (mayTurnIn[k]) qMax = Math.max(qMax, at(h, SIDE_DI[k], SIDE_DJ[k]).discharge());
+            if (up[k] != null) qMax = Math.max(qMax, up[k].q);
         }
 
         float[] g = ring(ci, cj);
@@ -521,6 +613,7 @@ public final class RiverRouter {
 
         StringBuilder notes = new StringBuilder();
         List<Reach> reaches = new ArrayList<>();
+        List<Lake> lakes = new ArrayList<>();
         float pondRise = 0f;
         int gorges = 0, turns = 0;
         ExitInfo info = fin ? own : new ExitInfo();
@@ -560,9 +653,9 @@ public final class RiverRouter {
                     turns++;
                     notes.append(String.format(" [turned %d -> %d]", exit, finalExit));
                 }
-            } else if (mode == Tree.EDGE && tree.pondDepth() > POND_MAX) {
+            } else if (mode == Tree.EDGE && tree.badness() > POND_MAX) {
                 // a ridge bars the way the network sends this river: find the best way out
-                float bestPond = tree.pondDepth();
+                float bestPond = tree.badness();
                 Crossing best = ex;
                 for (int k = 0; k < 4; k++) {
                     if (!clean[k] || !canTurn(self, at(h, SIDE_DI[k], SIDE_DJ[k]))) continue;
@@ -577,7 +670,7 @@ public final class RiverRouter {
                         c.k = bestK(g, k, ea, eb, horizontal, -100, band(c.q));
                         c.ground = c.level = edgeGround(g, k, c.k);
                     }
-                    float p = tree(grid, entries, c, mode, c.q, srcQ, headwater).pondDepth();
+                    float p = tree(grid, entries, c, mode, c.q, srcQ, headwater).badness();
                     if (p < bestPond - 0.5f) {
                         bestPond = p;
                         best = c;
@@ -585,7 +678,7 @@ public final class RiverRouter {
                 }
                 if (best != ex) {
                     Tree probe = tree(grid, entries, best, mode, best.q, srcQ, headwater);
-                    if (bestPond <= POND_MAX || best.ground - gorgeNatural(probe) <= GORGE_MAX_CUT) {
+                    if (bestPond <= POND_MAX || (bestPond < BLOCKED && best.ground - gorgeNatural(probe) <= GORGE_MAX_CUT)) {
                         // over the lowest edge into the valley beside
                         if (turned[best.side] == best) best.q += ex.q;   // joins another turned river
                         else turned[best.side] = best;
@@ -599,33 +692,47 @@ public final class RiverRouter {
                         notes.append(String.format(" [turned %d -> %d, pond %.0f]", exit, best.side, bestPond));
                     }
                 }
-                if (tree.pondDepth() > POND_MAX) {
+                if (tree.badness() > POND_MAX) {
                     // still barred: a low ridge is cut through in a gorge with rapids
                     Tree probe = tree(grid, entries, ex, mode, qOut, srcQ, headwater);
                     if (ex.ground - gorgeNatural(probe) <= GORGE_MAX_CUT) {
-                        tree = tree(grid, entries, ex, mode, qOut, srcQ, headwater);
-                        tree.gorge = true;
-                        tree.setExit = true;
-                        tree.route();
-                        gorges++;
-                        notes.append(String.format(" [gorge: exit %.0f -> %.0f]", ex.ground, ex.level));
+                        float keep = ex.level;
+                        Tree g2 = tree(grid, entries, ex, mode, qOut, srcQ, headwater);
+                        g2.gorge = true;
+                        g2.setExit = true;
+                        g2.route();
+                        if (!g2.blocked) {
+                            tree = g2;
+                            gorges++;
+                            notes.append(String.format(" [gorge: exit %.0f -> %.0f]", ex.ground, ex.level));
+                        } else {
+                            ex.level = keep;
+                        }
                     }
                 }
             }
-            float pond = tree.build(reaches);
+            float pond = tree.build(reaches, lakes);
+            if (pond == Float.POSITIVE_INFINITY && ex == null) {
+                // to the sea or a closed basin: the water just runs down the lowest ground
+                Tree plain = tree(grid, entries, null, mode, qOut, srcQ, headwater);
+                plain.plain = true;
+                pond = plain.build(reaches, lakes);
+                notes.append(" [no lakes]");
+            }
             if (pond == Float.POSITIVE_INFINITY) {
                 // no way out but over a high ridge: the river ends in a lake in this basin, and the one
-                // below rises again from springs near the crossing
+                // below rises again in the valley that drains to the crossing
                 float qSink = 0f;
                 for (Crossing e : entries) qSink += e.q;
                 if (!entries.isEmpty()) {
-                    new Tree(grid, entries, null, Tree.SINK, qSink * 0.5f, 0f).build(reaches);
+                    new Tree(grid, entries, null, Tree.SINK, qSink * 0.5f, 0f).build(reaches, lakes);
                 }
                 Tree spring = new Tree(grid, List.of(), ex, Tree.EDGE, ex.q, ex.q);
                 spring.springRange = new float[]{2.5f, 7f};
+                spring.headwater = true;   // at the head of a valley draining to the exit, if there is one
                 spring.gorge = ex.level < ex.ground - 0.01f;
-                spring.build(reaches);
-                notes.append(" [ridge -> lake]");
+                spring.build(reaches, lakes);
+                notes.append(" [ridge -> lake: ").append(tree.why).append("]");
                 pond = 0f;
             }
             pondRise = Math.max(pondRise, pond);
@@ -634,12 +741,42 @@ public final class RiverRouter {
             for (Crossing e : entries) notes.append(String.format(" in side %d k%d lvl %.0f q %.0f;", e.side, e.k, e.level, e.q));
         }
         if (!fin) for (int k = 0; k < 4; k++) info.out[k] = out[k];
-        CellRivers res = new CellRivers(ci, cj, reaches, pondRise, info);
+        CellRivers res = new CellRivers(ci, cj, reaches, lakes, pondRise, info);
         res.gorges = gorges;
         res.turns = turns;
         res.notes.append(String.format("self river=%b sea=%b dir=%d q=%.0f lvl=%.0f p5=%.0f", self.isRiver(),
                 self.is(HydroNetwork.SEA), self.dir(), self.discharge(), self.level(), self.p5())).append(notes);
         return res;
+    }
+
+    /**
+     * What a side valley without a river of its own decides: rivers its neighbours turned into
+     * it leave towards the river or sea it drains into, over the lowest stretch of that edge.
+     */
+    private CellRivers carrierExits(int ci, int cj, HydroNetwork.Cell[] h, HydroNetwork.Cell self, boolean[] clean) {
+        float q = 0f;
+        for (int k = 0; k < 4; k++) {
+            HydroNetwork.Cell m = at(h, SIDE_DI[k], SIDE_DJ[k]);
+            if (!clean[k] || !m.isRiver() || !canTurn(m, self)) continue;
+            Crossing o = exitInfo(ci + SIDE_DI[k], cj + SIDE_DJ[k]).out[OPPOSITE[k]];
+            if (o != null && o.turned) q += o.q;
+        }
+        if (q <= 0f) return new CellRivers(ci, cj, List.of(), List.of(), 0f, NO_EXITS);
+        int side = sideOf(HydroNetwork.DI[self.dir()], HydroNetwork.DJ[self.dir()]);
+        float[] g = ring(ci, cj);
+        boolean horizontal = side <= 1;
+        int ea = horizontal ? ci + (side == 1 ? 1 : 0) : ci;
+        int eb = horizontal ? cj : cj + (side == 3 ? 1 : 0);
+        Crossing c = new Crossing(side, true);
+        c.q = q;
+        c.turned = true;
+        c.k = bestK(g, side, ea, eb, horizontal, -100, band(q));
+        c.ground = c.level = edgeGround(g, side, c.k);
+        ExitInfo info = new ExitInfo();
+        info.out[side] = c;
+        CellRivers r = new CellRivers(ci, cj, List.of(), List.of(), 0f, info);
+        r.notes.append(String.format("carrier q=%.0f -> side %d", q, side));
+        return r;
     }
 
     private Tree tree(Grid grid, List<Crossing> entries, Crossing exit, int mode, float qOut, float srcQ, boolean headwater) {
@@ -756,13 +893,57 @@ public final class RiverRouter {
             return r >= lo && r <= hi && c >= lo && c <= hi;
         }
 
+        private float[] rim;
+
+        /**
+         * The level at which water standing at each sample would spill to the cell's outermost
+         * samples: a lake there must stay below it to keep inside the cell.
+         */
+        float rim(int v) {
+            if (rim == null) {
+                int n = CL * CL;
+                float[] f = new float[n];
+                Arrays.fill(f, Float.MAX_VALUE);
+                PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
+                for (int u = 0; u < n; u++) {
+                    int r = u / CL, c = u % CL;
+                    if (r == 0 || c == 0 || r == CL - 1 || c == CL - 1) {
+                        f[u] = at(r, c);
+                        pq.add(new long[]{sortable(f[u]), u});
+                    }
+                }
+                while (!pq.isEmpty()) {
+                    long[] e = pq.poll();
+                    int u = (int) e[1];
+                    if (sortable(f[u]) != e[0]) continue;
+                    int ur = u / CL, uc = u % CL;
+                    for (int d = 0; d < 8; d++) {
+                        int vr = ur + HydroNetwork.DI[d], vc = uc + HydroNetwork.DJ[d];
+                        if (vr < 0 || vc < 0 || vr >= CL || vc >= CL) continue;
+                        int w = vr * CL + vc;
+                        float nf = Math.max(at(vr, vc), f[u]);
+                        if (nf < f[w]) {
+                            f[w] = nf;
+                            pq.add(new long[]{sortable(nf), w});
+                        }
+                    }
+                }
+                rim = f;
+            }
+            return rim[v];
+        }
+
         /**
          * Cost of stepping onto a node: length times how far it sits above the valley floor, or, for
          * a river that must leave the cell at level {@code ref}, how far it strays from that level:
          * hollows below the exit would leave the river standing in a pond, so they cost more.
          */
         float cost(int r, int c, float len, float ref) {
-            float e = at(r, c);
+            return cost(r, c, at(r, c), len, ref);
+        }
+
+        /** {@link #cost(int, int, float, float)} for a node whose water stands at {@code e}. */
+        float cost(int r, int c, float e, float len, float ref) {
             float lift = e >= ref ? (e - ref) / VALLEY_H : 3f * (ref - e) / VALLEY_H;
             float wander = 0.25f * valueNoise(ci * CL + r, cj * CL + c);
             return len * (1f + lift) * (1f + wander);
@@ -820,22 +1001,23 @@ public final class RiverRouter {
             };
         }
 
-        // routing state: shortest valley-floor paths to the exit, and where the branches start
-        float[] dist, plen;
-        int[] next;
+        // routing state: the level water fills each node to on its way out, the valley-floor paths
+        // to the exit along which that level never rises, and where the branches start
+        float[] dist, plen, fill;
+        int[] next, par;
         List<Integer> targets;
         float exitLevel;
         List<Branch> branches;
+        /** No way out but through a lake that would spill over the cell's edge, or a cut deeper than a gorge. */
+        boolean blocked;
+        /** The water follows the lowest ground met so far, whatever it cuts through, and fills no lakes. */
+        boolean plain;
+        /** Diagnostics: why the tree is blocked. */
+        String why = "";
 
         void route() {
             if (branches != null) return;
             int n = CL * CL;
-            dist = new float[n];
-            plen = new float[n];
-            next = new int[n];
-            Arrays.fill(dist, Float.MAX_VALUE);
-            Arrays.fill(next, -1);
-            PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
             targets = new ArrayList<>();
             if (mode == EDGE) {
                 targets.add(innerNode(exit));
@@ -846,15 +1028,124 @@ public final class RiverRouter {
                 if (targets.isEmpty()) targets.add(argmin());
                 exitLevel = -Float.MAX_VALUE;
             } else {
-                int t = argmin();
-                targets.add(t);
+                targets.add(argmin());
                 exitLevel = -Float.MAX_VALUE;   // a river ending in a basin only runs down
             }
+            // the water leaves no lower than the crossing (unless this works out a gorge's level)
+            float floor0 = mode == EDGE && !setExit ? exitLevel : -Float.MAX_VALUE;
+            float[] cut = new float[n];
+            Arrays.fill(cut, CUT_MAX);
+            if (gorge) for (int t : targets) cut[t] = GORGE_MAX_CUT;
+            for (int it = 0; it < 6; it++) {
+                flood(cut, floor0);
+                descend();
+                placeBranches();
+                if (plain) break;
+                // lakes that would spill over the cell's edge, and entries the water would have to
+                // rise above: cut the way out deeper so they sit lower
+                List<float[]> caps = new ArrayList<>();
+                boolean[] seen = new boolean[n];
+                for (Branch b : branches) {
+                    if (b.entry != null && fill[b.start] > b.entry.level + 0.01f) caps.add(new float[]{b.start, b.entry.level});
+                    for (int v = b.start, guard = 0; v >= 0 && !seen[v] && guard++ < n; v = next[v]) {
+                        seen[v] = true;
+                        float z = grid.at(v / CL, v % CL), rim = grid.rim(v) - 0.5f;
+                        if (fill[v] > z + LAKE_MIN_DEPTH && fill[v] > rim) caps.add(new float[]{v, rim});
+                    }
+                }
+                boolean changed = false;
+                for (float[] cp : caps) {
+                    int v = (int) cp[0];
+                    float cap = cp[1];
+                    if (cap < floor0 - 0.01f) {
+                        // it cannot sit lower than where the river leaves: a shallow pool stays a
+                        // pool in the channel, a deep one has no way out
+                        if (fill[v] - Math.min(cap, grid.at(v / CL, v % CL)) > POND_MAX) {
+                            blocked = true;
+                            why = String.format("%s pool %.0f>%.0f at r%d c%d", b2s(v == branches.get(0).start), fill[v], cap, v / CL, v % CL);
+                        }
+                        continue;
+                    }
+                    for (int u = v, guard = 0; u >= 0 && fill[u] > cap + 1e-3f && guard++ < n; u = par[u]) {
+                        float need = grid.at(u / CL, u % CL) - cap;
+                        if (need > cut[u]) {
+                            if (need > OUTLET_MAX_CUT && !blocked) {
+                                blocked = true;
+                                why = String.format("cut %.0f at r%d c%d for cap %.0f from r%d c%d (z %.0f fill %.0f)", need, u / CL, u % CL, cap,
+                                        v / CL, v % CL, grid.at(v / CL, v % CL), fill[v]);
+                            }
+                            cut[u] = need;
+                            changed = true;
+                        }
+                    }
+                }
+                if (blocked || !changed) break;
+                if (it == 5) {
+                    blocked = true;
+                    why = "iterations";
+                }
+            }
+            if (!branches.isEmpty() && mode == EDGE && setExit) {
+                // the level the water gets to at the exit, less the fall of the rapids through the gap
+                exit.level = gorgeLevel(naturalLevel(), exit.ground);
+                exitLevel = exit.level;
+            }
+        }
+
+        /**
+         * Fills the cell from its outlets: the lowest level the water at each node must rise to on
+         * its way out, where it may cut {@code cut} into the ground on the way. Nodes filled to the
+         * same level spread from the outlet outwards.
+         */
+        private void flood(float[] cut, float floor0) {
+            int n = CL * CL;
+            fill = new float[n];
+            par = new int[n];
+            Arrays.fill(fill, Float.MAX_VALUE);
+            Arrays.fill(par, -1);
+            boolean[] done = new boolean[n];
+            PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> x[0] != y[0] ? Long.compare(x[0], y[0]) : Long.compare(x[1], y[1]));
+            long seq = 0;
+            for (int t : targets) {
+                fill[t] = Math.max(grid.at(t / CL, t % CL) - cut[t], floor0);
+                pq.add(new long[]{sortable(fill[t]), seq++, t});
+            }
+            while (!pq.isEmpty()) {
+                long[] e = pq.poll();
+                int u = (int) e[2];
+                if (done[u]) continue;
+                done[u] = true;
+                int ur = u / CL, uc = u % CL;
+                for (int d = 0; d < 8; d++) {
+                    int vr = ur + HydroNetwork.DI[d], vc = uc + HydroNetwork.DJ[d];
+                    if (!grid.allowed(vr, vc)) continue;
+                    int v = vr * CL + vc;
+                    if (done[v]) continue;
+                    float f = Math.max(grid.at(vr, vc) - cut[v], fill[u]);
+                    if (f < fill[v]) {
+                        fill[v] = f;
+                        par[v] = u;
+                        pq.add(new long[]{sortable(f), seq++, v});
+                    }
+                }
+            }
+        }
+
+        /** Cheapest valley-floor paths to the outlets along which the water never has to rise. */
+        private void descend() {
+            int n = CL * CL;
+            dist = new float[n];
+            plen = new float[n];
+            next = new int[n];
+            Arrays.fill(dist, Float.MAX_VALUE);
+            Arrays.fill(next, -1);
+            PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
             for (int t : targets) {
                 dist[t] = 0f;
                 plen[t] = 0f;
                 pq.add(new long[]{0L, t});
             }
+            float ref = mode == EDGE && !gorge ? exitLevel : grid.gMin;
             while (!pq.isEmpty()) {
                 long[] e = pq.poll();
                 int u = (int) e[1];
@@ -863,9 +1154,11 @@ public final class RiverRouter {
                 for (int d = 0; d < 8; d++) {
                     int vr = ur + HydroNetwork.DI[d], vc = uc + HydroNetwork.DJ[d];
                     if (!grid.allowed(vr, vc)) continue;
-                    float len = (HydroNetwork.DI[d] != 0 && HydroNetwork.DJ[d] != 0) ? 1.4142f : 1f;
                     int v = vr * CL + vc;
-                    float nd = dist[u] + grid.cost(vr, vc, len, mode == EDGE && !gorge ? exitLevel : grid.gMin);
+                    if (fill[v] < fill[u] - 1e-3f) continue;   // water would flow uphill from v to u
+                    float len = (HydroNetwork.DI[d] != 0 && HydroNetwork.DJ[d] != 0) ? 1.4142f : 1f;
+                    float z = grid.at(vr, vc);
+                    float nd = dist[u] + grid.cost(vr, vc, gorge ? z : Math.max(z, fill[v]), len, ref);
                     if (nd < dist[v]) {
                         dist[v] = nd;
                         plen[v] = plen[u] + len;
@@ -874,19 +1167,25 @@ public final class RiverRouter {
                     }
                 }
             }
+        }
 
-            // branch starts: entry corridors, or a spring for a river rising in this cell
+        /** Branch starts: entry corridors, or a spring for a river rising in this cell. */
+        private void placeBranches() {
             branches = new ArrayList<>();
             for (Crossing c : entries) branches.add(new Branch(innerNode(c), c.q, c.level, c));
             if (sourceQ > 0f) {
                 int s = spring(plen, exitLevel);
                 branches.add(new Branch(s, 0.3f * sourceQ, grid.at(s / CL, s % CL), null));
             }
-            if (!branches.isEmpty() && mode == EDGE && setExit) {
-                // the level the water gets to at the exit, less the fall of the rapids through the gap
-                exit.level = gorgeLevel(naturalLevel(), exit.ground);
-                exitLevel = exit.level;
-            }
+        }
+
+        /**
+         * How badly the way to the exit is barred: {@link #BLOCKED} where there is none, else the
+         * deepest pool the water would stand in behind the exit sill (m).
+         */
+        float badness() {
+            route();
+            return blocked ? BLOCKED : pondDepth();
         }
 
         /** Deepest pool the water would stand in behind the exit sill (m); 0 for a river that only runs down. */
@@ -903,12 +1202,15 @@ public final class RiverRouter {
             return natural;
         }
 
-        /** Builds the reaches of this tree; returns the largest rise of a pool behind a sill (m). */
-        float build(List<Reach> outReaches) {
+        /**
+         * Builds the reaches and lakes of this tree; returns the deepest water above the ground on
+         * its way (m), or infinity where it has no way out.
+         */
+        float build(List<Reach> outReaches, List<Lake> outLakes) {
             route();
             int n = CL * CL;
             if (branches.isEmpty()) return 0f;
-            if (mode == EDGE && probePond(branches, next, exitLevel) > POND_MAX) return Float.POSITIVE_INFINITY;
+            if (blocked) return Float.POSITIVE_INFINITY;
             branches.sort((x, y) -> Float.compare(y.q, x.q));
 
             float sumIn = 0f, lref = 1f;
@@ -926,13 +1228,15 @@ public final class RiverRouter {
                 for (int k = 0; k < pl; k++) {
                     int v = b.path[k];
                     accum[v] += b.q;
-                    cm = Math.min(cm, grid.at(v / CL, v % CL));
-                    lv[k] = Math.max(cm, exitLevel);
-                    if (mode == EDGE) pond = Math.max(pond, exitLevel - cm);
+                    float z = grid.at(v / CL, v % CL);
+                    cm = Math.min(cm, z);
+                    lv[k] = plain ? Math.max(cm, exitLevel) : Math.max(cm, fill[v]);
+                    pond = Math.max(pond, lv[k] - z);
                 }
                 if (mode == EDGE && gorge) rapids(b.path, lv, plen, exitLevel);
                 for (int k = 0; k < pl; k++) lvl[b.path[k]] = Math.min(lvl[b.path[k]], lv[k]);
             }
+            if (!plain) collectLakes(lvl, outLakes);
             float[] qn = new float[n];
             for (int v = 0; v < n; v++) {
                 if (accum[v] <= 0f) continue;
@@ -1019,11 +1323,58 @@ public final class RiverRouter {
                 Reach r = p.toReach();
                 if (r != null) outReaches.add(r);
             }
-            if (mode == SINK) {
+            if (mode == SINK && !playa()) {
                 Reach lake = lake(targets.get(0), qOut);
                 if (lake != null) outReaches.add(lake);
             }
             return pond;
+        }
+
+        /** A closed basin in dry country: the river dies away on a salt pan instead of ending in a lake. */
+        boolean playa() {
+            HydroNetwork.Cell c = hydro.cell(grid.ci, grid.cj);
+            return c.is(HydroNetwork.ENDORHEIC) && HydroNetwork.pet(c.temperature()) / Math.max(1f, c.precipitation()) > 2f;
+        }
+
+        /**
+         * The lakes along the rivers: every basin a river stands in more than
+         * {@link #LAKE_MIN_DEPTH} deep, filled to its level. A basin reaching the cell's outermost
+         * samples is left to the channel (a shallow pool the route could not lower).
+         */
+        void collectLakes(float[] lvl, List<Lake> out) {
+            int n = CL * CL;
+            boolean[] done = new boolean[n];
+            ArrayDeque<Integer> queue = new ArrayDeque<>();
+            for (Branch b : branches) {
+                for (int v : b.path) {
+                    if (done[v]) continue;
+                    float level = lvl[v];
+                    if (level - grid.at(v / CL, v % CL) <= LAKE_MIN_DEPTH) continue;
+                    boolean known = false;
+                    for (Lake o : out) known |= o.ci == grid.ci && o.cj == grid.cj && o.has(v) && Math.abs(o.level - level) < 0.5f;
+                    if (known) continue;
+                    boolean[] mask = new boolean[n];
+                    boolean open = false;
+                    mask[v] = true;
+                    queue.add(v);
+                    while (!queue.isEmpty()) {
+                        int u = queue.poll();
+                        done[u] = true;
+                        int ur = u / CL, uc = u % CL;
+                        if (ur == 0 || uc == 0 || ur == CL - 1 || uc == CL - 1) open = true;
+                        for (int d = 0; d < 8; d++) {
+                            int wr = ur + HydroNetwork.DI[d], wc = uc + HydroNetwork.DJ[d];
+                            if (wr < 0 || wc < 0 || wr >= CL || wc >= CL) continue;
+                            int w = wr * CL + wc;
+                            if (!mask[w] && grid.at(wr, wc) < level) {
+                                mask[w] = true;
+                                queue.add(w);
+                            }
+                        }
+                    }
+                    if (!open) out.add(new Lake(grid.ci, grid.cj, level, mask));
+                }
+            }
         }
 
         /** A small round lake where a river ends in a closed basin. */
@@ -1360,6 +1711,10 @@ public final class RiverRouter {
     // ------------------------------------------------------------------
     // Small helpers
     // ------------------------------------------------------------------
+
+    private static String b2s(boolean entry) {
+        return entry ? "entry" : "lake";
+    }
 
     static float smoothstep(float x) {
         return x * x * (3f - 2f * x);

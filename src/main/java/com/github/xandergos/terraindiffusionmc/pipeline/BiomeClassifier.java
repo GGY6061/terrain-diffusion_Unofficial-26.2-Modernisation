@@ -95,6 +95,16 @@ public final class BiomeClassifier {
      */
     public static short[] classify(float[] elev, float[] climate, float[] terrain, int i0, int j0,
                                    float[] elevPadded, int H, int W, float pixelSizeM) {
+        return classify(elev, climate, terrain, i0, j0, elevPadded, H, W, pixelSizeM, null);
+    }
+
+    /**
+     * Classify biomes for a grid of pixels, with the rivers and closed basins around them.
+     *
+     * @param water surface water near each pixel (see {@link WaterContext}); may be null
+     */
+    public static short[] classify(float[] elev, float[] climate, float[] terrain, int i0, int j0,
+                                   float[] elevPadded, int H, int W, float pixelSizeM, WaterContext water) {
         int n = H * W;
         short[] out = new short[n];
         if (climate == null || climate.length < 4 * n) {
@@ -109,6 +119,7 @@ public final class BiomeClassifier {
                 double mx = (double) (j0 + c) * pixelSizeM;   // world position in metres
                 double mz = (double) (i0 + r) * pixelSizeM;
                 p.set(elev[idx], slope[idx], climate, terrain, idx, n, mx, mz, pixelSizeM);
+                p.water(water, idx);
                 out[idx] = classifyPixel(p).id();
             }
         }
@@ -171,6 +182,16 @@ public final class BiomeClassifier {
         Province province;
         Realm realm;
         float volcanic;
+        /** Nearness to a river (1 in the channel, 0 beyond the strip it waters). */
+        float river;
+        /** How far (0..1) the pixel lies inside closed basins, and their floor (m). */
+        float basin, basinFloor;
+
+        void water(WaterContext w, int idx) {
+            river = w != null && w.riverside() != null ? w.riverside()[idx] : 0f;
+            basin = w != null && w.basin() != null ? w.basin()[idx] : 0f;
+            basinFloor = basin > 0f ? w.basinFloor()[idx] : 0f;
+        }
 
         void set(float elev, float slope, float[] climate, float[] terrain, int idx, int n,
                  double mx, double mz, float pixelSizeM) {
@@ -513,6 +534,12 @@ public final class BiomeClassifier {
         }
 
         // ---- arid landforms ----
+        // the floor of a closed basin in dry country: what the rivers bring in dries out to salt
+        if (x.basin > 0.5f + 0.2f * x.detail && x.dry < 0.6f && x.slope < 0.02f && x.elev < x.basinFloor + 40f
+                && x.tMax > 5f && on(SALT_FLATS)) return SALT_FLATS;
+        // gallery forest along rivers through country too dry for forest of its own
+        if (x.river + 0.25f * x.detail > 0.3f && x.dry < 1.3f && x.t > 2f && x.slope < 0.15f
+                && x.tMax >= TREELINE_TMAX && on(RIPARIAN_FOREST)) return RIPARIAN_FOREST;
         if (x.dry < 0.45f && veryFlat && x.tpiL < -6f && x.tMax > 8f && on(SALT_FLATS)) return SALT_FLATS;
         if (x.dry < 0.6f && x.slope >= 0.02f && x.slope < 0.12f && x.relief > 110f && x.tpiL > -60f && x.tpiL < 15f
                 && x.tMax > 12f && on(ALLUVIAL_FAN)) return ALLUVIAL_FAN;

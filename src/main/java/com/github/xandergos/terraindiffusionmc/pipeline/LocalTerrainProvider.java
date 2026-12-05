@@ -233,6 +233,18 @@ public final class LocalTerrainProvider {
         });
     }
 
+    /**
+     * Elevation (m), mean temperature (degC) and annual precipitation (mm) of coarse cell (ci, cj)
+     * where the drainage network has already been solved there, else null. Never computes; safe
+     * from any thread.
+     */
+    public static float[] peekClimate(int ci, int cj) {
+        LocalTerrainProvider p = INSTANCE;
+        if (p == null) return null;
+        var h = p.pipeline.hydro();
+        return h != null ? h.peekClimate(ci, cj) : null;
+    }
+
     /** Low-frequency elevation (m) at latent resolution, for the explorer and tools. */
     public static float[] getLowfreq(int li0, int lj0, int li1, int lj1) throws Exception {
         return submitToInferenceThread(() -> getInstance().pipeline.getLowfreqElevation(li0, lj0, li1, lj1));
@@ -384,7 +396,8 @@ public final class LocalTerrainProvider {
         float[] elevFlat = out[0];
         float[] climate  = out[1];
 
-        short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, terrain, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION);
+        WaterContext water = WaterContext.compute(H, W, i1, j1, 1, pipeline);
+        short[] biomeFlat = BiomeClassifier.classify(elevFlat, climate, terrain, i1, j1, elevPadded, H, W, NATIVE_RESOLUTION, water);
         return new NativeBiomes(elevFlat, biomeFlat, regionalElevation(elevFlat, terrain, H * W), H, W, elevPadded);
     }
 
@@ -444,7 +457,8 @@ public final class LocalTerrainProvider {
         float[] terrain = upsampleChannels(landNative, LandformMetrics.CHANNELS, nH, nW, cropI1, cropJ1, H, W,
                 nH * scale, nW * scale);
 
-        short[] biomeFlat = BiomeClassifier.classify(elevSmooth, climate, terrain, i1, j1, elevPadded, H, W, pixelSizeM);
+        WaterContext water = WaterContext.compute(H, W, i1, j1, scale, pipeline);
+        short[] biomeFlat = BiomeClassifier.classify(elevSmooth, climate, terrain, i1, j1, elevPadded, H, W, pixelSizeM, water);
         return buildHeightmapData(elevOut, biomeFlat, regionalElevation(elevSmooth, terrain, H * W), rivers, H, W);
     }
 

@@ -15,6 +15,9 @@ import java.util.Arrays;
  * whatever stands higher and building a low bank wherever the ground lies below the water, and
  * blend back into the untouched terrain further out. Channels are at least two blocks wide.
  *
+ * <p>A lake fills its basin: wherever the ground lies below its level, near the samples below that
+ * level, water stands at the level over the untouched ground, and channel banks are not built.
+ *
  * <p>A pixel is carved only by the rivers of its own coarse cell (see {@link RiverRouter}), so
  * the result is a function of the pixel alone, whichever tile computes it. The window passed in
  * should be one pixel wider than the tile on every side: the ground next to water is raised where
@@ -46,6 +49,7 @@ final class RiverCarver {
         int cj1 = Math.floorDiv(Math.floorDiv(j0 + W - 1, scale), HydroNetwork.CELL);
 
         float[] best = null, pd = null, pL = null, pHw = null, pDep = null, pR = null, pDi = null, pDj = null, pS = null;
+        float[] lake = null;   // lake level over each pixel, NaN where none
         for (int ci = ci0; ci <= ci1; ci++) {
             for (int cj = cj0; cj <= cj1; cj++) {
                 RiverRouter.CellRivers cr = router.cell(ci, cj);
@@ -56,6 +60,26 @@ final class RiverCarver {
                 int cc0 = Math.max(0, cj * HydroNetwork.CELL * scale - j0);
                 int cc1 = Math.min(W, (cj + 1) * HydroNetwork.CELL * scale - j0);
                 if (cr0 >= cr1 || cc0 >= cc1) continue;
+                for (RiverRouter.Lake lk : cr.lakes) {
+                    int lr0 = Math.max(cr0, (int) Math.floor(lk.minI * scale) - i0);
+                    int lr1 = Math.min(cr1, (int) Math.ceil(lk.maxI * scale) - i0 + 1);
+                    int lc0 = Math.max(cc0, (int) Math.floor(lk.minJ * scale) - j0);
+                    int lc1 = Math.min(cc1, (int) Math.ceil(lk.maxJ * scale) - j0 + 1);
+                    for (int y = lr0; y < lr1; y++) {
+                        float pi = (i0 + y + 0.5f) / scale;
+                        for (int x = lc0; x < lc1; x++) {
+                            if (!lk.covers(pi, (j0 + x + 0.5f) / scale)) continue;
+                            int p = y * W + x;
+                            if (elev[p] >= lk.level) continue;
+                            if (lake == null) {
+                                lake = new float[H * W];
+                                Arrays.fill(lake, Float.NaN);
+                            }
+                            // where two basins touch, the lower lake (its rim holds the higher)
+                            if (Float.isNaN(lake[p]) || lk.level < lake[p]) lake[p] = lk.level;
+                        }
+                    }
+                }
                 for (RiverRouter.Reach r : cr.reaches) {
                     if (r.maxI * scale < i0 + cr0 || r.minI * scale > i0 + cr1 || r.maxJ * scale < j0 + cc0
                             || r.minJ * scale > j0 + cc1) continue;
@@ -114,7 +138,7 @@ final class RiverCarver {
                 }
             }
         }
-        if (best == null) return null;
+        if (best == null && lake == null) return null;
 
         short[] water = new short[H * W];
         short[] flow = new short[H * W];
@@ -122,7 +146,25 @@ final class RiverCarver {
         int sea = HeightConverter.convertToMinecraftHeight((short) 0, scale);
         boolean anyWater = false;
         for (int p = 0; p < H * W; p++) {
-            if (best[p] == Float.MAX_VALUE) continue;
+            boolean river = best != null && best[p] != Float.MAX_VALUE;
+            if (lake != null && !Float.isNaN(lake[p])) {
+                // in a lake: its water over the ground (and the bed of a channel through it), no banks
+                float h = elev[p];
+                if (river && pd[p] < pHw[p]) {
+                    float u = pd[p] / pHw[p];
+                    h = Math.min(h, Math.min(lake[p], pL[p]) - Math.max(1.05f * bm, pDep[p] * (1f - u * u)));
+                }
+                short ws = toShort(lake[p]);
+                int yw = HeightConverter.convertToMinecraftHeight(ws, scale);
+                if (yw > sea && HeightConverter.convertToMinecraftHeight(toShort(h), scale) < yw) {
+                    water[p] = ws;
+                    flow[p] = 0;   // still water
+                    anyWater = true;
+                }
+                elev[p] = h;
+                continue;
+            }
+            if (!river) continue;
             float ground = elev[p], d = pd[p], L = pL[p], hw = pHw[p];
             float h;
             if (d < hw) {
