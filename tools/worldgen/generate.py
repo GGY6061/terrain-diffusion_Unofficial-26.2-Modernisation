@@ -162,19 +162,28 @@ def check_tree_soil():
         pl = json.dumps(v["placement"])
         if NS + ":tree_soil" not in pl and "minecraft:leaves" not in pl:
             raise ValueError(f"{k}: places {f} without a soil (or not-on-leaves) check")
+    # 26.x narrowed #minecraft:dirt to dirt/coarse/rooted dirt: grass is not in it any more
+    blob = json.dumps([REG.configured, REG.placed, BLOCK_TAGS])
+    for bad in ('"tag": "minecraft:dirt"', '"#minecraft:dirt"'):
+        if bad in blob:
+            raise ValueError(f"{bad} excludes grass blocks in 26.x; use #minecraft:substrate_overworld")
 
 
 # ---------------------------------------------------------------------------
 # Tags
 # ---------------------------------------------------------------------------
 
+# In 26.x vanilla #minecraft:dirt holds only dirt, coarse dirt and rooted dirt; grass, podzol,
+# mycelium, moss and mud moved to their own tags, gathered in #minecraft:substrate_overworld.
+SOIL = "#minecraft:substrate_overworld"
+
 BLOCK_TAGS = {
-    "tree_soil": ["#minecraft:dirt", "#minecraft:sand", "minecraft:gravel", "#minecraft:terracotta",
+    "tree_soil": [SOIL, "#minecraft:sand", "minecraft:gravel", "#minecraft:terracotta",
                   "minecraft:packed_mud", "minecraft:clay", "minecraft:snow_block"],
-    "boulder_base": ["#minecraft:dirt", "#minecraft:sand", "minecraft:gravel", "#minecraft:base_stone_overworld",
+    "boulder_base": [SOIL, "#minecraft:sand", "minecraft:gravel", "#minecraft:base_stone_overworld",
                      "#minecraft:terracotta", "minecraft:calcite", "minecraft:snow_block", "minecraft:smooth_basalt",
                      "minecraft:basalt", "minecraft:cobblestone", "minecraft:packed_mud"],
-    "ground_replaceable": ["#minecraft:dirt", "#minecraft:sand", "minecraft:gravel", "#minecraft:base_stone_overworld",
+    "ground_replaceable": [SOIL, "#minecraft:sand", "minecraft:gravel", "#minecraft:base_stone_overworld",
                            "#minecraft:terracotta", "minecraft:calcite", "minecraft:clay", "minecraft:packed_mud",
                            "minecraft:smooth_basalt", "minecraft:basalt"],
 }

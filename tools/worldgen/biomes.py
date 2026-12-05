@@ -1490,7 +1490,7 @@ def _(b):
 
 def termite_mounds(b, avg):
     columns(b, "termite_mounds", [(uniform(1, 2), PMUD), (uniform(0, 2), S("coarse_dirt"))], avg, tries=2, xz=3,
-            base_pred=p_tag("dirt", (0, -1, 0)))
+            base_pred=p_tag("substrate_overworld", (0, -1, 0)))
 
 
 @veg("open_savanna")
@@ -1667,7 +1667,7 @@ def _(b):
     patch(b, "fumaroles", REG.cf("plant/fumarole", "simple_block", {"to_place": simple(S("potent_sulfur", potent_sulfur_state="dry"))}),
           0.1, tries=2, y=0, hm="WORLD_SURFACE_WG", pred=p_solid((0, -1, 0)), step=LOCAL)
     # mud pots
-    ground_patch(b, "mud_pots", MUD, 0.5, radius=(1, 3), replaceable="#minecraft:dirt")
+    ground_patch(b, "mud_pots", MUD, 0.5, radius=(1, 3), replaceable="#minecraft:substrate_overworld")
     grass(b, 2, "grass_mix", tries=24)
     patch(b, "dry_grass", PLANT["dry_grass"], 1, tries=16)
     trees(b, "snags", [("snag", 2), ("pine", 1)], 0.15)

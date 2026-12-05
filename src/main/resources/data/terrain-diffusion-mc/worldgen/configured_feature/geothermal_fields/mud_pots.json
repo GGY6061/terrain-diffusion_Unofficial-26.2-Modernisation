@@ -12,7 +12,7 @@
       "min_inclusive": 1,
       "max_inclusive": 3
     },
-    "replaceable": "#minecraft:dirt",
+    "replaceable": "#minecraft:substrate_overworld",
     "ground_state": {
       "type": "minecraft:simple_state_provider",
       "state": {
