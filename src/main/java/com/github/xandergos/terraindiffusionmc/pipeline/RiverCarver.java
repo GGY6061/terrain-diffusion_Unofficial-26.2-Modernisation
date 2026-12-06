@@ -441,6 +441,12 @@ final class RiverCarver {
      *   <li>Braided reaches carry bars elongated down the river, with deeper threads between.</li>
      *   <li>The bed has a texture of about a third of a block.</li>
      * </ul>
+     *
+     * <p>Since terrain version 4 the bed texture never lifts the bed above the water (the water
+     * stays at least half a block deep where the channel holds any), and braid bars ({@link
+     * #braidBar}) are bars many blocks long and several wide, kept off a winding main thread that
+     * always stays open, and only in channels more than eight blocks wide: a river is never
+     * strewn with single blocks standing out of its water.
      */
     private static float shapedDepth(Near near, int p, float bm, float bx, float bz) {
         float hw = near.hw[p], detail = near.detail[p];
@@ -455,13 +461,27 @@ final class RiverCarver {
                 + 0.35f * (Math.abs(b) - 0.25f));
         pool = Math.max(0.65f, Math.min(1.6f, pool));
         float depth = near.depth[p] * pool * prof;
-        depth += 0.35f * bm * BED.GetNoise(bx, bz);
+        boolean v4 = WorldTerrain.riverHierarchy();
+        if (v4) {
+            // (terrain version 4) the texture roughens the bed but never lifts it out of the
+            // water: only the bars below do that, as whole shapes, so no lone blocks stand in the
+            // channel and its edge is water to the bank
+            depth = Math.max(depth + 0.35f * bm * BED.GetNoise(bx, bz), Math.max(Math.min(depth, 0.5f * bm), 0.05f * bm));
+        } else {
+            depth += 0.35f * bm * BED.GetNoise(bx, bz);
+        }
         float braid = near.braid[p];
         if (braid > 0.02f && Math.abs(u) < 0.85f) {
-            float nb = 0.5f + 0.5f * BARS.GetNoise(near.along[p] / (2.2f * hw) + near.salt[p], near.n[p] / (0.35f * hw));
-            float thr = 0.66f - 0.3f * braid;
-            if (nb > thr) return -0.1f * bm - (nb - thr) / (1f - thr) * 1.6f * bm;
-            depth *= 1f + 0.5f * braid * (thr - nb);
+            if (v4) {
+                float bar = braidBar(near, p, u, hw, bm, braid);
+                if (bar > 0f) return -0.1f * bm - bar * 1.6f * bm;
+                depth *= 1f + 0.25f * braid;
+            } else {
+                float nb = 0.5f + 0.5f * BARS.GetNoise(near.along[p] / (2.2f * hw) + near.salt[p], near.n[p] / (0.35f * hw));
+                float thr = 0.66f - 0.3f * braid;
+                if (nb > thr) return -0.1f * bm - (nb - thr) / (1f - thr) * 1.6f * bm;
+                depth *= 1f + 0.5f * braid * (thr - nb);
+            }
         }
         if (!outer && Math.abs(b) > 0.3f && hw > 2.5f * bm) {
             float start = 1f - 0.5f * Math.abs(b);
@@ -469,6 +489,30 @@ final class RiverCarver {
             depth -= e * (depth + 0.5f * bm) * Math.min(1f, (hw / bm - 2.5f) / 3f) * detail;
         }
         return depth;
+    }
+
+    /**
+     * Terrain version 4: how far a braid bar stands out of the water at a channel pixel, 0 where
+     * none (then up to 1). Bars are whole shapes, a few across a wide channel and several widths
+     * long, never narrower than about four blocks or shorter than about fifteen; a channel needs
+     * a half width of four blocks to hold any. None stands on the main thread, which winds from
+     * bank to bank down the reach, so the river always has an open way through its bars.
+     */
+    private static float braidBar(Near near, int p, float u, float hw, float bm, float braid) {
+        float room = RiverRouter.smoothstepPublic(clamp01((hw / bm - 4f) / 4f));
+        if (room <= 0f) return 0f;
+        float along = near.along[p], salt = near.salt[p];
+        float thread = 0.45f * BARS.GetNoise(along / Math.max(7f * hw, 60f * bm) + 0.37f * salt, 101.3f + 0.013f * salt);
+        float keep = RiverRouter.smoothstepPublic(clamp01((Math.abs(u - thread) - 0.14f) / 0.12f));
+        float nb = 0.5f + 0.5f * BARS.GetNoise(along / Math.max(3.5f * hw, 24f * bm) + salt,
+                near.n[p] / Math.max(0.9f * hw, 6f * bm));
+        float thr = 0.72f - 0.2f * braid;
+        float e = (nb - thr) / (1f - thr) * keep * room;
+        return e > 0.04f ? e : 0f;
+    }
+
+    private static float clamp01(float x) {
+        return Math.max(0f, Math.min(1f, x));
     }
 
     /**
