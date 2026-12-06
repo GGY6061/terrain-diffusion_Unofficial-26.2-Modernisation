@@ -41,7 +41,8 @@ void main() {
     vec3 biased = playerPos + (plant ? lightDir * 0.1 : normal * 0.08);
     shadowClip = (shadowProjection * shadowModelView * vec4(biased, 1.0)).xyz;
     // cloud shadows and the darker sky under storms change slowly: once per vertex is enough
-    cloudLight = td_sun_transmittance_fast(worldPos, lightDir);
+    // (with detailed cloud shadows on, composite works them out for every pixel instead)
+    cloudLight = td_cloud_shadows() ? 1.0 : td_sun_transmittance_fast(worldPos, lightDir);
     ambientDim = td_ambient_dim(worldPos.xz);
     viewDistance = length(playerPos);
 }

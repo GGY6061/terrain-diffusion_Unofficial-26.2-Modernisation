@@ -186,9 +186,12 @@ public final class WeatherService {
         int kind = overrideKind;
         if (kind == 0 || tick >= overrideUntil) return s;
         return switch (kind) {
-            case 1 -> s.with(0f, 0f, Math.min(s.cloud(), 0.3f));
-            case 2 -> s.with(Math.max(s.rain(), 0.8f), s.thunder(), 1f);
-            default -> s.with(1f, Math.max(s.thunder(), 0.8f), 1f);
+            case 1 -> s.with(0f, 0f, Math.min(s.cloud(), 0.3f))
+                    .withLayers(Math.min(s.form(), 0.3f), s.mid() * 0.3f, s.high() * 0.6f, s.lens());
+            case 2 -> s.with(Math.max(s.rain(), 0.8f), s.thunder(), 1f)
+                    .withLayers(s.thunder() > 0.3f ? 0f : 0.92f, Math.max(s.mid(), 0.85f), Math.max(s.high(), 0.7f), 0f);
+            default -> s.with(1f, Math.max(s.thunder(), 0.8f), 1f)
+                    .withLayers(0f, Math.max(s.mid(), 0.5f), Math.max(s.high(), 0.6f), 0f);
         };
     }
 

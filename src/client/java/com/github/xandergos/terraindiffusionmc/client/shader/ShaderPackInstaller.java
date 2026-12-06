@@ -37,7 +37,7 @@ import java.util.zip.ZipOutputStream;
  */
 public final class ShaderPackInstaller {
     /** Bumped whenever the patch or the bundled shaders change, so copies are rewritten. */
-    static final String VERSION = "3";
+    static final String VERSION = "4";
     static final String STANDALONE_NAME = "Terrain Diffusion Weather (standalone).zip";
     static final String SUFFIX = " + TD Weather.zip";
     private static final String MARKER = "shaders/td_weather_patch.txt";
@@ -138,16 +138,16 @@ public final class ShaderPackInstaller {
                         "vec2 project_clouds_cumulus_coverage_map(vec3 pos) {\n",
                         tag + "#include \"/include/td/td_photon_coverage.glsl\"\n\n"
                                 + "vec2 project_clouds_cumulus_coverage_map(vec3 pos) {\n"))));
-        patches.add(new Patch("storm cells, anvils, shelf clouds and rain shafts", List.of(
+        patches.add(new Patch("the weather's clouds (all of them, or the storms over Photon's own)", List.of(
                 new Edit("shaders/include/sky/clouds.glsl", "CloudsResult draw_clouds(\n",
                         "CloudsResult td_photon_draw_clouds(\n"),
                 new Edit("shaders/include/sky/clouds.glsl", "#endif // INCLUDE_SKY_CLOUDS\n",
                         tag + "#include \"/include/td/td_photon_storms.glsl\"\n\n#endif // INCLUDE_SKY_CLOUDS\n"))));
-        patches.add(new Patch("storm shadows", List.of(
+        patches.add(new Patch("cloud shadows", List.of(
                 new Edit("shaders/include/lighting/cloud_shadows.glsl", "vec2 render_cloud_shadow_map(vec2 uv) {\n",
                         tag + "#include \"/include/td/td_photon_shadow.glsl\"\n\nvec2 render_cloud_shadow_map(vec2 uv) {\n"),
                 new Edit("shaders/include/lighting/cloud_shadows.glsl", "    return vec2(shadow, shadow_cumulus_only);\n",
-                        "    shadow *= td_storm_shadow(ray_origin); " + tag
+                        "    td_photon_shadow(shadow, shadow_cumulus_only, ray_origin); " + tag
                                 + "    return vec2(shadow, shadow_cumulus_only);\n"))));
         patches.add(new Patch("darker sky light under storms", List.of(new Edit("shaders/program/d0_sky_map.vsh",
                 "    ambient_color = get_ambient_color();\n",

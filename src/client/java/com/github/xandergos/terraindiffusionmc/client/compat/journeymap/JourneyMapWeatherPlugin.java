@@ -54,6 +54,8 @@ public class JourneyMapWeatherPlugin implements IClientPlugin {
     private static final double MARGIN = 0.3;
     /** Wind arrows across the width of the view. */
     private static final int ARROWS_ACROSS = 14;
+    /** Left edge of the buttons: just right of JourneyMap's own column of zoom buttons. */
+    private static final int TOOLBAR_X = 48;
     /** New weather redraws the layers at most this often (ms). */
     private static final long WEATHER_REDRAW_MS = 8000;
 
@@ -105,12 +107,10 @@ public class JourneyMapWeatherPlugin implements IClientPlugin {
         syncButtons();
 
         IThemeToolBar bar = b.getNewToolbar(temperatureButton, precipitationButton, windButton);
-        // on the left, below JourneyMap's zoom buttons (which sit centred on the left edge)
+        // on the left: a second column beside JourneyMap's zoom buttons, centred like them (the
+        // corners hold JourneyMap's logo and theme label)
         Screen screen = event.getFullscreen().getScreen();
-        int h = screen.height;
-        int top = h / 2 + 40;
-        int centre = Math.max(top + 36, top + (h - top) / 2 - 4);
-        bar.setLayoutCenteredVertical(4, Math.min(centre, h - 40), 2, true);
+        bar.setLayoutCenteredVertical(TOOLBAR_X, screen.height / 2, 2, true);
     }
 
     private static Identifier icon(String name) {
@@ -154,7 +154,7 @@ public class JourneyMapWeatherPlugin implements IClientPlugin {
 
     private void weatherArrived() {
         long now = System.currentTimeMillis();
-        if (view == null || now - lastWeatherRedraw < WEATHER_REDRAW_MS) return;
+        if (view == null || (overlay != null && now - lastWeatherRedraw < WEATHER_REDRAW_MS)) return;
         lastWeatherRedraw = now;
         rebuild();
     }
@@ -249,9 +249,16 @@ public class JourneyMapWeatherPlugin implements IClientPlugin {
     // --- legend and readout ---------------------------------------------------------------------
 
     private void render(FullscreenRenderEvent event) {
-        if (!layersOn() || !WeatherMapLayers.hasGrid()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
+        // what the map shows, every frame: JourneyMap's display events do not come when the map
+        // first opens, only when it moves
+        UIState now = event.getFullscreen().getUiState();
+        if (now != null && now.active && !now.equals(view)) {
+            view = now;
+            rebuild();
+        }
+        if (!layersOn() || !WeatherMapLayers.hasGrid()) return;
         GuiGraphicsExtractor g = event.getGraphics();
         Font font = mc.font;
         Screen screen = event.getFullscreen().getScreen();
@@ -266,6 +273,7 @@ public class JourneyMapWeatherPlugin implements IClientPlugin {
         if (legend == 0 && lines.length == 0) return;
         int height = pad * 2 + legend + lines.length * 10;
         int x = screen.width - width - 6, y = screen.height - height - 30;
+        g.nextStratum();   // above the map and its layers
         g.fill(x, y, x + width, y + height, 0xB0000000);
         int cy = y + pad;
         if (fill != MapFill.NONE) {

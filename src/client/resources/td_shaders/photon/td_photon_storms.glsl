@@ -1,21 +1,22 @@
 /*
     Terrain Diffusion (added to a local copy of Photon by the mod's patcher).
-    Storm cells, their anvils, shelf clouds and rain shafts from the regional weather, raymarched
-    out to the edge of the drawn world (Distant Horizons included) and blended with Photon's own
-    cloud layers like one more layer.
+    The regional weather's clouds, raymarched out to the edge of the drawn world (Distant
+    Horizons included). While the weather is on and the player lets it (the default), they
+    replace Photon's own cloud layers: every cloud type from the weather (cumulus to
+    cumulonimbus, stratocumulus, stratus and nimbostratus, altocumulus and altostratus, cirrus
+    and cirrostratus, wave clouds) with their rain shafts. Otherwise Photon draws its own clouds
+    and only the storm cells, their anvils, shelf clouds and rain shafts are added, blended like
+    one more layer.
 */
 
-CloudsResult td_draw_storms(
+CloudsResult td_photon_weather(
     vec3 air_viewer_pos,
     vec3 ray_dir,
     vec3 clear_sky,
     float distance_to_terrain,
-    float dither
+    float dither,
+    float deep_only
 ) {
-    if (!td_active()) {
-        return clouds_not_hit;
-    }
-
     // Photon's cloud space (metres, CLOUDS_SCALE per block, from the planet's centre) to world blocks
     float altitude = (length(air_viewer_pos) - planet_radius) / CLOUDS_SCALE;
     vec3 origin = vec3(
@@ -39,22 +40,31 @@ CloudsResult td_draw_storms(
     light_color = atmosphere_post_processing(light_color);
     light_color *= moonlit ? moon_color : sun_color;
 
+    // the player's quality (the sky map Photon lights the world with is small and blurred: few steps)
 #if defined PROGRAM_DEFERRED0
-    const int steps = 20;
+    int steps = 16;
+    int light_steps = 2;
+    float detail = 0.0;
 #else
-    const int steps = 40;
+    int steps = clamp(int(uCloudQuality.x), 24, 128);
+    int light_steps = clamp(int(uCloudQuality.y), 2, 8);
+    float detail = clamp(uCloudQuality.z, 0.0, 1.0);
 #endif
 
-    TdClouds c = td_march(
+    TdClouds c = td_render_clouds(
         origin,
         ray_dir,
         max_distance,
         light_dir,
         light_color,
         sky_color,
-        1.0,
+        sky_color,
+        deep_only,
         dither,
-        steps
+        steps,
+        light_steps,
+        detail,
+        false
     );
     if (c.transmittance > 0.999) {
         return clouds_not_hit;
@@ -84,6 +94,16 @@ CloudsResult draw_clouds(
     float distance_to_terrain,
     float dither
 ) {
+    if (td_replaces_clouds()) {
+        return td_photon_weather(
+            air_viewer_pos,
+            ray_dir,
+            clear_sky,
+            distance_to_terrain,
+            dither,
+            0.0
+        );
+    }
     CloudsResult result = td_photon_draw_clouds(
         air_viewer_pos,
         ray_dir,
@@ -91,14 +111,18 @@ CloudsResult draw_clouds(
         distance_to_terrain,
         dither
     );
+    if (!td_active()) {
+        return result;
+    }
     return blend_layers(
         result,
-        td_draw_storms(
+        td_photon_weather(
             air_viewer_pos,
             ray_dir,
             clear_sky,
             distance_to_terrain,
-            dither
+            dither,
+            1.0
         )
     );
 }

@@ -52,6 +52,11 @@ import java.nio.FloatBuffer;
  *   <tr><td>vec2 uCloudDriftXZ</td><td>how far the clouds have drifted (blocks), to move cloud noise with them</td></tr>
  *   <tr><td>vec2 uWindOffsetXZ</td><td>how far the air near the ground has moved (blocks), wrapping every 4608</td></tr>
  *   <tr><td>float uWindPhase</td><td>plant flutter phase in cycles, quicker in more wind, wrapping every 1000</td></tr>
+ *   <tr><td>sampler2D uCloudLayersTex</td><td>RGBA32F, twice as wide: the cloud layers and the anvils, see {@link ClientWeatherGrid}</td></tr>
+ *   <tr><td>sampler3D uCloudShapeTex, uCloudDetailTex</td><td>RGBA8, tiling: the noise the clouds are made of, see {@link CloudNoise}</td></tr>
+ *   <tr><td>vec2 uCloudUpperWind</td><td>wind at the cloud tops (m/s): cirrus streaks and anvils follow it</td></tr>
+ *   <tr><td>vec4 uCloudQuality</td><td>x raymarch steps, y light steps, z fine detail 0..1, w unused</td></tr>
+ *   <tr><td>vec4 uCloudOptions</td><td>x cloud shadows on the ground 0/1, y how far clouds are drawn (blocks, 0 to the horizon), z noise ready 0/1, w the weather's clouds replace a patched pack's own 0/1</td></tr>
  * </table>
  */
 public final class WeatherShaderBridge {
@@ -62,7 +67,10 @@ public final class WeatherShaderBridge {
     private static final int CHECK_EVERY = 20;
 
     private static final ClientWeatherGrid GRID = new ClientWeatherGrid();
-    private static int texture, textureSize;
+    private static int texture, textureSize, layersTexture, layersSize;
+    private static int shapeTexture, detailTexture;
+    private static volatile byte[] shapeNoise, detailNoise;
+    private static boolean noiseStarted;
     private static FloatBuffer upload;
     private static boolean wanted, failed;
     private static int sentRadius;
@@ -86,6 +94,7 @@ public final class WeatherShaderBridge {
             ShaderPackSetup.worldScale(payload.metresPerBlock(), payload.seaLevel());
         });
         ClientTickEvents.END_CLIENT_TICK.register(WeatherShaderBridge::tick);
+        startNoise();
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
         ClientEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (wanted && entity instanceof LightningBolt bolt) {
@@ -127,6 +136,23 @@ public final class WeatherShaderBridge {
             advanceWind();
         }
         if (GRID.takeDirty()) uploadTexture();
+    }
+
+    /** Makes the cloud noise on a worker thread (a second or so, once a game). */
+    private static synchronized void startNoise() {
+        if (noiseStarted) return;
+        noiseStarted = true;
+        Thread t = new Thread(() -> {
+            try {
+                detailNoise = CloudNoise.detail(0x7D3A11L);
+                shapeNoise = CloudNoise.shape(0x5EED5L);
+            } catch (Throwable e) {
+                LOG.warn("Could not make the cloud noise", e);
+            }
+        }, "Terrain Diffusion cloud noise");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY + 1);
+        t.start();
     }
 
     private static boolean irisPackInUse() {
@@ -226,14 +252,90 @@ public final class WeatherShaderBridge {
         return texture;
     }
 
+    /** The cloud layers' texture (made on first use, an empty 2x1 until weather arrives). */
+    public static int layersTextureId() {
+        if (layersTexture == 0 && !failed) {
+            try {
+                layersTexture = GL11.glGenTextures();
+                layersSize = -1;
+                uploadTo(layersTexture, new float[8], 2, 1, true);
+            } catch (Throwable t) {
+                failed = true;
+                LOG.warn("Could not make the cloud layer texture for shader packs", t);
+            }
+        }
+        return layersTexture;
+    }
+
+    /** The shape noise, a 3D texture (0 until it is made). */
+    public static int shapeTextureId() {
+        if (shapeTexture == 0 && shapeNoise != null) shapeTexture = upload3d(shapeNoise, CloudNoise.SHAPE);
+        return shapeTexture;
+    }
+
+    public static int detailTextureId() {
+        if (detailTexture == 0 && detailNoise != null) detailTexture = upload3d(detailNoise, CloudNoise.DETAIL);
+        return detailTexture;
+    }
+
+    /** Whether both noise textures are on the GPU. */
+    private static boolean noiseReady() {
+        return shapeTexture != 0 && detailTexture != 0;
+    }
+
+    private static int upload3d(byte[] data, int size) {
+        try {
+            java.nio.ByteBuffer buf = MemoryUtil.memAlloc(data.length);
+            buf.put(data).flip();
+            int previous = GL11.glGetInteger(GL12.GL_TEXTURE_BINDING_3D);
+            int unpackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+            if (unpackBuffer != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+            GL11.glPixelStorei(GL12.GL_UNPACK_SKIP_IMAGES, 0);
+            GL11.glPixelStorei(GL12.GL_UNPACK_IMAGE_HEIGHT, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+            int t = GL11.glGenTextures();
+            GL11.glBindTexture(GL12.GL_TEXTURE_3D, t);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_WRAP_R, GL11.GL_REPEAT);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_MAX_LEVEL, 4);
+            GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL11.GL_RGBA8, size, size, size, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+            GL30.glGenerateMipmap(GL12.GL_TEXTURE_3D);
+            GL11.glBindTexture(GL12.GL_TEXTURE_3D, previous);
+            if (unpackBuffer != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
+            MemoryUtil.memFree(buf);
+            return t;
+        } catch (Throwable e) {
+            LOG.warn("Could not upload the cloud noise", e);
+            shapeNoise = detailNoise = null;
+            return 0;
+        }
+    }
+
     private static void uploadTexture() {
         if (textureId() == 0) return;
         upload(GRID.texels(), GRID.size());
+        if (layersTextureId() != 0 && GRID.size() > 0) {
+            int n = GRID.size();
+            uploadTo(layersTexture, GRID.layers(), 2 * n, n, layersSize != n);
+            layersSize = n;
+        }
     }
 
     private static void upload(float[] texels, int size) {
         if (size <= 0) return;
-        int n = size * size * 4;
+        uploadTo(texture, texels, size, size, size != textureSize);
+        textureSize = size;
+    }
+
+    /** Uploads RGBA floats into a 2D texture, {@code fresh}: (re)allocating it at this size. */
+    private static void uploadTo(int target, float[] texels, int width, int height, boolean fresh) {
+        int n = width * height * 4;
         if (upload == null || upload.capacity() < n) {
             if (upload != null) MemoryUtil.memFree(upload);
             upload = MemoryUtil.memAllocFloat(n);
@@ -247,17 +349,16 @@ public final class WeatherShaderBridge {
         GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
         GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
         GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-        if (size != textureSize) {
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, target);
+        if (fresh) {
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, size, size, 0, GL11.GL_RGBA, GL11.GL_FLOAT, upload);
-            textureSize = size;
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, width, height, 0, GL11.GL_RGBA, GL11.GL_FLOAT, upload);
         } else {
-            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, size, size, GL11.GL_RGBA, GL11.GL_FLOAT, upload);
+            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, upload);
         }
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
         if (unpackBuffer != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
@@ -337,6 +438,27 @@ public final class WeatherShaderBridge {
     public static Vector2f cloudDrift() {
         float pt = partialTick();
         return new Vector2f((float) ClientWeather.cloudX(pt), (float) ClientWeather.cloudZ(pt));
+    }
+
+    /** Wind at the cloud tops (m/s): the way the weather systems move, which steer cirrus and anvils. */
+    public static Vector2f cloudUpperWind() {
+        float mpb = metresPerBlock();
+        float[] d = GRID.drift();
+        return new Vector2f(d[0] * mpb * 20f, d[1] * mpb * 20f);
+    }
+
+    public static Vector4f cloudQuality() {
+        ClientSettings.CloudQuality q = ClientSettings.cloudQuality();
+        return new Vector4f(q.steps, q.lightSteps, q.detail, 0f);
+    }
+
+    public static Vector4f cloudOptions() {
+        // noise textures go up on the render thread (where this is asked) once they are made
+        shapeTextureId();
+        detailTextureId();
+        float reach = ClientSettings.cloudDistanceKm() * 1000f / metresPerBlock();
+        return new Vector4f(ClientSettings.cloudShadows() ? 1f : 0f, reach, noiseReady() ? 1f : 0f,
+                ClientSettings.cloudReplacePack() ? 1f : 0f);
     }
 
     public static Vector2f windOffset() {

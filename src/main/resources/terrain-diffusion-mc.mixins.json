@@ -12,6 +12,7 @@
     "OceanMonumentStructureMixin",
     "ServerLevelWeatherMixin",
     "SpringFeatureMixin",
+    "TreeFeatureMixin",
     "VerticalAnchorAbsoluteMixin",
     "WeatherCommandMixin",
     "WorldCarverMixin",

@@ -23,8 +23,14 @@ in float cloudLight;
 in float ambientDim;
 in float viewDistance;
 
-/* RENDERTARGETS: 0 */
+/*
+const int colortex4Format = RG8;
+const vec4 colortex4ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+*/
+
+/* RENDERTARGETS: 0,4 */
 layout(location = 0) out vec4 color;
+layout(location = 1) out vec4 sunShare;   // the direct light's share and the sky's reach, for cloud shadows
 
 float shadowVisibility() {
     vec3 s = pack_distort(shadowClip) * 0.5 + 0.5;
@@ -48,4 +54,5 @@ void main() {
     c = mix(c, fogColor, smoothstep(0.55 * horizon, horizon, viewDistance));
 
     color = vec4(c, albedo.a);
+    sunShare = vec4(sun, sky * sky, 0.0, 1.0);
 }

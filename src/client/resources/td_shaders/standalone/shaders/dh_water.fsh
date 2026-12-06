@@ -13,8 +13,9 @@ in float cloudLight;
 in float ambientDim;
 in float viewDistance;
 
-/* RENDERTARGETS: 0 */
+/* RENDERTARGETS: 0,4 */
 layout(location = 0) out vec4 color;
+layout(location = 1) out vec4 sunShare;   // the direct light's share and the sky's reach, for cloud shadows
 
 void main() {
     // the chunks the game draws itself cover this; Distant Horizons only beyond them
@@ -28,4 +29,5 @@ void main() {
     float horizon = max(uDhRenderDistanceBlocks, far);
     c = mix(c, fogColor, smoothstep(0.55 * horizon, horizon, viewDistance));
     color = vec4(c, glcolor.a);
+    sunShare = vec4(sunFacing * cloudLight, sky * sky, 0.0, 1.0);
 }

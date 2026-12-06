@@ -26,7 +26,8 @@ void main() {
     vec3 normal = normalize(mat3(gbufferModelViewInverse) * (gl_NormalMatrix * gl_Normal));
     vec3 lightDir = normalize(mat3(gbufferModelViewInverse) * shadowLightPosition);
     sunFacing = clamp(dot(normal, lightDir) * 1.5, 0.0, 1.0);
-    cloudLight = td_sun_transmittance_fast(worldPos, lightDir);
+    // (with detailed cloud shadows on, composite works them out for every pixel instead)
+    cloudLight = td_cloud_shadows() ? 1.0 : td_sun_transmittance_fast(worldPos, lightDir);
     ambientDim = td_ambient_dim(worldPos.xz);
     viewDistance = length(playerPos);
 }

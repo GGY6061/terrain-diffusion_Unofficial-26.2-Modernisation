@@ -23,6 +23,12 @@ import java.util.Random;
  *   weather between them and in deserts.</li>
  *   <li><b>Thunder.</b> Convective cells in heavy rain, where it is warm and wet.</li>
  *   <li><b>Wind.</b> The steering wind plus the circulation around lows and highs.</li>
+ *   <li><b>Cloud types.</b> Low cloud heaped (cumulus, towers) or layered (stratocumulus,
+ *   stratus, nimbostratus) by the sun's heating, the stability of the air and steady frontal
+ *   rain; fair-weather cumulus on sunny afternoons; a middle layer (altostratus in the shield
+ *   ahead of the rain, altocumulus patches) and a high one (cirrus and cirrostratus further
+ *   ahead still, streaks along the jet); wave clouds (lenticular) in the lee of high ranges in
+ *   a strong wind.</li>
  * </ul>
  */
 public final class WeatherModel {
@@ -32,13 +38,22 @@ public final class WeatherModel {
      * @param tempAnomaly departure from the climate's mean temperature, the day-night swing included
      * @param diurnal     the day-night part of {@code tempAnomaly}
      * @param humidity    relative humidity (0..1) the air would have at the day's mean temperature
+     * @param form        the low cloud's form: 0 heaped (cumulus, towers) .. 0.5 lumpy layer
+     *                    (stratocumulus) .. 1 smooth layer (stratus, nimbostratus)
+     * @param mid         cover of the middle layer (altocumulus; altostratus where thick)
+     * @param high        cover of the high layer (cirrus; cirrostratus where thick)
+     * @param lens        how likely wave clouds (lenticular) stand here, 0..1
      */
     public record Sample(float rain, float thunder, float cloud, float tempAnomaly, float diurnal, float humidity,
-                         float windU, float windV) {
-        public static final Sample CLEAR = new Sample(0f, 0f, 0f, 0f, 0f, 0.6f, 0f, 0f);
+                         float windU, float windV, float form, float mid, float high, float lens) {
+        public static final Sample CLEAR = new Sample(0f, 0f, 0f, 0f, 0f, 0.6f, 0f, 0f, 0.2f, 0f, 0f, 0f);
 
         public Sample with(float rain, float thunder, float cloud) {
-            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV);
+            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV, form, mid, high, lens);
+        }
+
+        public Sample withLayers(float form, float mid, float high, float lens) {
+            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV, form, mid, high, lens);
         }
     }
 
@@ -56,13 +71,15 @@ public final class WeatherModel {
 
     static final float SYNOPTIC_M = 500_000f, MESO_M = 90_000f, CELL_M = 9_000f, WARM_M = 900_000f;
     static final float SYNOPTIC_S = 3_600f, MESO_S = 1_500f, CELL_S = 300f, WARM_S = 6_000f;
+    /** Patches of altocumulus and of fair-weather cumulus; streaks of jet-stream cirrus. */
+    static final float PATCH_M = 45_000f, PATCH_S = 2_400f, JET_M = 160_000f, JET_S = 5_000f;
     /** Seconds between changes of the steering wind. */
     static final float EPOCH_S = 1_800f;
     /** How fast the weather moves over the ground (world metres per game second). */
     static final float SPEED_MIN = 40f, SPEED_MAX = 120f;
 
     private final long seed;
-    private final FastNoiseLite synoptic, meso, cell, warm;
+    private final FastNoiseLite synoptic, meso, cell, warm, patches;
     /** Thresholds of the moisture field for rain fractions 0, 0.005, ..., 1. */
     private final float[] quantiles = new float[201];
 
@@ -77,6 +94,7 @@ public final class WeatherModel {
         meso = noise(seed ^ 0x3E50L, 2);
         cell = noise(seed ^ 0xCE11L, 2);
         warm = noise(seed ^ 0x7A3AL, 2);
+        patches = noise(seed ^ 0xA1C0L, 2);
         // the distribution of the moisture field, for climate-true rain fractions
         Random r = new Random(seed ^ 0x9E3779B9L);
         int n = 40_000;
@@ -184,7 +202,7 @@ public final class WeatherModel {
 
         // the share of the time it rains here: the climate, then today's wind over the ground
         float frac = Math.max(0.02f, Math.min(0.45f, 0.02f + 0.16f * precip / 800f));
-        float lift = 0f, shadow = 0f;
+        float lift = 0f, shadow = 0f, ridge = Float.NaN;
         float h = climate.elevation(x, z);
         if (!Float.isNaN(h)) {
             float ahead = climate.elevation(x + ux * 4000, z + uz * 4000);
@@ -192,7 +210,7 @@ public final class WeatherModel {
             if (!Float.isNaN(ahead) && !Float.isNaN(behind)) lift = (ahead - behind) / 8000f;
             float up1 = climate.elevation(x - ux * 15000, z - uz * 15000);
             float up2 = climate.elevation(x - ux * 35000, z - uz * 35000);
-            float ridge = Math.max(Float.isNaN(up1) ? h : up1, Float.isNaN(up2) ? h : up2);
+            ridge = Math.max(Float.isNaN(up1) ? h : up1, Float.isNaN(up2) ? h : up2);
             shadow = Math.max(0f, Math.min(0.7f, (ridge - h - 300f) / 1500f));
         }
         frac *= Math.max(0.5f, Math.min(2f, 1f + 40f * lift)) * (1f - shadow);
@@ -237,7 +255,42 @@ public final class WeatherModel {
         float push = 3f * rain + 4f * thunder;
         float wu = (float) (ux * speed) - 4f * gz + push * (float) ux;
         float wv = (float) (uz * speed) + 4f * gx + push * (float) uz;
-        return new Sample(rain, thunder, cloud, anomaly, diurnal, humidity, wu, wv);
+
+        // --- cloud types ---
+        float air = temp + anomaly;
+        // the sun warming the ground: bubbles of rising air on a sunny afternoon (not in the cold,
+        // not in very dry air, where the bubbles never reach their condensation level)
+        float heating = clamp01(day) * clamp01((air + 2f) / 18f);
+        float pm = patches.GetNoise((float) (ax / PATCH_M), (float) (az / PATCH_M), (float) (t / PATCH_S));
+        float fairCu = heating * clamp01((humidity - 0.28f) / 0.35f) * (0.18f + 0.22f * clamp01(pm + 0.5f))
+                * (1f - 0.8f * shadow);
+        cloud = Math.max(cloud, fairCu);
+        // the low cloud's form: steady rain from a front lifts a whole layer (nimbostratus); damp,
+        // still air at night and in the morning, and cool air, spread it into stratocumulus and
+        // stratus; the sun's heating and storms heap it up
+        float frontal = clamp01((rain - 0.12f) / 0.4f) * (1f - clamp01(thunder * 3f));
+        float layered = clamp01(cloud * 1.3f - 0.35f) * (1f - 0.75f * heating);
+        float stratus = clamp01((humidity - 0.86f) / 0.08f) * clamp01(0.4f - day) * (1f - rain);
+        float coolSea = clamp01((12f - air) / 14f) * clamp01(cloud * 2f - 0.4f) * (1f - heating);
+        float form = Math.max(0.08f + 0.47f * Math.max(layered, coolSea), Math.max(0.92f * frontal, 0.96f * stratus));
+        form *= 1f - clamp01(thunder * 2.5f);
+        // the middle layer: altostratus in the shield ahead of (and over) the rain, altocumulus in
+        // patches where the air aloft is moist enough
+        float shield = clamp01((threshold(Math.min(0.95f, 3.2f * frac + 0.15f)) - m) / 0.18f);
+        float ac = clamp01((pm - 0.15f) / 0.4f) * clamp01((humidity - 0.35f) / 0.35f) * 0.6f;
+        float mid = Math.max(shield * (0.55f + 0.45f * clamp01(rain * 2f)), ac);
+        // the high layer: cirrus and cirrostratus further ahead still, and streaks along the jet
+        float far = clamp01((threshold(Math.min(0.98f, 4.5f * frac + 0.3f)) - m) / 0.25f);
+        float jet = patches.GetNoise((float) (ax / JET_M) + 31.7f, (float) (az / JET_M), (float) (t / JET_S));
+        float high = Math.max(far * 0.9f, clamp01((jet - 0.05f) / 0.45f) * 0.65f);
+        // wave clouds: in the lee of a high range, in a strong wind, with moist air aloft
+        float lens = 0f;
+        if (!Float.isNaN(ridge) && !Float.isNaN(h)) {
+            lens = clamp01((ridge - 900f) / 1300f) * clamp01((ridge - h + 150f) / 700f)
+                    * clamp01((speed - 3.5f) / 3.5f) * clamp01((humidity - 0.3f) / 0.3f)
+                    * (1f - clamp01(rain * 2f)) * (1f - thunder);
+        }
+        return new Sample(rain, thunder, cloud, anomaly, diurnal, humidity, wu, wv, form, mid, high, lens);
     }
 
     private static float clamp01(float v) {

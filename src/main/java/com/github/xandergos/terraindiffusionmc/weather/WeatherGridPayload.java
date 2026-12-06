@@ -27,16 +27,20 @@ import net.minecraft.resources.Identifier;
  * @param temperature air temperature at the ground, (degC + 50) * 2.55, 0..255
  * @param windU      wind towards +x (east), half metres per second, signed
  * @param windV      wind towards +z (south), half metres per second, signed
+ * @param form       the low cloud's form, 0 heaped .. 1 layered (see {@link WeatherModel.Sample#form})
+ * @param mid        cover of the middle cloud layer, 0..255
+ * @param high       cover of the high cloud layer, 0..255
+ * @param lens       likelihood of wave clouds, 0..255
  */
 public record WeatherGridPayload(long gameTime, int originX, int originZ, int cellBlocks, int size,
                                  float metresPerBlock, int seaLevel, float driftX, float driftZ,
                                  byte[] cloud, byte[] rain, byte[] thunder, byte[] temperature,
-                                 byte[] windU, byte[] windV)
+                                 byte[] windU, byte[] windV, byte[] form, byte[] mid, byte[] high, byte[] lens)
         implements CustomPacketPayload {
     public static final int MAX_SIZE = 128;
 
     public static final Type<WeatherGridPayload> TYPE =
-            new Type<>(Identifier.fromNamespaceAndPath(TerrainDiffusionMc.MOD_ID, "weather_grid2"));
+            new Type<>(Identifier.fromNamespaceAndPath(TerrainDiffusionMc.MOD_ID, "weather_grid3"));
 
     public static final StreamCodec<FriendlyByteBuf, WeatherGridPayload> CODEC = CustomPacketPayload.codec(
             (p, buf) -> {
@@ -55,6 +59,10 @@ public record WeatherGridPayload(long gameTime, int originX, int originZ, int ce
                 buf.writeByteArray(p.temperature);
                 buf.writeByteArray(p.windU);
                 buf.writeByteArray(p.windV);
+                buf.writeByteArray(p.form);
+                buf.writeByteArray(p.mid);
+                buf.writeByteArray(p.high);
+                buf.writeByteArray(p.lens);
             },
             buf -> {
                 long t = buf.readLong();
@@ -67,7 +75,8 @@ public record WeatherGridPayload(long gameTime, int originX, int originZ, int ce
                 int n = size * size;
                 return new WeatherGridPayload(t, ox, oz, cell, size, mpb, sea, dx, dz,
                         buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n),
-                        buf.readByteArray(n), buf.readByteArray(n));
+                        buf.readByteArray(n), buf.readByteArray(n),
+                        buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n));
             });
 
     @Override

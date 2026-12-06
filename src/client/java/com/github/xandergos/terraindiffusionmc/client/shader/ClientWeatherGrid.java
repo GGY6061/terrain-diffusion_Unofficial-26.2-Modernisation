@@ -17,6 +17,10 @@ import java.util.Random;
  *   <li>B: rain or snow reaching the ground (rain shafts), 0..1;</li>
  *   <li>A: air temperature at the ground, {@code (degC + 40) / 80}; below 0.5 it freezes.</li>
  * </ul>
+ *
+ * <p>And the cloud layers, {@code uCloudLayersTex}, twice as wide: on the left R the low cloud's
+ * form (0 heaped .. 1 layered), G the middle layer's cover, B the high layer's, A wave clouds;
+ * on the right R the anvils, spread downwind from the storm tops ({@link CloudFields#anvils}).
  */
 final class ClientWeatherGrid {
     /** Ticks over which a new grid replaces the old one. */
@@ -28,7 +32,10 @@ final class ClientWeatherGrid {
         final int originX, originZ, cell, size;
         final float driftX, driftZ, metresPerBlock;
         final int seaLevel;
-        final float[] cloud, rain, thunder, celsius;
+        final float[] cloud, rain, thunder, celsius, form, mid, high, lens;
+        /** The anvils, worked out once for the heights they were made for. */
+        float[] anvil;
+        float anvilBase = Float.NaN, anvilTropo = Float.NaN;
 
         Grid(WeatherGridPayload p) {
             time = p.gameTime();
@@ -45,7 +52,15 @@ final class ClientWeatherGrid {
             rain = new float[n];
             thunder = new float[n];
             celsius = new float[n];
+            form = new float[n];
+            mid = new float[n];
+            high = new float[n];
+            lens = new float[n];
             for (int k = 0; k < n; k++) {
+                form[k] = WeatherGridPayload.unit(p.form()[k]);
+                mid[k] = WeatherGridPayload.unit(p.mid()[k]);
+                high[k] = WeatherGridPayload.unit(p.high()[k]);
+                lens[k] = WeatherGridPayload.unit(p.lens()[k]);
                 cloud[k] = WeatherGridPayload.unit(p.cloud()[k]);
                 rain[k] = WeatherGridPayload.unit(p.rain()[k]);
                 thunder[k] = WeatherGridPayload.unit(p.thunder()[k]);
@@ -71,7 +86,7 @@ final class ClientWeatherGrid {
     /** Ticks since {@link #grid} arrived. */
     private int age;
     /** The texture's contents (RGBA per texel, rows along z), and whether they changed since the last upload. */
-    private float[] texels = new float[0];
+    private float[] texels = new float[0], layers = new float[0];
     private boolean dirty;
     /** Height of the cloud base and of the tropopause above sea level (m), set by the bridge each tick. */
     private float baseMetres = 1200f, tropoMetres = 11000f;
@@ -90,6 +105,7 @@ final class ClientWeatherGrid {
     void clear() {
         grid = previous = null;
         texels = new float[0];
+        layers = new float[0];
         dirty = false;
         strokes = 0;
     }
@@ -101,6 +117,7 @@ final class ClientWeatherGrid {
         grid = g;
         age = 0;
         if (texels.length != g.size * g.size * 4) texels = new float[g.size * g.size * 4];
+        if (layers.length != g.size * g.size * 8) layers = new float[g.size * g.size * 8];
         rebuild(0);
     }
 
@@ -122,6 +139,11 @@ final class ClientWeatherGrid {
 
     float metresPerBlock() {
         return grid == null ? Float.NaN : grid.metresPerBlock;
+    }
+
+    /** How fast the weather moves (blocks per tick, x and z). */
+    float[] drift() {
+        return grid == null ? new float[2] : new float[]{grid.driftX, grid.driftZ};
     }
 
     int seaLevel() {
@@ -151,6 +173,11 @@ final class ClientWeatherGrid {
 
     float[] texels() {
         return texels;
+    }
+
+    /** The cloud layers' texels: {@code 2 * size} wide, {@code size} high (see the class comment). */
+    float[] layers() {
+        return layers;
     }
 
     /** Whether the texels changed since this was last asked. */
@@ -189,28 +216,58 @@ final class ClientWeatherGrid {
         int n = g.size;
         double t = g.time + age;
         double ox = g.originX(t), oz = g.originZ(t);
-        float[] px = new float[4];
+        float[] ga = anvils(g), pa = previous != null && w < 1f ? anvils(previous) : null;
+        float[] px = new float[9];
         for (int j = 0; j < n; j++) {
             for (int i = 0; i < n; i++) {
                 int k = j * n + i;
                 float c = g.cloud[k], r = g.rain[k], th = g.thunder[k], tc = g.celsius[k];
-                if (previous != null && w < 1f) {
+                float fo = g.form[k], mi = g.mid[k], hi = g.high[k], le = g.lens[k], an = ga[k];
+                if (pa != null) {
                     double x = ox + (i + 0.5) * g.cell, z = oz + (j + 0.5) * g.cell;
-                    if (sample(previous, x, z, t, px)) {
+                    if (sample(previous, pa, x, z, t, px)) {
                         c = px[0] + (c - px[0]) * w;
                         r = px[1] + (r - px[1]) * w;
                         th = px[2] + (th - px[2]) * w;
                         tc = px[3] + (tc - px[3]) * w;
+                        fo = px[4] + (fo - px[4]) * w;
+                        mi = px[5] + (mi - px[5]) * w;
+                        hi = px[6] + (hi - px[6]) * w;
+                        le = px[7] + (le - px[7]) * w;
+                        an = px[8] + (an - px[8]) * w;
                     }
                 }
                 int o = k * 4;
                 texels[o] = density(c, r, th);
-                texels[o + 1] = tops(c, r, th);
+                texels[o + 1] = tops(c, r, th, fo);
                 texels[o + 2] = Math.min(1f, Math.max(r, 0.85f * th) * (c > 0.05f ? 1f : 0f));
                 texels[o + 3] = clamp01((tc + 40f) / 80f);
+                int lo = (j * 2 * n + i) * 4, ro = (j * 2 * n + n + i) * 4;
+                layers[lo] = fo;
+                layers[lo + 1] = mi;
+                layers[lo + 2] = hi;
+                layers[lo + 3] = le;
+                layers[ro] = an;
             }
         }
         dirty = true;
+    }
+
+    /** The anvils of a grid's storms, blown downwind by the wind aloft (the way the weather moves). */
+    private float[] anvils(Grid g) {
+        if (g.anvil != null && g.anvilBase == baseMetres && g.anvilTropo == tropoMetres) return g.anvil;
+        int n = g.size;
+        float[] tops = new float[n * n], cover = new float[n * n];
+        for (int k = 0; k < n * n; k++) {
+            tops[k] = tops(g.cloud[k], g.rain[k], g.thunder[k], g.form[k]);
+            cover[k] = density(g.cloud[k], g.rain[k], g.thunder[k]);
+        }
+        float[] out = new float[n * n];
+        CloudFields.anvils(tops, cover, n, g.driftX, g.driftZ, g.cell * g.metresPerBlock, out);
+        g.anvil = out;
+        g.anvilBase = baseMetres;
+        g.anvilTropo = tropoMetres;
+        return out;
     }
 
     /** R: how thick the cloud is, storms the thickest. */
@@ -220,20 +277,23 @@ final class ClientWeatherGrid {
 
     /**
      * G: how high the cloud reaches, as a fraction of the way from the base to the tropopause.
-     * Fair-weather cumulus stay shallow, rain clouds (nimbostratus) reach a few kilometres, and
-     * thunderstorms tower to the tropopause and spread into anvils.
+     * Fair-weather cumulus stay shallow and heaps grow taller with more cover and showers;
+     * layers (stratocumulus, stratus) stay thin; rain clouds (nimbostratus) reach a few
+     * kilometres; thunderstorms tower to the tropopause and spread into anvils.
      */
-    float tops(float cloud, float rain, float thunder) {
+    float tops(float cloud, float rain, float thunder, float form) {
         if (cloud < 0.02f) return 0f;
         float span = Math.max(500f, tropoMetres - baseMetres);
-        float depth = 250f + 700f * cloud + 900f * cloud * cloud + 3200f * rain * cloud;
+        float heaped = 350f + 1800f * cloud + 4500f * rain * cloud;
+        float layered = 300f + 500f * cloud + 3200f * rain * cloud;
+        float depth = heaped + (layered - heaped) * smoothstep(0.3f, 0.85f, form);
         float storm = smoothstep(0.12f, 0.55f, thunder);
         depth += (span - depth) * storm;
         return clamp01(depth / span);
     }
 
-    /** Bilinear sample of a grid's raw fields at block (x, z) at time t; false outside it. */
-    private static boolean sample(Grid g, double x, double z, double t, float[] out) {
+    /** Bilinear sample of a grid's raw fields (and its anvils) at block (x, z) at time t; false outside it. */
+    private static boolean sample(Grid g, float[] anvil, double x, double z, double t, float[] out) {
         double fx = (x - g.originX(t)) / g.cell - 0.5, fz = (z - g.originZ(t)) / g.cell - 0.5;
         if (fx < -0.5 || fz < -0.5 || fx > g.size - 0.5 || fz > g.size - 0.5) return false;
         int i0 = (int) Math.floor(fx), j0 = (int) Math.floor(fz);
@@ -247,6 +307,11 @@ final class ClientWeatherGrid {
         out[1] = bilerp(g.rain, a, b, c, d, ax, az);
         out[2] = bilerp(g.thunder, a, b, c, d, ax, az);
         out[3] = bilerp(g.celsius, a, b, c, d, ax, az);
+        out[4] = bilerp(g.form, a, b, c, d, ax, az);
+        out[5] = bilerp(g.mid, a, b, c, d, ax, az);
+        out[6] = bilerp(g.high, a, b, c, d, ax, az);
+        out[7] = bilerp(g.lens, a, b, c, d, ax, az);
+        out[8] = bilerp(anvil, a, b, c, d, ax, az);
         return true;
     }
 
@@ -277,7 +342,7 @@ final class ClientWeatherGrid {
         double t = gameTime;
         double x = g.originX(t) + (i + random.nextDouble()) * g.cell;
         double z = g.originZ(t) + (j + random.nextDouble()) * g.cell;
-        float top = baseMetres + (tropoMetres - baseMetres) * tops(g.cloud[k], g.rain[k], g.thunder[k]);
+        float top = baseMetres + (tropoMetres - baseMetres) * tops(g.cloud[k], g.rain[k], g.thunder[k], g.form[k]);
         float y = baseMetres + (top - baseMetres) * (0.25f + 0.45f * random.nextFloat());
         flash(x, g.seaLevel + y / g.metresPerBlock, z, gameTime);
     }

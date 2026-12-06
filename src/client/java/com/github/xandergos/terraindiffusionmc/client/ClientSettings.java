@@ -111,6 +111,89 @@ public final class ClientSettings {
     /** The colour fill of the weather on the map. */
     public enum MapFill { NONE, TEMPERATURE, PRECIPITATION }
 
+    /**
+     * How carefully the regional clouds are drawn: raymarch steps through the cloud, steps
+     * towards the sun for its light, and how fine the billows are.
+     */
+    public enum CloudQuality {
+        LOW(32, 3, 0.5f), MEDIUM(48, 4, 0.75f), HIGH(72, 6, 1f), ULTRA(112, 8, 1f);
+
+        public final int steps, lightSteps;
+        public final float detail;
+
+        CloudQuality(int steps, int lightSteps, float detail) {
+            this.steps = steps;
+            this.lightSteps = lightSteps;
+            this.detail = detail;
+        }
+    }
+
+    /** Where the calendar stands on the screen. */
+    public enum CalendarPosition { TOP_LEFT, TOP_RIGHT }
+
+    private static CloudQuality cloudQuality = CloudQuality.HIGH;
+    private static boolean cloudShadows = true;
+    /** In a patched Photon, the weather's clouds replace Photon's own while the weather is on. */
+    private static boolean cloudReplacePack = true;
+    /** How far clouds are drawn (km); 0: to the haze at the horizon. */
+    private static int cloudDistanceKm = 0;
+    private static boolean calendar = true;
+    private static CalendarPosition calendarPosition = CalendarPosition.TOP_LEFT;
+
+    public static CloudQuality cloudQuality() {
+        return cloudQuality;
+    }
+
+    public static void setCloudQuality(CloudQuality q) {
+        cloudQuality = q;
+        save();
+    }
+
+    public static boolean cloudShadows() {
+        return cloudShadows;
+    }
+
+    public static void setCloudShadows(boolean on) {
+        cloudShadows = on;
+        save();
+    }
+
+    public static boolean cloudReplacePack() {
+        return cloudReplacePack;
+    }
+
+    public static void setCloudReplacePack(boolean on) {
+        cloudReplacePack = on;
+        save();
+    }
+
+    public static int cloudDistanceKm() {
+        return cloudDistanceKm;
+    }
+
+    public static void setCloudDistanceKm(int km) {
+        cloudDistanceKm = clamp(km, 0, 300);
+        save();
+    }
+
+    public static boolean calendar() {
+        return calendar;
+    }
+
+    public static void setCalendar(boolean on) {
+        calendar = on;
+        save();
+    }
+
+    public static CalendarPosition calendarPosition() {
+        return calendarPosition;
+    }
+
+    public static void setCalendarPosition(CalendarPosition p) {
+        calendarPosition = p;
+        save();
+    }
+
     private ClientSettings() {
     }
 
@@ -352,6 +435,12 @@ public final class ClientSettings {
         mapFill = parse(MapFill.class, props.getProperty("map_fill"), MapFill.NONE);
         mapWind = "true".equalsIgnoreCase(props.getProperty("map_wind", "false").trim());
         mapOpacity = number(props, "map_opacity", 55, 10, 100);
+        cloudQuality = parse(CloudQuality.class, props.getProperty("cloud_quality"), CloudQuality.HIGH);
+        cloudShadows = flag(props, "cloud_shadows");
+        cloudReplacePack = flag(props, "cloud_replace_pack");
+        cloudDistanceKm = number(props, "cloud_distance_km", 0, 0, 300);
+        calendar = flag(props, "calendar");
+        calendarPosition = parse(CalendarPosition.class, props.getProperty("calendar_position"), CalendarPosition.TOP_LEFT);
         try {
             packScale = Math.max(0.5f, Math.min(60f, Float.parseFloat(props.getProperty("pack_scale", "5").trim())));
             packSeaLevel = Integer.parseInt(props.getProperty("pack_sea_level", "63").trim());
@@ -408,6 +497,12 @@ public final class ClientSettings {
         props.setProperty("map_fill", mapFill.name().toLowerCase(Locale.ROOT));
         props.setProperty("map_wind", Boolean.toString(mapWind));
         props.setProperty("map_opacity", Integer.toString(mapOpacity));
+        props.setProperty("cloud_quality", cloudQuality.name().toLowerCase(Locale.ROOT));
+        props.setProperty("cloud_shadows", Boolean.toString(cloudShadows));
+        props.setProperty("cloud_replace_pack", Boolean.toString(cloudReplacePack));
+        props.setProperty("cloud_distance_km", Integer.toString(cloudDistanceKm));
+        props.setProperty("calendar", Boolean.toString(calendar));
+        props.setProperty("calendar_position", calendarPosition.name().toLowerCase(Locale.ROOT));
         Path p = file();
         try {
             Files.createDirectories(p.getParent());
@@ -416,7 +511,9 @@ public final class ClientSettings {
                         + "temperature_unit: celsius|fahrenheit; wind_unit: kmh|ms|mph|knots|beaufort; wind_arrow: view|north; "
                         + "hud_position: left_of_hotbar|right_of_hotbar|top_left|top_right|bottom_left|bottom_right; "
                         + "hud_scale 50-200, hud_background 0-100, *_volume 0-200 (percent); "
-                        + "map_fill: none|temperature|precipitation; map_opacity 10-100 (percent)");
+                        + "map_fill: none|temperature|precipitation; map_opacity 10-100 (percent); "
+                        + "cloud_quality: low|medium|high|ultra; cloud_distance_km 0 (to the horizon) or 10-300; "
+                        + "calendar_position: top_left|top_right");
             }
         } catch (IOException e) {
             LOG.warn("Could not write {}", p, e);

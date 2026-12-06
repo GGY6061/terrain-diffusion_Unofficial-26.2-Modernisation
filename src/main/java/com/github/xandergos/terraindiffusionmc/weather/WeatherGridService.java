@@ -115,6 +115,7 @@ public final class WeatherGridService {
         int n = SIZE * SIZE;
         byte[] cloud = new byte[n], rain = new byte[n], thunder = new byte[n], temp = new byte[n];
         byte[] windU = new byte[n], windV = new byte[n];
+        byte[] form = new byte[n], mid = new byte[n], high = new byte[n], lens = new byte[n];
         for (int j = 0; j < SIZE; j++) {
             double bz = oz + (j + 0.5) * cell;
             for (int i = 0; i < SIZE; i++) {
@@ -128,11 +129,15 @@ public final class WeatherGridService {
                 temp[k] = (byte) Math.max(0, Math.min(255, Math.round((t + 50f) * 2.55f)));
                 windU[k] = WeatherGridPayload.wind(s.windU());
                 windV[k] = WeatherGridPayload.wind(s.windV());
+                form[k] = unit(s.form());
+                mid[k] = unit(s.mid());
+                high[k] = unit(s.high());
+                lens[k] = unit(s.lens());
             }
         }
         float[] drift = WeatherService.driftBlocksPerTick(tick);
         return new WeatherGridPayload(tick, ox, oz, cell, SIZE, (float) WeatherService.metresPerBlock(), seaLevel,
-                drift[0], drift[1], cloud, rain, thunder, temp, windU, windV);
+                drift[0], drift[1], cloud, rain, thunder, temp, windU, windV, form, mid, high, lens);
     }
 
     private static byte unit(float v) {
