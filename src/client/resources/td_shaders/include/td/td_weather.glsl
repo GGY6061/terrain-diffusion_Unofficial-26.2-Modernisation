@@ -361,17 +361,18 @@ vec4 td_cells(vec2 p, int salt) {
     with its own phase, and the nearer ones win: the lines fork and join where the wind turns or
     the spacing changes, as rows of cloud do.
 */
-float td_lines(vec2 q, vec2 dir, float sp, float sp0, int salt) {
+float td_lines(vec2 q, vec2 dir, float sp, float sp0, int salt, vec2 jitter) {
+    // (jitter, -0.5..0.5, smooth: moves the changeovers about, so they never run straight)
     float a = atan(dir.y, dir.x);
-    a = (a < 0.0 ? a + 3.14159265 : a) * (12.0 / 3.14159265);    // 0..12
+    a = (a < 0.0 ? a + 3.14159265 : a) * (12.0 / 3.14159265) + jitter.x;    // 0..12
     float ia = floor(a), ta = smoothstep(0.25, 0.75, a - ia);
-    float sb = log2(max(sp / sp0, 1.0)) * 3.1062837;              // per 1.25 times the spacing
+    float sb = log2(max(sp / sp0, 1.0)) * 3.1062837 + 1.5 * jitter.y;     // per 1.25 times the spacing
     float is = floor(sb), ts = smoothstep(0.25, 0.75, sb - is);
     float v = 0.0;
     for (int k = 0; k < 4; k++) {
         float wgt = ((k & 1) == 0 ? 1.0 - ta : ta) * ((k >> 1) == 0 ? 1.0 - ts : ts);
         if (wgt <= 0.0) continue;
-        float ai = mod(ia + float(k & 1), 12.0), si = is + float(k >> 1);
+        float ai = mod(ia + float(k & 1), 12.0), si = max(is + float(k >> 1), 0.0);
         float ang = ai * 0.26179939;
         vec2 n = vec2(-sin(ang), cos(ang));
         float x = dot(q, n) / (sp0 * exp2(si * 0.32192809)) + td_hash1(ivec3(int(ai), int(si), salt));
@@ -467,9 +468,9 @@ vec2 td_dir_of(vec2 wind) {
 */
 float td_street_rows(vec2 q, vec2 wind, float bl) {
     float sp = clamp(2.7 * bl, 2000.0, 8000.0);
-    vec2 bend = td_noise2x2(q / 14000.0, 33) - 0.5;
-    float rows = td_lines(q + bend * (0.8 * sp), td_dir_of(wind), sp, 2000.0, 43);
-    float gaps = smoothstep(0.18, 0.5, td_noise2(q / (1.6 * sp), 34));
+    vec2 bend = td_noise2x2(q / 22000.0, 33) - 0.5;
+    float rows = td_lines(q + bend * (0.55 * sp), td_dir_of(wind), sp, 2000.0, 43, bend.yx);
+    float gaps = smoothstep(0.1, 0.32, td_noise2(q / (0.8 * sp), 34));
     return smoothstep(0.35, 0.92, rows) * gaps;
 }
 
@@ -505,8 +506,8 @@ float td_lee_crests(vec2 qg, vec2 wind) {
     float lambda = clamp(570.0 * length(wind), 6000.0, 15000.0);
     vec2 bend = td_noise2x2(qg / 26000.0, 37) - 0.5;
     vec2 d = td_dir_of(wind);
-    float v = td_lines(qg + bend * (0.7 * lambda), vec2(-d.y, d.x), lambda, 6000.0, 47);
-    return v * v * (3.0 - 2.0 * v) * v;
+    float v = td_lines(qg + bend * (0.7 * lambda), vec2(-d.y, d.x), lambda, 6000.0, 47, bend.yx);
+    return smoothstep(0.55, 0.97, v);
 }
 
 /*
@@ -740,12 +741,19 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
         if (sc > 0.01) {
             // closed cells: rounded cells 1 to 3 km across, domed, some thicker than others, with
             // thin clear seams between (wider and more of them where the cover is less)
+            // (over tens of kilometres the seams open and close: here a solid deck with only
+            // darker seams, there cells standing apart)
             vec2 bend = td_noise2x2(q / 6000.0, 21) - 0.5;
-            vec4 c = td_cells(q / 1900.0 + bend * 0.45, 22);
-            mid = smoothstep(0.0, 0.55, c.y);
-            float gap = mix(0.2, 0.04, td_saturate(lc * 1.15)) * (1.0 + 0.6 * bend.x);
-            float dome = (0.5 + 0.5 * mid) * mix(0.72, 1.0, c.w);
-            shape = smoothstep(gap, gap + 0.12, c.y) * (1.0 - smoothstep(dome - 0.25, dome, h)) * sc;
+            float open_m = smoothstep(0.3, 0.7, td_noise2(q / 17000.0, 23));
+            vec4 c = td_cells(q / 1900.0 + bend * 0.6, 22);
+            // rounded cells: thinning towards the walls between them and into the corners
+            mid = min(smoothstep(0.0, 0.5, c.y), smoothstep(1.05, 0.35, c.x));
+            float gap = mix(0.2, 0.04, td_saturate(lc * 1.15)) * (1.0 + 0.6 * bend.x) * mix(0.3, 1.5, open_m);
+            // each a pillow: domed above, its underside hanging lowest in its middle
+            float dome = (0.5 + 0.5 * mid) * mix(0.65, 1.0, c.w);
+            float under = 0.22 * (1.0 - mid);
+            float cell = max(smoothstep(gap, gap + 0.14, c.y), 0.55 * (1.0 - open_m));
+            shape = cell * smoothstep(under, under + 0.1, h) * (1.0 - smoothstep(dome - 0.25, dome, h)) * sc;
         }
         if (st > 0.01) {
             vec4 s = td_shape_nt(vec3(q.x, z + 1777.0, q.y) / 26000.0, q / 70200.0);
@@ -755,7 +763,7 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
         float bottom = smoothstep(0.0, mix(0.06, 0.18, st), h);
         float layer = td_saturate(td_remap(shape * bottom, 1.0 - lc, 1.0, 0.0, 1.0)) * lc;
         if (layer > 0.0 && detail > 0.0) {
-            vec4 dt = td_detail_noise(vec3(q.x, z, q.y) / mix(1600.0, 3600.0, st));
+            vec4 dt = td_detail_noise(vec3(q.x, z, q.y) / mix(1100.0, 3600.0, st));
             float fbm = dt.r * 0.625 + dt.g * 0.25 + dt.b * 0.125;
             float erode = mix(fbm, 1.0 - fbm, td_saturate(h * 7.0));
             layer = td_saturate(td_remap(layer, erode * mix(0.4, 0.16, st) * detail, 1.0, 0.0, 1.0));
