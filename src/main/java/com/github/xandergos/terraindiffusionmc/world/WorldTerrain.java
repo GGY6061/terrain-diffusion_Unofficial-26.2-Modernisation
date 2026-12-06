@@ -18,13 +18,15 @@ package com.github.xandergos.terraindiffusionmc.world;
  *   <li>{@link #RIVER_HIERARCHY} (4): as 3, and a fuller river network: rivers begin further up
  *   their valleys and small streams run down side valleys into them, so streams feed tributaries
  *   that feed wide main rivers; channels are wider, and the largest rivers hundreds of metres
- *   across; a river runs on across low marshy ground to the open sea instead of stopping at the
- *   first patch below sea level; where a ridge bars its only way on it cuts a gorge through it (a
- *   water gap) rather than ending in a lake and rising again beyond; the sea floor is never
- *   raised into land by a river's banks; where two rivers meet the point between them is worn
- *   down to a bar and the bed below is scoured deeper; beds and banks are dressed by current,
- *   depth and climate (see {@code RiverbedFeature}), and no trees grow in the channel. New worlds
- *   get it.</li>
+ *   across; a river carries the water of its whole basin up to 4000 km upstream, however many
+ *   drainage regions the basin spans (before, water from beyond one region's window, a few
+ *   hundred km away, was lost; see {@code HydroNetwork}); a river runs on across low marshy
+ *   ground to the open sea instead of stopping at the first patch below sea level; where a
+ *   ridge bars its only way on it cuts a gorge through it (a water gap) rather than ending in a
+ *   lake and rising again beyond; the sea floor is never raised into land by a river's banks;
+ *   where two rivers meet the point between them is worn down to a bar and the bed below is
+ *   scoured deeper; beds and banks are dressed by current, depth and climate (see
+ *   {@code RiverbedFeature}), and no trees grow in the channel. New worlds get it.</li>
  * </ul>
  */
 public final class WorldTerrain {
