@@ -21,6 +21,9 @@
     ],
     "modmenu": [
       "com.github.xandergos.terraindiffusionmc.client.ModMenuIntegration"
+    ],
+    "journeymap": [
+      "com.github.xandergos.terraindiffusionmc.client.compat.journeymap.JourneyMapWeatherPlugin"
     ]
   },
   "mixins": [
@@ -43,6 +46,7 @@
   "suggests": {
     "modmenu": "*",
     "iris": "*",
-    "distanthorizons": "*"
+    "distanthorizons": "*",
+    "journeymap": "*"
   }
 }

@@ -46,6 +46,15 @@ Use the explorer to scout continents, mountains, islands, and other interesting 
 
 With Iris (and optionally Distant Horizons) the regional weather is drawn by shader packs: storm cells with anvils and shelf clouds, rain shafts, cloud shadows and plants swaying with the wind, out to the edge of the drawn world. The mod installs its own pack and a patched copy of any Photon pack in your `shaderpacks` folder. See [SHADERS.md](SHADERS.md).
 
+## Weather on the Map (JourneyMap)
+
+With JourneyMap installed, the full-screen map gets three buttons on the left, under the zoom buttons:
+**Temperature** and **Rain and snow** colour the map with the regional weather (one at a time), and
+**Wind** draws arrows where the wind blows, longer and redder in stronger wind. A panel in the bottom
+right corner shows the legend and the weather under the mouse. The layers cover about 40 km around you
+and follow the weather as it moves. The choices are kept in `config/terrain-diffusion-mc-client.properties`
+(`map_fill`, `map_wind`, `map_opacity`).
+
 ## Configuration
 
 Edit `config/terrain-diffusion-mc.properties` (created automatically on first launch):

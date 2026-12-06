@@ -23,7 +23,9 @@ public abstract class IrisSamplersMixin {
     private static void terrainDiffusion$weatherTexture(SamplerHolder samplers,
                                                         Object2ObjectMap<String, TextureAccess> irisCustomTextures,
                                                         CallbackInfo ci) {
-        if (!samplers.hasSampler("uWeatherGridTex")) {
+        // hasSampler: whether the program declares the uniform (Iris then gives it a texture unit;
+        // an unbound sampler would read unit 0, the scene or the block atlas)
+        if (samplers.hasSampler("uWeatherGridTex")) {
             samplers.addDynamicSampler(TextureType.TEXTURE_2D, WeatherShaderBridge::textureId,
                     () -> GlSampler.LINEAR, "uWeatherGridTex");
         }

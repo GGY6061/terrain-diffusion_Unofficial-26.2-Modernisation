@@ -103,6 +103,13 @@ public final class ClientSettings {
     /** The world scale and sea level Photon was last patched for. */
     private static float packScale = 5f;
     private static int packSeaLevel = 63;
+    /** Weather layers on the map (JourneyMap): one colour fill (or none) and the wind arrows. */
+    private static MapFill mapFill = MapFill.NONE;
+    private static boolean mapWind;
+    private static int mapOpacity = 55;
+
+    /** The colour fill of the weather on the map. */
+    public enum MapFill { NONE, TEMPERATURE, PRECIPITATION }
 
     private ClientSettings() {
     }
@@ -254,6 +261,34 @@ public final class ClientSettings {
         save();
     }
 
+    public static MapFill mapFill() {
+        return mapFill;
+    }
+
+    public static void setMapFill(MapFill fill) {
+        mapFill = fill;
+        save();
+    }
+
+    public static boolean mapWind() {
+        return mapWind;
+    }
+
+    public static void setMapWind(boolean on) {
+        mapWind = on;
+        save();
+    }
+
+    /** How opaque the colour fill is on the map, in percent. */
+    public static int mapOpacity() {
+        return mapOpacity;
+    }
+
+    public static void setMapOpacity(int percent) {
+        mapOpacity = clamp(percent, 10, 100);
+        save();
+    }
+
     private static int clamp(int v, int lo, int hi) {
         return Math.max(lo, Math.min(hi, v));
     }
@@ -314,6 +349,9 @@ public final class ClientSettings {
         gustSwells = flag(props, "gust_swells");
         shaderWeather = flag(props, "shader_weather");
         autoPatchPhoton = flag(props, "auto_patch_photon");
+        mapFill = parse(MapFill.class, props.getProperty("map_fill"), MapFill.NONE);
+        mapWind = "true".equalsIgnoreCase(props.getProperty("map_wind", "false").trim());
+        mapOpacity = number(props, "map_opacity", 55, 10, 100);
         try {
             packScale = Math.max(0.5f, Math.min(60f, Float.parseFloat(props.getProperty("pack_scale", "5").trim())));
             packSeaLevel = Integer.parseInt(props.getProperty("pack_sea_level", "63").trim());
@@ -367,6 +405,9 @@ public final class ClientSettings {
         props.setProperty("auto_patch_photon", Boolean.toString(autoPatchPhoton));
         props.setProperty("pack_scale", Float.toString(packScale));
         props.setProperty("pack_sea_level", Integer.toString(packSeaLevel));
+        props.setProperty("map_fill", mapFill.name().toLowerCase(Locale.ROOT));
+        props.setProperty("map_wind", Boolean.toString(mapWind));
+        props.setProperty("map_opacity", Integer.toString(mapOpacity));
         Path p = file();
         try {
             Files.createDirectories(p.getParent());
@@ -374,7 +415,8 @@ public final class ClientSettings {
                 props.store(out, "Terrain Diffusion: settings of this game (weather display, wind sounds). "
                         + "temperature_unit: celsius|fahrenheit; wind_unit: kmh|ms|mph|knots|beaufort; wind_arrow: view|north; "
                         + "hud_position: left_of_hotbar|right_of_hotbar|top_left|top_right|bottom_left|bottom_right; "
-                        + "hud_scale 50-200, hud_background 0-100, *_volume 0-200 (percent)");
+                        + "hud_scale 50-200, hud_background 0-100, *_volume 0-200 (percent); "
+                        + "map_fill: none|temperature|precipitation; map_opacity 10-100 (percent)");
             }
         } catch (IOException e) {
             LOG.warn("Could not write {}", p, e);

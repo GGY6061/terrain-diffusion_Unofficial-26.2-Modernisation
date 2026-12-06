@@ -85,6 +85,11 @@ repositories {
     }
 }
 
+configurations {
+    // JourneyMap itself, only to take its API jar out of it to compile against; never bundled
+    journeymapBundle { transitive = false }
+}
+
 dependencies {
     // To change the versions see the gradle.properties file
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -98,6 +103,13 @@ dependencies {
     // optional mods the weather-to-shaders bridge talks to when they are installed; never bundled
     clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
     clientCompileOnly "maven.modrinth:distanthorizons:${project.distanthorizons_version}"
+    // JourneyMap's API (weather layers on its map), from inside the JourneyMap jar
+    journeymapBundle "maven.modrinth:journeymap:${project.journeymap_version}"
+    clientCompileOnly files(provider {
+        zipTree(configurations.journeymapBundle.singleFile)
+                .matching { include 'META-INF/jars/journeymap-api-*.jar' }
+                .singleFile
+    })
 
     if (useCuda) {
         implementation "com.microsoft.onnxruntime:onnxruntime_gpu:1.20.0"

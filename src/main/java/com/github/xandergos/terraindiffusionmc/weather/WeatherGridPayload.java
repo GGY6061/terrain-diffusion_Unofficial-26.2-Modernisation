@@ -8,8 +8,9 @@ import net.minecraft.resources.Identifier;
 
 /**
  * The regional weather on a square grid around a player, for shader packs that draw distant
- * clouds, storms and rain shafts. Sent every few seconds, only to clients that asked for it
- * ({@link WeatherGridRequest}). Values are quantised to bytes, cell by cell, rows along z.
+ * clouds, storms and rain shafts and for the weather layers on a map. Sent every few seconds,
+ * only to clients that asked for it ({@link WeatherGridRequest}). Values are quantised to bytes,
+ * cell by cell, rows along z.
  *
  * @param gameTime   game tick the weather was sampled at
  * @param originX    block x of the grid's west edge
@@ -24,15 +25,18 @@ import net.minecraft.resources.Identifier;
  * @param rain       rain or snow, 0..255
  * @param thunder    thunderstorm, 0..255
  * @param temperature air temperature at the ground, (degC + 50) * 2.55, 0..255
+ * @param windU      wind towards +x (east), half metres per second, signed
+ * @param windV      wind towards +z (south), half metres per second, signed
  */
 public record WeatherGridPayload(long gameTime, int originX, int originZ, int cellBlocks, int size,
                                  float metresPerBlock, int seaLevel, float driftX, float driftZ,
-                                 byte[] cloud, byte[] rain, byte[] thunder, byte[] temperature)
+                                 byte[] cloud, byte[] rain, byte[] thunder, byte[] temperature,
+                                 byte[] windU, byte[] windV)
         implements CustomPacketPayload {
     public static final int MAX_SIZE = 128;
 
     public static final Type<WeatherGridPayload> TYPE =
-            new Type<>(Identifier.fromNamespaceAndPath(TerrainDiffusionMc.MOD_ID, "weather_grid"));
+            new Type<>(Identifier.fromNamespaceAndPath(TerrainDiffusionMc.MOD_ID, "weather_grid2"));
 
     public static final StreamCodec<FriendlyByteBuf, WeatherGridPayload> CODEC = CustomPacketPayload.codec(
             (p, buf) -> {
@@ -49,6 +53,8 @@ public record WeatherGridPayload(long gameTime, int originX, int originZ, int ce
                 buf.writeByteArray(p.rain);
                 buf.writeByteArray(p.thunder);
                 buf.writeByteArray(p.temperature);
+                buf.writeByteArray(p.windU);
+                buf.writeByteArray(p.windV);
             },
             buf -> {
                 long t = buf.readLong();
@@ -60,7 +66,8 @@ public record WeatherGridPayload(long gameTime, int originX, int originZ, int ce
                 float dx = buf.readFloat(), dz = buf.readFloat();
                 int n = size * size;
                 return new WeatherGridPayload(t, ox, oz, cell, size, mpb, sea, dx, dz,
-                        buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n));
+                        buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n),
+                        buf.readByteArray(n), buf.readByteArray(n));
             });
 
     @Override
@@ -76,5 +83,15 @@ public record WeatherGridPayload(long gameTime, int originX, int originZ, int ce
     /** Temperature (degC) from its byte. */
     public static float celsius(byte b) {
         return (b & 0xff) / 2.55f - 50f;
+    }
+
+    /** A wind component (m/s) from its byte. */
+    public static float wind(byte b) {
+        return b * 0.5f;
+    }
+
+    /** The byte of a wind component (m/s). */
+    public static byte wind(float metresPerSecond) {
+        return (byte) Math.max(-127, Math.min(127, Math.round(metresPerSecond * 2f)));
     }
 }

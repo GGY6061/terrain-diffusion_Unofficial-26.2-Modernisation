@@ -18,13 +18,16 @@ import java.util.concurrent.Executors;
 /**
  * Sends the regional weather around each player who asked for it ({@link WeatherGridRequest}) as a
  * grid of {@link #SIZE}² cells ({@link WeatherGridPayload}), every {@link #EVERY} ticks, reaching
- * as far as the player sees (Distant Horizons included). The grids are sampled on a worker thread
+ * as far as the player sees (Distant Horizons included) and at least {@link #CLOUD_REACH_M} metres,
+ * since clouds and storms stay in sight far beyond the drawn terrain. The grids are sampled on a worker thread
  * and sent from the server thread. Players who never asked (no shader pack) get nothing.
  */
 public final class WeatherGridService {
     private static final Logger LOG = LoggerFactory.getLogger(WeatherGridService.class);
     /** Cells per side. */
-    public static final int SIZE = 64;
+    public static final int SIZE = 128;
+    /** How far the grid reaches at least, in metres: storms stand out on the horizon from this far. */
+    public static final double CLOUD_REACH_M = 40_000;
     /** Ticks between grids. */
     private static final int EVERY = 100;
     /** Bounds of the radius a client may ask for (blocks). */
@@ -82,11 +85,13 @@ public final class WeatherGridService {
             FRESH.remove(id);
             BUSY.add(id);
             double px = p.getX(), pz = p.getZ();
+            int reach = (int) Math.min(MAX_RADIUS, Math.max(radius,
+                    Math.ceil(CLOUD_REACH_M / WeatherService.metresPerBlock())));
             float day = WeatherService.dayPhase(level);
             int sea = HeightConverter.seaLevel();
             WORKER.execute(() -> {
                 try {
-                    WeatherGridPayload grid = sample(px, pz, radius, tick, day, sea);
+                    WeatherGridPayload grid = sample(px, pz, reach, tick, day, sea);
                     server.execute(() -> {
                         BUSY.remove(id);
                         ServerPlayer now = server.getPlayerList().getPlayer(id);
@@ -109,6 +114,7 @@ public final class WeatherGridService {
         int oz = Math.floorDiv((int) Math.floor(z), cell) * cell - SIZE / 2 * cell;
         int n = SIZE * SIZE;
         byte[] cloud = new byte[n], rain = new byte[n], thunder = new byte[n], temp = new byte[n];
+        byte[] windU = new byte[n], windV = new byte[n];
         for (int j = 0; j < SIZE; j++) {
             double bz = oz + (j + 0.5) * cell;
             for (int i = 0; i < SIZE; i++) {
@@ -120,11 +126,13 @@ public final class WeatherGridService {
                 thunder[k] = unit(s.thunder());
                 float t = WeatherService.groundTemperature(bx, bz, s);
                 temp[k] = (byte) Math.max(0, Math.min(255, Math.round((t + 50f) * 2.55f)));
+                windU[k] = WeatherGridPayload.wind(s.windU());
+                windV[k] = WeatherGridPayload.wind(s.windV());
             }
         }
         float[] drift = WeatherService.driftBlocksPerTick(tick);
         return new WeatherGridPayload(tick, ox, oz, cell, SIZE, (float) WeatherService.metresPerBlock(), seaLevel,
-                drift[0], drift[1], cloud, rain, thunder, temp);
+                drift[0], drift[1], cloud, rain, thunder, temp, windU, windV);
     }
 
     private static byte unit(float v) {

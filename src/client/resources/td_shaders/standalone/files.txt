@@ -2,6 +2,8 @@
 shaders/block.properties
 shaders/composite.fsh
 shaders/composite.vsh
+shaders/composite1.fsh
+shaders/composite1.vsh
 shaders/dh_terrain.fsh
 shaders/dh_terrain.vsh
 shaders/dh_water.fsh
@@ -10,6 +12,7 @@ shaders/final.fsh
 shaders/final.vsh
 shaders/gbuffers_terrain.fsh
 shaders/gbuffers_terrain.vsh
+shaders/lib/depth.glsl
 shaders/lib/sway.glsl
 shaders/shaders.properties
 shaders/shadow.fsh

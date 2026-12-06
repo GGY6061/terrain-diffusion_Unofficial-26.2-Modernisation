@@ -7,6 +7,7 @@ import com.github.xandergos.terraindiffusionmc.weather.WeatherGridRequest;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import com.github.xandergos.terraindiffusionmc.client.map.WeatherMapLayers;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -79,6 +80,7 @@ public final class WeatherShaderBridge {
     /** Called once from the client entrypoint. */
     public static void init() {
         ClientPlayNetworking.registerGlobalReceiver(WeatherGridPayload.TYPE, (payload, context) -> {
+            if (WeatherMapLayers.wanted()) WeatherMapLayers.receive(payload);
             if (!wanted) return;
             GRID.receive(payload);
             ShaderPackSetup.worldScale(payload.metresPerBlock(), payload.seaLevel());
@@ -96,6 +98,7 @@ public final class WeatherShaderBridge {
 
     private static void reset() {
         GRID.clear();
+        WeatherMapLayers.clear();
         sentRadius = 0;
         groundMetres = Float.NaN;
     }
@@ -114,7 +117,8 @@ public final class WeatherShaderBridge {
             if (now != wanted && !now) GRID.clear();
             wanted = now;
             viewBlocks = renderDistanceBlocks(client);
-            request(wanted ? (int) Math.ceil(viewBlocks * 1.15 + 128) : 0);
+            // a map with weather layers wants the grid too (the server sends at least its usual reach)
+            request(wanted ? (int) Math.ceil(viewBlocks * 1.15 + 128) : (WeatherMapLayers.wanted() ? 128 : 0));
         }
         if (!wanted) return;
         if (!client.isPaused()) {

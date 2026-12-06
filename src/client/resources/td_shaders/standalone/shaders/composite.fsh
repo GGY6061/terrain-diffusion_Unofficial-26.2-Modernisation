@@ -1,64 +1,45 @@
 #version 330 compatibility
 
 /*
-    The regional weather over the finished scene: clouds, storm cells with their anvils and shelf
-    clouds, and rain shafts, raymarched from the eye to the terrain (vanilla or Distant Horizons
-    depth) or to the edge of the drawn world, into which they fade.
+    The regional weather: clouds, storm cells with their anvils and shelf clouds, and rain shafts,
+    raymarched from the eye to the terrain (vanilla or Distant Horizons depth) or to the edge of
+    the drawn world, into which they fade. Drawn at half resolution into colortex1 (light
+    scattered towards the eye, and what lets through of the scene behind); composite1 smooths it
+    and lays it over the scene.
 */
 
 #include "/include/td/td_weather.glsl"
+#include "/lib/depth.glsl"
 
 const int shadowMapResolution = 2048;
 const float shadowDistance = 128.0;
 const float sunPathRotation = -25.0;
 
-uniform sampler2D colortex0;
-uniform sampler2D depthtex0;
-uniform mat4 gbufferProjectionInverse;
+/*
+const int colortex1Format = RGBA16F;
+const vec4 colortex1ClearColor = vec4(0.0, 0.0, 0.0, 1.0);
+*/
+
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
 uniform vec3 sunPosition;
 uniform vec3 shadowLightPosition;
 uniform vec3 skyColor;
 uniform float rainStrength;
-uniform int frameCounter;
-
-#ifdef DISTANT_HORIZONS
-uniform sampler2D dhDepthTex0;
-uniform mat4 dhProjectionInverse;
-#endif
 
 in vec2 texcoord;
 
-/* RENDERTARGETS: 0 */
-layout(location = 0) out vec4 color;
-
-vec3 unproject(mat4 projectionInverse, float depth) {
-    vec4 v = projectionInverse * vec4(vec3(texcoord, depth) * 2.0 - 1.0, 1.0);
-    return v.xyz / v.w;
-}
+/* RENDERTARGETS: 1 */
+layout(location = 0) out vec4 clouds;
 
 void main() {
-    vec3 scene = texture(colortex0, texcoord).rgb;
     if (!td_active()) {
-        color = vec4(scene, 1.0);
+        clouds = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
 
-    // how far the terrain is along this pixel (negative: open sky)
-    float depth = texture(depthtex0, texcoord).r;
-    vec3 viewPos = unproject(gbufferProjectionInverse, depth);
-    float terrain = depth < 1.0 ? length(viewPos) : -1.0;
-#ifdef DISTANT_HORIZONS
-    if (depth >= 1.0) {
-        float dhDepth = texture(dhDepthTex0, texcoord).r;
-        if (dhDepth < 1.0) {
-            viewPos = unproject(dhProjectionInverse, dhDepth);
-            terrain = length(viewPos);
-        }
-    }
-#endif
-
+    vec3 viewPos;
+    float terrain = td_scene_distance(texcoord, viewPos);
     vec3 dir = normalize(mat3(gbufferModelViewInverse) * viewPos);
     vec3 origin = cameraPosition + gbufferModelViewInverse[3].xyz;
 
@@ -71,8 +52,10 @@ void main() {
     vec3 lightColor = mix(moon, sun, day) * (1.0 - 0.5 * rainStrength) * 12.566;
     vec3 sky = mix(vec3(0.02, 0.025, 0.045), max(skyColor, vec3(0.08)) * 0.9 + 0.12, day) * 12.566;
 
-    float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + 0.618034 * float(frameCounter % 64));
+    // random start offsets, fixed per pixel (no flicker without temporal smoothing): far, long steps
+    // then show as fine grain, which composite1 blurs away, instead of a regular pattern
+    float dither = td_hash(ivec3(gl_FragCoord.xy, 11));
 
-    TdClouds clouds = td_march(origin, dir, terrain, lightDir, lightColor, sky, 0.0, dither, 40);
-    color = vec4(scene * clouds.transmittance + clouds.scattering, 1.0);
+    TdClouds c = td_march(origin, dir, terrain, lightDir, lightColor, sky, 0.0, dither, 64);
+    clouds = vec4(c.scattering, c.transmittance);
 }

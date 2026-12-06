@@ -257,13 +257,15 @@ final class ClientWeatherGrid {
 
     // --- lightning ------------------------------------------------------------------------------
 
-    /** Lightning in the thunderstorms of the grid: now and then a flash in a cell, weighted by thunder². */
+    /** Lightning in the thunderstorms of the grid: now and then a flash in a cell, weighted by thunder² and area. */
     private void lightning(long gameTime) {
         if (gameTime - flashStart < 14) return;   // one flash at a time
         Grid g = grid;
         float total = 0f;
         for (float th : g.thunder) if (th > 0.25f) total += th * th;
-        if (total <= 0f || random.nextFloat() >= Math.min(0.35f, total * 0.0016f)) return;
+        // flashes per tick: about 2e-4 per km² of thunderstorm (a few a minute from one storm cell)
+        float cellKm = g.cell * g.metresPerBlock / 1000f;
+        if (total <= 0f || random.nextFloat() >= Math.min(0.35f, total * cellKm * cellKm * 2e-4f)) return;
         float pick = random.nextFloat() * total;
         int k = 0;
         for (; k < g.thunder.length; k++) {

@@ -37,7 +37,7 @@ import java.util.zip.ZipOutputStream;
  */
 public final class ShaderPackInstaller {
     /** Bumped whenever the patch or the bundled shaders change, so copies are rewritten. */
-    static final String VERSION = "1";
+    static final String VERSION = "3";
     static final String STANDALONE_NAME = "Terrain Diffusion Weather (standalone).zip";
     static final String SUFFIX = " + TD Weather.zip";
     private static final String MARKER = "shaders/td_weather_patch.txt";
@@ -169,7 +169,7 @@ public final class ShaderPackInstaller {
                         + "    const float wind_angle = 30.0 * degree;\n"))));
         patches.add(new Patch("clouds to the edge of the drawn world", List.of(new Edit("shaders/include/sky/clouds/cumulus.glsl",
                 "    const float max_ray_length = 2e4;\n",
-                "    float max_ray_length = td_active() ? max(2e4, 1.1 * td_horizon() * CLOUDS_SCALE) : 2e4; " + tag))));
+                "    float max_ray_length = td_active() ? max(2e4, td_cloud_reach() * CLOUDS_SCALE) : 2e4; " + tag))));
         // the world's scale and sea level as Photon's defaults (both stay options in its menu)
         String scale = String.format(Locale.ROOT, "%.1f", Math.max(1f, Math.min(60f, metresPerBlock)));
         String sea = String.format(Locale.ROOT, "%.1f", (float) seaLevel);

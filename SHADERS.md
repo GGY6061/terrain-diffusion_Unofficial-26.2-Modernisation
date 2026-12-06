@@ -77,7 +77,7 @@ mod the uniforms are 0 and `td_active()` is false, so your pack keeps its own we
 
 ### The texture
 
-`uniform sampler2D uWeatherGridTex` — RGBA32F, one texel per grid cell (64 × 64), linear filtering:
+`uniform sampler2D uWeatherGridTex` — RGBA32F, one texel per grid cell (128 × 128), linear filtering:
 
 | Channel | Meaning |
 | --- | --- |
@@ -88,7 +88,8 @@ mod the uniforms are 0 and `td_active()` is false, so your pack keeps its own we
 
 It covers the square from `uWeatherGridOriginXZ` to `uWeatherGridOriginXZ + uWeatherGridWorldSize`
 (world block coordinates), moves with the weather between updates and blends into each new grid over
-two seconds. It reaches a little beyond `uDhRenderDistanceBlocks`; fade out towards its edge.
+two seconds. It reaches at least 40 km from the player (further if the world is drawn further), so
+distant storms stand on the horizon; fade out towards its edge (`td_grid_weight`, `td_cloud_reach`).
 
 ### Uniforms
 
@@ -125,5 +126,10 @@ All positions are world block coordinates, all heights block y.
 | `td_ambient_dim(xz)`, `td_ambient_dim_here()` | how much the sky's light is dimmed under the clouds |
 | `td_wind_displacement(p, exposure, tall_top)` | sway of a plant or leaf vertex; call it with the same inputs in `gbuffers_terrain` and `shadow` |
 
-The standalone pack (`gbuffers_terrain`, `shadow`, `dh_terrain`, `composite`) shows each of these in
-use.
+The standalone pack (`gbuffers_terrain`, `shadow`, `dh_terrain`, `composite`, `composite1`) shows each
+of these in use. It raymarches the clouds at half resolution into `colortex1` (`composite`) and lays
+them over the scene with a depth-aware 3 × 3 blur (`composite1`), which costs about a quarter of a
+full-resolution march and hides the dither.
+
+Declare the sampler in any program that reads it; the mod binds the texture to every program that
+declares `uWeatherGridTex`.

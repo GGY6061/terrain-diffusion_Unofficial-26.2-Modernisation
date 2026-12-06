@@ -15,7 +15,8 @@
         B  rain or snow reaching the ground (rain shafts), 0..1
         A  air temperature at the ground, (degC + 40) / 80; below 0.5 it is freezing
     It covers the square from uWeatherGridOriginXZ to uWeatherGridOriginXZ + uWeatherGridWorldSize
-    and moves with the weather. It reaches a little beyond uDhRenderDistanceBlocks.
+    and moves with the weather. It reaches beyond uDhRenderDistanceBlocks, and at least 40 km:
+    clouds and storms stay in sight far beyond the drawn terrain.
 
     This file is part of the Terrain Diffusion mod (MIT licence).
 */
@@ -59,6 +60,10 @@ float td_horizon_fade(float horizontal_distance) {
     float d = td_horizon();
     return 1.0 - smoothstep(0.8 * d, 1.1 * d, horizontal_distance);
 }
+
+// How far the clouds reach (blocks): to the grid's edge, where they fade out, and at least as far
+// as the drawn world.
+float td_cloud_reach() { return max(td_horizon(), td_active() ? 0.5 * uWeatherGridWorldSize : 0.0); }
 
 vec2 td_grid_uv(vec2 xz) { return (xz - uWeatherGridOriginXZ) / max(uWeatherGridWorldSize, 1.0); }
 
@@ -158,18 +163,26 @@ vec2 td_density(vec3 p, float deep_only, float detail) {
     vec2 wind = td_wind_dir();
     float cloud = 0.0, rain = 0.0;
 
-    // the cloud itself: a flat base, billowing up to its top; storms tower and narrow
+    // the cloud itself: a flat base, billowing up to a rounded top; storms tower and bulge
     float deep = smoothstep(0.12, 0.3, w.g);
     float storm = smoothstep(0.35, 0.7, w.g);
     float keep = mix(1.0, deep, deep_only);
     float top = w.g * span;
     if (z > 0.0 && z < top && w.r * keep > 0.01) {
         float h = z / max(top, 1.0);
-        float profile = smoothstep(0.0, 0.03, h) * (1.0 - smoothstep(0.55, 1.0, h) * (0.55 + 0.35 * storm));
+        float profile = smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(mix(0.4, 0.65, storm), 1.0, h));
         vec3 m = vec3(q.x, p.y, q.y) * mpb;     // metres
-        float n = td_fbm(m / mix(1100.0, 2600.0, storm), detail);
-        float d = w.r * profile * 1.5 - n * (0.75 - 0.3 * storm) * (0.7 + 0.6 * h);
-        cloud = td_saturate(d) * keep;
+        // cells a few kilometres across (bigger for storms), changing shape with height
+        float n = td_noise(m / mix(2200.0, 4500.0, storm));
+        float d = w.r * profile * 1.6 - n * (0.8 - 0.3 * storm) - 0.12 * (1.0 - w.r);
+        if (d > -0.3) {
+            // billows: cauliflower edges, eaten away most where the cloud is thin
+            float b = detail > 0.5
+                ? td_noise(m / 650.0 + 13.7) * 0.6 + td_noise(m / 240.0 + 41.3) * 0.28 + td_noise(m / 90.0 + 7.1) * 0.12
+                : 0.5;
+            d -= (b - 0.25) * 0.5 * (1.0 - td_saturate(d * 1.4));
+        }
+        cloud = td_saturate(d * 1.6) * keep;
     }
 
     // the anvil: blown downwind from a storm's top, just under the tropopause
@@ -310,15 +323,16 @@ TdClouds td_march(vec3 origin, vec3 dir, float max_distance, vec3 light_dir, vec
         return r;
     }
     float horizontal = length(dir.xz);
-    t1 = min(t1, 1.1 * td_horizon() / max(horizontal, 1e-3));
+    t1 = min(t1, td_cloud_reach() / max(horizontal, 1e-3));
     if (max_distance >= 0.0) t1 = min(t1, max_distance);
     if (t1 <= t0) return r;
 
     float cos_theta = dot(dir, light_dir);
     float phase = mix(td_hg(cos_theta, 0.65), td_hg(cos_theta, -0.2), 0.3);
+    const float ISO = 0.0795775;   // 1 / 4 pi
+    float phase1 = mix(phase, ISO, 0.5);
     vec3 flash_color = vec3(0.75, 0.8, 1.0) * 60.0 * uLightningFlashIntensity;
     float day = smoothstep(-0.05, 0.1, light_dir.y);
-    vec3 up = vec3(0.0, 1.0, 0.0);
     float weight = 0.0, weighted = 0.0;
 
     for (int i = 0; i < steps; i++) {
@@ -328,11 +342,12 @@ TdClouds td_march(vec3 origin, vec3 dir, float max_distance, vec3 light_dir, vec
         float dt = tb - ta;
         if (dt <= 0.0) continue;
         vec3 p = origin + dir * ta;
-        float detail = ta * horizontal < 0.35 * td_horizon() ? 1.0 : 0.0;
+        float metres = ta * mpb;
+        float detail = metres < 9000.0 ? 1.0 : 0.0;
         vec2 d = td_density(p, deep_only, detail);
         if (d.x + d.y < 1e-3) continue;
-        d *= td_horizon_fade(ta * horizontal);
-        float celsius = td_celsius(td_sample(p.xz));
+        vec4 w = td_sample(p.xz);
+        float celsius = td_celsius(w);
         float sigma = td_extinction(d, celsius);
         float step_t = exp(-sigma * dt);
 
@@ -344,19 +359,23 @@ TdClouds td_march(vec3 origin, vec3 dir, float max_distance, vec3 light_dir, vec
             along += seg;
             seg *= 3.0;
         }
-        // skylight from above
-        float od_up = td_extinction(td_density(p + up * (300.0 / mpb), deep_only, 0.0), celsius) * (600.0 / mpb);
-        float light_t = exp(-od) + 0.3 * exp(-0.25 * od);      // with multiple scattering
-        float sky_t = exp(-0.5 * od_up);
+        // light scattered many times inside the cloud still gets through (octaves of ever weaker
+        // extinction, ever less directional)
+        float sun = exp(-od) * phase + 0.5 * exp(-0.3 * od) * phase1 + 0.25 * exp(-0.09 * od) * ISO;
+        // skylight: dimmed by all the cloud overhead, so storm bases and their rain are dark
+        float above = max(td_cloud_top(w) - p.y, 0.0) * mpb * w.r;
+        float sky_t = 0.12 + 0.88 * exp(-above * 0.00035);
         float rain_share = d.y / max(d.x + d.y, 1e-4);
         float albedo = mix(0.98, 0.7, rain_share);
-        vec3 s = light_color * (light_t * phase * day) + sky_color * (sky_t * 0.0795775);
+        vec3 s = light_color * (sun * day) + sky_color * (sky_t * ISO);
         float flash = exp(-length((p - uLightningFlashPos) * mpb) / 3500.0);
-        s += flash_color * flash * 0.0795775;
+        s += flash_color * flash * ISO;
         s *= albedo;
+        // far clouds fade into the haze of the sky
+        s = mix(s, sky_color * ISO, 1.0 - exp(-metres / 60000.0));
 
         r.scattering += r.transmittance * (1.0 - step_t) * s;
-        r.ambient += r.transmittance * (1.0 - step_t) * sky_t * 0.0795775;
+        r.ambient += r.transmittance * (1.0 - step_t) * sky_t * ISO;
         float hit = r.transmittance * (1.0 - step_t);
         weighted += hit * ta;
         weight += hit;
