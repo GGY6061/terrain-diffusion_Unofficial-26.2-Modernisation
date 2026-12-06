@@ -21,9 +21,13 @@ float clouds_cumulus_local_coverage(vec2 pos) {
     vec2 shape_pos = (world_xz - uCloudDriftXZ) * CLOUDS_SCALE;
     float shape = texture(noisetex, (0.000027 / CLOUDS_CUMULUS_SIZE) * shape_pos).w;
 
-    float cover = clamp(w.r * 1.15, 0.0, 1.0);
-    float ours = linear_step(1.0 - cover, 1.0, shape);
-    ours = mix(ours, cover, 0.8 * smoothstep(0.6, 0.95, cover));   // overcast: a closed deck
+    // as much of the sky covered as the weather says (scattered, broken, overcast; not all or
+    // nothing): the shape noise (about normal, mean 0.535, sd 0.086) made about uniform, then
+    // the cloud where it stands in the top `cover` of it, from 0.3 at its edge (about where
+    // Photon's billows leave anything) to solid inside
+    float cover = clamp(w.r, 0.0, 1.0);
+    float u = 1.0 / (1.0 + exp((0.535 - shape) / 0.0474));
+    float ours = clamp((u - (1.0 - cover)) / 0.35 + 0.3, 0.0, 1.0) * step(0.005, cover);
 
     return mix(photon, ours, weight);
 }

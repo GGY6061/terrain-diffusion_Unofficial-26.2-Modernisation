@@ -721,8 +721,11 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
                    td_saturate(2.0 * cl + 0.05 + 0.4 * tower + 0.45 * gather),
                    vec2(0.18, 0.58), vec2(0.3, 1.0), vec3(0.45, 1.05, mix(1.0, 2.6, grow)), 3,
                    depth, strength, storm, spread, bulge, sdir, stretch, mix(1.2, 2.6, fk), best);
+        // (the large ones follow the weather's cover, swung, but not where rows and rings only
+        // gather it: there the walls are of middling clouds, the biggest where cells meet)
+        float cw = cl / max(org.x, 1.0);
         td_cu_size(qs, z, 9000.0, mat2(0.2963, 0.9551, -0.9551, 0.2963), 3,
-                   td_saturate(1.6 * cl - 0.35 + 0.25 * storm + 0.5 * org.w) * max(large, smoothstep(0.35, 0.8, cl)),
+                   td_saturate(1.6 * cw - 0.35 + 0.25 * storm + 0.5 * org.w) * max(large, smoothstep(0.35, 0.8, cw)),
                    vec2(0.22, 0.6), vec2(0.6, 1.0), vec3(0.5, 1.2, mix(1.0, 2.6, grow)), 4,
                    depth, strength, storm, spread, bulge, sdir, stretch * 0.5, mix(1.0, 1.5, fk), best);
     }
@@ -783,9 +786,14 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
     td_inscatter = 1.0;
     if (cover < 0.01) return 0.0;
     float base = td_base_m();
-    float depth = max(w.g * (td_tropo_m() - base), 150.0);
+    float span = td_tropo_m() - base;
+    float depth = max(w.g * span, 150.0);
+    // a storm's trunk stands to the tropopause wherever the tops pass its threshold (the grid's tops
+    // fall off round a storm over a cell or two: on the coarse far page that would round the
+    // tower off into a cone well under its anvil)
+    float tdepth = w.g > 0.5 ? span * mix(w.g, 0.97, smoothstep(0.56, 0.7, w.g)) : depth;
     float z = hm - base;
-    if (z < 0.0 || z > depth) return 0.0;
+    if (z < 0.0 || z > max(depth, tdepth)) return 0.0;
     float h = z / depth;
     float form = l.r;
     float tower = smoothstep(0.25, 0.6, w.g);       // vertical growth: congestus and cumulonimbus
@@ -793,6 +801,11 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
     float heaped = max(1.0 - smoothstep(0.2, 0.55, form), tower);
     float st = smoothstep(0.6, 0.92, form) * (1.0 - tower);   // a smooth sheet
     float sc = max(0.0, 1.0 - heaped - st);                   // a lumpy layer between
+    // the cover is shared between the heaps and the layer, each at full density where it is: as
+    // the form turns from heaps to a layer, the layer's cells come in among fewer heaps (broken
+    // cloud), and neither fades into a veil over the whole sky
+    float c_h = cover * heaped;
+    float c_l = heaped < 0.999 ? td_saturate(1.0 - (1.0 - cover) / max(1.0 - c_h, 1e-3)) : 0.0;
 
     // streets, open cells, lee waves
     vec4 org = vec4(1.0, 1.0, 0.0, 0.0);
@@ -816,35 +829,40 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
             float e = 700.0 / td_mpb();
             vec2 gr = vec2(td_sample(xz + vec2(e, 0.0)).g, td_sample(xz + vec2(0.0, e)).g) - w.g;
             float slope = max(length(gr) / 700.0, 1.5e-5);                 // per metre
-            float thr = 0.62 - 0.08 * smoothstep(0.55, 0.9, z / (td_tropo_m() - base));
-            trunk = vec2(min((w.g - thr) / slope, depth - z), h);
+            float thr = 0.62 - 0.08 * smoothstep(0.55, 0.9, z / span);
+            trunk = vec2(min((w.g - thr) / slope, max(depth, tdepth) - z), z / max(depth, tdepth));
             float near_t = smoothstep(0.0, 0.25, w.g + slope * 3000.0 - thr) * (1.0 - smoothstep(thr - 0.04, thr, w.g));
             cdepth = depth * (1.0 - 0.55 * near_t);
         }
-        d = td_convective(q, z, cdepth, cover, tower, storm, detail, org, td_dir_of(wind), trunk) * heaped;
+        d = td_convective(q, z, cdepth, c_h, tower, storm, detail, org, td_dir_of(wind), trunk);
     }
     float ins = td_inscatter;
-    if (sc + st > 0.01) {
-        float lc = min(cover * org.y, 1.0);
+    if (sc + st > 0.01 && c_l > 0.005) {
+        float lc = min(c_l * org.y, 1.0);
         float shape = 0.0;
         float mid = 1.0;
         if (sc > 0.01) {
             // closed cells: rounded cells 1 to 3 km across, domed, some thicker than others, with
-            // thin clear seams between (wider and more of them where the cover is less)
-            // (over tens of kilometres the seams open and close: here a solid deck with only
-            // darker seams, there cells standing apart)
+            // thin clear seams between (wider where the cover is less); as many of them as the
+            // cover asks for, the rest of the sky clear
+            // (over tens of kilometres the seams open and close, and the cover swings: here a solid
+            // deck with only darker seams, there cells standing apart, or none)
             vec2 bend = td_noise2x2(q / 6000.0, 21) - 0.5;
             float open_m = smoothstep(0.25, 0.75, td_noise2(mat2(0.8, 0.6, -0.6, 0.8) * q / 17000.0, 23) * 0.7
                                                 + td_noise2(mat2(0.28, -0.96, 0.96, 0.28) * q / 7000.0, 24) * 0.3);
             // lumpy, wavy walls (leaning with height), and lumps on the tops
             vec4 sw = td_shape(vec3(q.x, z * 0.6, q.y) / 3800.0 + 0.19);
             vec4 c = td_cells(q / 1900.0 + bend * 0.6 + (sw.gb - 0.5) * 0.45, 22, 0.8);
-            float gap = mix(0.2, 0.04, td_saturate(lc * 1.15)) * (1.0 + 0.6 * bend.x) * mix(0.3, 1.5, open_m);
+            float gap = mix(0.2, -0.04, td_saturate((lc - 0.15) * 1.25)) * (1.0 + 0.6 * bend.x) * mix(0.3, 1.5, open_m);
             // rounded cells, thinning towards the walls between them and into the corners
             mid = min(smoothstep(gap, gap + 0.45, c.y), smoothstep(1.05, 0.35, c.x));
             // each a pillow, round in section: thickest in its middle, some higher than others
             float vv = 2.0 * td_saturate(h / (mix(0.6, 1.0, c.w) * (0.8 + 0.4 * sw.r))) - 1.0;
             float cell = max(smoothstep(0.0, 0.15, mid - 0.8 * vv * vv), 0.55 * (1.0 - open_m) * (1.0 - vv * vv));
+            // (each cell there or not by its own hash: as many as the local cover asks for, a
+            // little more where the seams close)
+            float lcm = td_saturate(lc + (0.5 - open_m) * 0.9 * min(lc, 1.0 - lc));
+            cell *= smoothstep(c.w - 0.1, c.w + 0.1, 1.5 * lcm + 0.1);
             shape = cell * sc;
         }
         if (st > 0.01) {
@@ -853,16 +871,19 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
         }
         shape /= max(sc + st, 1e-3);
         float bottom = smoothstep(0.0, mix(0.06, 0.18, st), h);
-        float layer = td_saturate(td_remap(shape * bottom, 1.0 - lc, 1.0, 0.0, 1.0)) * lc;
+        // (the cells fill their share of the sky by their number; the sheet by how much of it
+        // stands above the threshold)
+        float thr = mix(0.2, 1.0 - lc, st / max(sc + st, 1e-3));
+        float layer = td_saturate(td_remap(shape * bottom, thr, 1.0, 0.0, 1.0)) * mix(0.6, 1.0, lc);
         if (layer > 0.0 && detail > 0.0) {
             vec4 dt = td_detail_noise(vec3(q.x, z, q.y) / mix(1100.0, 3600.0, st));
             float fbm = dt.r * 0.625 + dt.g * 0.25 + dt.b * 0.125;
             float erode = mix(fbm, 1.0 - fbm, td_saturate(h * 7.0));
             layer = td_saturate(td_remap(layer, erode * mix(0.4, 0.16, st) * detail, 1.0, 0.0, 1.0));
         }
-        d = max(d, layer * (sc + st));
         float lit = pow(td_saturate(td_remap(h, 0.0, 0.3, 0.35, 1.0)), 0.8) * mix(0.75, 1.0, mid);
-        ins = mix(ins, lit, (sc + st) / (sc + st + heaped));
+        ins = mix(ins, lit, layer / max(layer + d, 1e-4));
+        d = max(d, layer);
     }
     td_inscatter = ins;
     return d;
@@ -920,6 +941,8 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
             float aa = a * (0.5 + 1.0 * fib);
             float aw = smoothstep(0.03, 1.0, aa);
             float thick = mix(250.0, 0.42 * span, aw * aw) * (0.8 + 0.4 * f1.g);
+            // (over the storm's trunk it reaches down to meet it: the tower spreads into it)
+            thick = max(thick, 0.36 * span * core);
             float v = (span - z) / max(thick, 1.0);           // 0 at the top, 1 at the underside
             float profile = smoothstep(-0.12, 0.04, v) * (1.0 - smoothstep(0.72, 1.0 + 0.2 * (f2.a - 0.5), v));
             float dens = smoothstep(0.03, 0.5, aa) * profile;
@@ -1396,7 +1419,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
     for (int i = 0; i < 400; i++) {
         if (i >= max_iter || t >= t1 || r.transmittance < 0.01) break;
         float coarse = max(2.0 * sqrt(span_t * max(t - t0, fine_min)) / float(steps), fine_min);
-        float fine_dt = min(coarse, max(t * 0.006, 1.6 * fine_min));
+        float fine_dt = min(coarse, max(t * 0.0075, 1.6 * fine_min));
         float dt = fine ? fine_dt : coarse;
         float ta = t;
         // the middle and high layers, in their turn along the ray
@@ -1455,7 +1478,9 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
         float od = 0.0, seg = 30.0, along = 0.0;
         float saved_lod = td_lod;
         td_lod = max(td_lod, 1.0);
-        int merge = min(int(clamp(log2(metres / 6000.0) + 1.0, 0.0, 3.0)), max(light_steps - 2, 0));
+        // (and one more where little of what lies behind still shows through)
+        int merge = min(int(clamp(log2(metres / 6000.0) + 1.0, 0.0, 3.0)) + (r.transmittance < 0.3 ? 1 : 0),
+                        max(light_steps - 2, 0));
         seg *= pow(2.2, float(merge));
         int detail_steps = (light_steps >= 6 ? 3 : (light_steps >= 4 ? 2 : 1)) - merge;
         for (int j = 0; j < 8; j++) {
@@ -1485,7 +1510,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
             float ang = dither * 6.2832 + float(i) * 2.39996;
             vec2 o = vec2(cos(ang), sin(ang)) * 0.6 / mpb;
             // (far away the nearest sample merges into the next)
-            float o1 = metres < 12000.0 ? td_density(p + vec3(o.x * 180.0, 180.0 / mpb, o.y * 180.0), deep_only, 0.0).x : -1.0;
+            float o1 = metres < 12000.0 && r.transmittance > 0.3 ? td_density(p + vec3(o.x * 180.0, 180.0 / mpb, o.y * 180.0), deep_only, 0.0).x : -1.0;
             float o2 = td_density(p + vec3(-o.y * 600.0, 600.0 / mpb, o.x * 600.0), deep_only, 0.0).x;
             occ = (o1 < 0.0 ? o2 * 600.0 : o1 * 180.0 + o2 * 420.0)
                 + td_density(p + vec3(-o.x * 1600.0, 1600.0 / mpb, -o.y * 1600.0), deep_only, 0.0).x * 1000.0;
