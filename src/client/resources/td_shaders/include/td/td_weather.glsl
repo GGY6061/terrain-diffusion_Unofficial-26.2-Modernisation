@@ -542,11 +542,11 @@ vec4 td_organise(vec2 q, vec2 qg, vec4 o, vec2 wind, float depth, float base) {
 // --- heaped cloud ---------------------------------------------------------------------------
 
 // How far inside a rounded column a point is (in radii R of its cloud; < 0 outside), dm metres
-// from the cloud's middle, z above its base: the column stands at c, rk wide, and tops out at tk
-// in a dome vk tall.
+// from the cloud's middle, z above its base: the column stands at c, rk wide (a little wider low
+// down, narrower high up), and tops out at tk in a dome vk tall.
 float td_column(vec2 dm, float z, vec2 c, float rk, float tk, float vk, float R) {
     float dz = max(z - tk + vk, 0.0) / vk;
-    vec2 dc = (dm - c) / rk;
+    vec2 dc = (dm - c) / (rk * (1.15 - 0.3 * min(z / tk, 1.0)));
     return (1.0 - sqrt(dot(dc, dc) + dz * dz)) * min(rk, vk) / R;
 }
 
@@ -609,7 +609,7 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, float presence, ve
             vec2 c = (th.xy - 0.5) * (R * mix(1.2, 0.3, lead));
             float rk = R * mix(mix(0.3, 0.55, th.z), mix(0.62, 0.8, th.z), lead);
             float tk = top * mix(mix(0.45, 0.9, th.w), 1.0, lead);
-            float vk = min(rk * mix(0.75, 1.15, th.y), 0.65 * tk);
+            float vk = min(rk * mix(0.85, 1.25, th.y), 0.75 * tk);
             g = max(g, td_column(dm, z, c, rk, tk, vk, R));
         }
         // the base: the condensation level, a little higher under some clouds
