@@ -58,8 +58,12 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(WeatherPayload.TYPE, (payload, context) -> ClientWeather.receive(payload));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level != null && !client.isPaused()) ClientWeather.tick();
+            WindSoundHandler.tick(client);   // the wind heard where the player stands
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientWeather.reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            ClientWeather.reset();
+            WindSoundHandler.reset();
+        });
 
         // the weather display left of the hotbar, its settings, and keys for both (unbound by default)
         ClientSettings.load();

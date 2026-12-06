@@ -19,8 +19,8 @@ public final class ClientWeather {
     private static int sinceReport = Integer.MAX_VALUE;
     private static float targetRain, targetThunder, targetCloud, targetShift, targetU, targetV;
     private static float rain, oRain, thunder, oThunder, cloud, shift, windU, windV;
-    private static float targetLocalU, targetLocalV, targetGust, targetTemp, targetHumidity;
-    private static float localU, localV, gustiness, temperature, humidity;
+    private static float targetLocalU, targetLocalV, targetGust, targetTemp, targetHumidity, targetElevation;
+    private static float localU, localV, gustiness, temperature, humidity, elevation;
     /** The wind now, gusts included (m/s, x east, z south), and the strongest of the last ten seconds. */
     private static float gustU, gustV, oGustU, oGustV, peak;
     private static final float[] RECENT = new float[200];
@@ -59,6 +59,7 @@ public final class ClientWeather {
         targetGust = p.gustiness();
         targetTemp = p.temperature();
         targetHumidity = p.humidity();
+        targetElevation = p.elevation();
         if (!active()) {   // first report: start where the weather is, not from nothing
             rain = oRain = targetRain;
             thunder = oThunder = targetThunder;
@@ -71,6 +72,7 @@ public final class ClientWeather {
             gustiness = targetGust;
             temperature = targetTemp;
             humidity = targetHumidity;
+            elevation = targetElevation;
             java.util.Arrays.fill(RECENT, 0f);
         }
         sinceReport = 0;
@@ -96,6 +98,7 @@ public final class ClientWeather {
         gustiness += (targetGust - gustiness) * 0.05f;
         temperature += (targetTemp - temperature) * 0.03f;
         humidity += (targetHumidity - humidity) * 0.03f;
+        elevation += (targetElevation - elevation) * 0.05f;
         ticks++;
         gusts();
         // clouds drift with the wind
@@ -147,8 +150,8 @@ public final class ClientWeather {
         sinceReport = Integer.MAX_VALUE;
         rain = oRain = thunder = oThunder = cloud = shift = windU = windV = 0f;
         targetRain = targetThunder = targetCloud = targetShift = targetU = targetV = 0f;
-        targetLocalU = targetLocalV = targetGust = targetTemp = targetHumidity = 0f;
-        localU = localV = gustiness = temperature = humidity = 0f;
+        targetLocalU = targetLocalV = targetGust = targetTemp = targetHumidity = targetElevation = 0f;
+        localU = localV = gustiness = temperature = humidity = elevation = 0f;
         gustU = gustV = oGustU = oGustV = peak = 0f;
         java.util.Arrays.fill(RECENT, 0f);
         cloudX = cloudZ = oCloudX = oCloudZ = 0;
@@ -177,6 +180,16 @@ public final class ClientWeather {
     /** The mean wind where the player stands (m/s). */
     public static float meanWindSpeed() {
         return (float) Math.hypot(localU, localV);
+    }
+
+    /** Spread of gusts and lulls relative to the mean wind where the player stands. */
+    public static float gustiness() {
+        return gustiness;
+    }
+
+    /** Height of the player's eye above sea level (m), as the server last reported it. */
+    public static float elevation() {
+        return elevation;
     }
 
     /** The strongest gust of the last ten seconds (m/s). */

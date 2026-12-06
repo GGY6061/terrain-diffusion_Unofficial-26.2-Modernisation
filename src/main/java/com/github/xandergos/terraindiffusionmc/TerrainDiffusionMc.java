@@ -21,6 +21,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherPayload;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherService;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherSounds;
 import com.github.xandergos.terraindiffusionmc.world.RiverWater;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.Registry;
@@ -67,6 +68,7 @@ public class TerrainDiffusionMc implements ModInitializer {
         });
 
         PayloadTypeRegistry.clientboundPlay().register(WeatherPayload.TYPE, WeatherPayload.CODEC);
+        WeatherSounds.register();
 
         ServerLevelEvents.LOAD.register((server, world) -> {
             if (world.dimension() == Level.OVERWORLD) {

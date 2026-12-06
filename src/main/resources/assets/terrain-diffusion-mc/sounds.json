@@ -1,0 +1,29 @@
+{
+  "weather.wind.breeze": {
+    "sounds": [{"name": "terrain-diffusion-mc:weather/wind_breeze", "preload": true}]
+  },
+  "weather.wind.moderate": {
+    "sounds": [{"name": "terrain-diffusion-mc:weather/wind_moderate", "preload": true}]
+  },
+  "weather.wind.strong": {
+    "sounds": [{"name": "terrain-diffusion-mc:weather/wind_strong", "preload": true}]
+  },
+  "weather.wind.gale": {
+    "subtitle": "subtitles.terrain-diffusion-mc.weather.wind.gale",
+    "sounds": [{"name": "terrain-diffusion-mc:weather/wind_gale", "preload": true}]
+  },
+  "weather.wind.gust": {
+    "subtitle": "subtitles.terrain-diffusion-mc.weather.wind.gust",
+    "sounds": [{"name": "terrain-diffusion-mc:weather/wind_gust_swell", "preload": true}]
+  },
+  "weather.wind.leaves": {
+    "sounds": [{"name": "terrain-diffusion-mc:weather/leaves_rustle", "preload": true}]
+  },
+  "weather.wind.grass": {
+    "sounds": [{"name": "terrain-diffusion-mc:weather/grass_whistle", "preload": true}]
+  },
+  "weather.wind.sand": {
+    "subtitle": "subtitles.terrain-diffusion-mc.weather.wind.sand",
+    "sounds": [{"name": "terrain-diffusion-mc:weather/sand_hiss", "preload": true}]
+  }
+}

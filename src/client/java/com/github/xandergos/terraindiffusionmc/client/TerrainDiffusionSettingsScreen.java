@@ -8,7 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * Terrain Diffusion's settings for this game: the weather display. Opened from Mod Menu (when
+ * Terrain Diffusion's settings for this game: the weather display and the wind sounds. Opened from Mod Menu (when
  * installed) or with its key (Options, Controls, Key Binds, Terrain Diffusion). Changes are saved
  * at once.
  */
@@ -25,7 +25,7 @@ public final class TerrainDiffusionSettingsScreen extends Screen {
     @Override
     protected void init() {
         int x = this.width / 2 - W / 2;
-        int y = Math.max(30, this.height / 2 - 2 * STEP - 10);
+        int y = Math.max(30, this.height / 2 - 5 * STEP / 2 - 10);
         int titleW = this.font.width(this.title);
         this.addRenderableWidget(new StringWidget(this.width / 2 - titleW / 2, y - 20, titleW, 9, this.title, this.font));
 
@@ -56,8 +56,14 @@ public final class TerrainDiffusionSettingsScreen extends Screen {
         arrow.setTooltip(Tooltip.create(Component.translatable("terrain-diffusion-mc.settings.wind_arrow.tooltip")));
         this.addRenderableWidget(arrow);
 
+        CycleButton<Boolean> sounds = CycleButton.onOffBuilder(ClientSettings.windSounds())
+                .create(x, y + 4 * STEP, W, H, Component.translatable("terrain-diffusion-mc.settings.wind_sounds"),
+                        (b, on) -> ClientSettings.setWindSounds(on));
+        sounds.setTooltip(Tooltip.create(Component.translatable("terrain-diffusion-mc.settings.wind_sounds.tooltip")));
+        this.addRenderableWidget(sounds);
+
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
-                .bounds(this.width / 2 - 100, Math.min(this.height - 28, y + 4 * STEP + 8), 200, H)
+                .bounds(this.width / 2 - 100, Math.min(this.height - 28, y + 5 * STEP + 8), 200, H)
                 .build());
     }
 

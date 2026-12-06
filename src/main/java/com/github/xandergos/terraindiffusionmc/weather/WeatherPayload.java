@@ -20,9 +20,11 @@ import net.minecraft.resources.Identifier;
  * @param gustiness   spread of gusts and lulls relative to the mean wind
  * @param temperature air temperature at the player, degC
  * @param humidity    relative humidity at the player, 0..1
+ * @param elevation   height of the player's eye above sea level, m (the wind sounds howl more on high ground)
  */
 public record WeatherPayload(float rain, float thunder, float cloud, float tempShift, float windU, float windV,
-                             float localU, float localV, float gustiness, float temperature, float humidity)
+                             float localU, float localV, float gustiness, float temperature, float humidity,
+                             float elevation)
         implements CustomPacketPayload {
     public static final Type<WeatherPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(TerrainDiffusionMc.MOD_ID, "weather"));
@@ -40,10 +42,11 @@ public record WeatherPayload(float rain, float thunder, float cloud, float tempS
                 buf.writeFloat(p.gustiness);
                 buf.writeFloat(p.temperature);
                 buf.writeFloat(p.humidity);
+                buf.writeFloat(p.elevation);
             },
             buf -> new WeatherPayload(buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
                     buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                    buf.readFloat(), buf.readFloat()));
+                    buf.readFloat(), buf.readFloat(), buf.readFloat()));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

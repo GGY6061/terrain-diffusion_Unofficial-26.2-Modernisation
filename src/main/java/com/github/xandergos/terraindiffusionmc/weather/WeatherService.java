@@ -202,8 +202,10 @@ public final class WeatherService {
      * @param wind        the local wind
      * @param temperature air temperature (degC) at the eye's altitude
      * @param humidity    relative humidity (0..1)
+     * @param elevation   height of the eye above sea level (m), underground or not
      */
-    public record Local(WeatherModel.Sample weather, LocalWind.Result wind, float temperature, float humidity) {
+    public record Local(WeatherModel.Sample weather, LocalWind.Result wind, float temperature, float humidity,
+                        float elevation) {
     }
 
     /** The weather at eye position (x, eyeY, z) of the overworld now (server thread). */
@@ -213,6 +215,7 @@ public final class WeatherService {
         int seaY = HeightConverter.seaLevel();
         float day = dayPhase(level);
         float altitude = (float) (Math.max(0, eyeY - seaY) * mpb);
+        float eyeAltitude = altitude;
         LocalWind.Result w = LocalWind.compute(surroundings(level), x, eyeY, z, s.windU(), s.windV(),
                 s.rain(), s.thunder(), s.cloud(), day, altitude);
 
@@ -240,7 +243,7 @@ public final class WeatherService {
                 : (float) Math.min(1.0, saturation(dewPoint(mean, s.humidity())) / saturation(now));
         if (!w.roofed() && s.rain() > 0.15f) rh = Math.max(rh, 0.88f + 0.1f * s.rain());
         rh = Math.max(0.05f, Math.min(1f, rh));
-        return new Local(s, w, now, rh);
+        return new Local(s, w, now, rh, eyeAltitude);
     }
 
     /** Saturation vapour pressure (hPa) at a temperature (degC), Magnus formula. */
@@ -295,7 +298,7 @@ public final class WeatherService {
             WeatherModel.Sample s = l.weather();
             ServerPlayNetworking.send(p, new WeatherPayload(s.rain(), s.thunder(), s.cloud(),
                     s.tempAnomaly() * MC_PER_DEGREE, s.windU(), s.windV(),
-                    l.wind().u(), l.wind().v(), l.wind().gustiness(), l.temperature(), l.humidity()));
+                    l.wind().u(), l.wind().v(), l.wind().gustiness(), l.temperature(), l.humidity(), l.elevation()));
         }
     }
 

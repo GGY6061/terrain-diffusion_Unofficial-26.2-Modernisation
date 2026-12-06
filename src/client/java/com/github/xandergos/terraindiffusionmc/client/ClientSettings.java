@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.Properties;
 
 /**
- * This game's own settings for Terrain Diffusion (the weather display), kept in
+ * This game's own settings for Terrain Diffusion (the weather display and the wind sounds), kept in
  * {@code config/terrain-diffusion-mc-client.properties}.
  */
 public final class ClientSettings {
@@ -73,6 +73,7 @@ public final class ClientSettings {
     }
 
     private static boolean weatherDisplay = true;
+    private static boolean windSounds = true;
     private static TemperatureUnit temperatureUnit = TemperatureUnit.CELSIUS;
     private static WindUnit windUnit = WindUnit.KMH;
     private static ArrowMode arrowMode = ArrowMode.VIEW;
@@ -82,6 +83,11 @@ public final class ClientSettings {
 
     public static boolean weatherDisplay() {
         return weatherDisplay;
+    }
+
+    /** Whether the wind is heard (its volume follows the Weather sound slider). */
+    public static boolean windSounds() {
+        return windSounds;
     }
 
     public static TemperatureUnit temperatureUnit() {
@@ -98,6 +104,11 @@ public final class ClientSettings {
 
     public static void setWeatherDisplay(boolean on) {
         weatherDisplay = on;
+        save();
+    }
+
+    public static void setWindSounds(boolean on) {
+        windSounds = on;
         save();
     }
 
@@ -131,6 +142,7 @@ public final class ClientSettings {
             return;
         }
         weatherDisplay = !"false".equalsIgnoreCase(props.getProperty("weather_display", "true").trim());
+        windSounds = !"false".equalsIgnoreCase(props.getProperty("wind_sounds", "true").trim());
         temperatureUnit = parse(TemperatureUnit.class, props.getProperty("temperature_unit"), TemperatureUnit.CELSIUS);
         windUnit = parse(WindUnit.class, props.getProperty("wind_unit"), WindUnit.KMH);
         arrowMode = parse(ArrowMode.class, props.getProperty("wind_arrow"), ArrowMode.VIEW);
@@ -148,6 +160,7 @@ public final class ClientSettings {
     private static void save() {
         Properties props = new Properties();
         props.setProperty("weather_display", Boolean.toString(weatherDisplay));
+        props.setProperty("wind_sounds", Boolean.toString(windSounds));
         props.setProperty("temperature_unit", temperatureUnit.name().toLowerCase(Locale.ROOT));
         props.setProperty("wind_unit", windUnit.name().toLowerCase(Locale.ROOT));
         props.setProperty("wind_arrow", arrowMode.name().toLowerCase(Locale.ROOT));
@@ -155,7 +168,7 @@ public final class ClientSettings {
         try {
             Files.createDirectories(p.getParent());
             try (OutputStream out = Files.newOutputStream(p)) {
-                props.store(out, "Terrain Diffusion: settings of this game (weather display). "
+                props.store(out, "Terrain Diffusion: settings of this game (weather display, wind sounds). "
                         + "temperature_unit: celsius|fahrenheit; wind_unit: kmh|ms|mph|knots|beaufort; wind_arrow: view|north");
             }
         } catch (IOException e) {
