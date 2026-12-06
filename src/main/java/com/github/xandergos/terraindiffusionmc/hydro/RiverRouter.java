@@ -147,6 +147,8 @@ public final class RiverRouter {
         public final float[] detail;
         /** Bounds of the vertices widened by their reach limit, native pixels. */
         public final float minI, minJ, maxI, maxJ;
+        /** True where the reach ends by joining another river (its last vertex is the confluence). */
+        public boolean junction;
 
         Reach(float[] i, float[] j, float[] level, float[] halfWidth, float[] depth, float[] bank, float[] reachLimit,
               boolean mouth) {
@@ -395,6 +397,18 @@ public final class RiverRouter {
             float fy = y - y0, fx = x - x0;
             int p = y0 * n + x0;
             return (g[p] * (1 - fx) + g[p + 1] * fx) * (1 - fy) + (g[p + n] * (1 - fx) + g[p + n + 1] * fx) * fy;
+        }
+
+        /** The highest ground within {@code r} native pixels of (i, j): the centre and two rings of eight. */
+        float maxAround(float i, float j, float r) {
+            float m = at(i, j);
+            for (int k = 0; k < 8; k++) {
+                double a = k * Math.PI / 4;
+                m = Math.max(m, at(i + r * (float) Math.cos(a), j + r * (float) Math.sin(a)));
+                double b = a + Math.PI / 8;
+                m = Math.max(m, at(i + 0.5f * r * (float) Math.cos(b), j + 0.5f * r * (float) Math.sin(b)));
+            }
+            return m;
         }
 
         /** The lowest ground within {@code r} native pixels of (i, j): the centre and up to two rings of eight. */
@@ -1351,6 +1365,7 @@ public final class RiverRouter {
             int n = CL * CL;
             if (branches.isEmpty()) return 0f;
             if (blocked) return Float.POSITIVE_INFINITY;
+            if (WorldTerrain.riverHierarchy() && grid.fine != null) addStreams();
             branches.sort((x, y) -> Float.compare(y.q, x.q));
 
             float sumIn = 0f, lref = 1f;
@@ -1492,6 +1507,7 @@ public final class RiverRouter {
                 p.snapTo(polys.get(p.joins));
                 p.smooth(1);
             }
+            for (Poly p : polys) p.owners = polys;
             for (Poly p : polys) p.toReaches(out);
         }
 
@@ -1712,6 +1728,102 @@ public final class RiverRouter {
                     bi = v;
                 }
             return bi;
+        }
+
+        /**
+         * Terrain version 4: small streams rising in the side valleys of the cell and running
+         * down into its river (or straight to the sea), so a river gathers streams along its way
+         * as real ones do, beside the rivers coming in over the cell's edges. One to three, by how
+         * much water the cell's own ground sheds; each starts in a hollow at least about 1.5 km
+         * up its valley, keeps away from the river and from the others, and runs down the way the
+         * water goes without standing in a pool. Their water is part of what the cell sheds, so
+         * the river leaves with the same discharge.
+         */
+        private void addStreams() {
+            float qMax = 0f, qIn = 0f;
+            for (Branch b : branches) {
+                qMax = Math.max(qMax, b.q);
+                qIn += b.q;
+            }
+            float local = qOut - qIn;
+            if (local < 0.6f || qMax <= 0f) return;
+            int want = local > 6f ? 3 : local > 2f ? 2 : 1;
+            float qs = Math.min(0.25f * qMax, Math.max(0.4f, 0.3f * local / want));
+            int n = CL * CL;
+            // distance (samples, chessboard) from the river's course
+            int[] dist = new int[n];
+            Arrays.fill(dist, Integer.MAX_VALUE);
+            ArrayDeque<Integer> queue = new ArrayDeque<>();
+            for (Branch b : branches) {
+                for (int v : trace(b.start, next)) {
+                    if (dist[v] != 0) {
+                        dist[v] = 0;
+                        queue.add(v);
+                    }
+                }
+            }
+            boolean[] onRiver = new boolean[n];
+            for (int v = 0; v < n; v++) onRiver[v] = dist[v] == 0;
+            while (!queue.isEmpty()) {
+                int v = queue.poll(), r = v / CL, c = v % CL;
+                for (int d = 0; d < 8; d++) {
+                    int rr = r + HydroNetwork.DI[d], cc = c + HydroNetwork.DJ[d];
+                    if (rr < 0 || cc < 0 || rr >= CL || cc >= CL) continue;
+                    int u = rr * CL + cc;
+                    if (dist[u] > dist[v] + 1) {
+                        dist[u] = dist[v] + 1;
+                        queue.add(u);
+                    }
+                }
+            }
+            // candidate heads: hollows well up their valleys, away from the river
+            List<int[]> cands = new ArrayList<>();
+            int lo = Math.max(grid.lo, 3), hi = Math.min(grid.hi, CL - 4);
+            for (int r = lo; r <= hi; r++) {
+                for (int c = lo; c <= hi; c++) {
+                    int v = r * CL + c;
+                    float e = grid.at(r, c);
+                    if (dist[v] < 5 || next[v] < 0 || e <= 0f || fill[v] > e + 0.5f) continue;
+                    float around = 0f;
+                    for (int d = 0; d < 8; d++) around += grid.at(r + 2 * HydroNetwork.DI[d], c + 2 * HydroNetwork.DJ[d]);
+                    float hollow = around / 8f - e;
+                    if (hollow < 1f) continue;
+                    float score = hollow + 0.6f * dist[v] + 4f * hash01(grid.ci * CL + r, grid.cj * CL + c, 17);
+                    cands.add(new int[]{v, Math.round(score * 100f)});
+                }
+            }
+            cands.sort((x, y) -> y[1] != x[1] ? Integer.compare(y[1], x[1]) : Integer.compare(x[0], y[0]));
+            List<Integer> chosen = new ArrayList<>();
+            boolean[] taken = new boolean[n];
+            for (int[] cand : cands) {
+                if (chosen.size() >= want) break;
+                int v = cand[0];
+                boolean near = false;
+                for (int o : chosen) {
+                    if (Math.max(Math.abs(o / CL - v / CL), Math.abs(o % CL - v % CL)) < 7) near = true;
+                }
+                if (near) continue;
+                // the way down: no pools, no climb over a saddle, at least six samples before it
+                // meets the river or another stream (which it then joins)
+                int[] path = trace(v, next);
+                int len = 0;
+                boolean ok = true;
+                float cm = grid.at(v / CL, v % CL);
+                for (int u : path) {
+                    if (onRiver[u] || taken[u]) break;
+                    float eu = grid.at(u / CL, u % CL);
+                    if (fill[u] > eu + 1f || eu > cm + 6f) {
+                        ok = false;
+                        break;
+                    }
+                    cm = Math.min(cm, eu);
+                    len++;
+                }
+                if (!ok || len < 6) continue;
+                for (int k = 0; k < len; k++) taken[path[k]] = true;
+                chosen.add(v);
+                branches.add(new Branch(v, qs, grid.at(v / CL, v % CL), null));
+            }
         }
 
         int[] trace(int start, int[] next) {
@@ -2044,6 +2156,10 @@ public final class RiverRouter {
             void toReaches(List<Reach> out) {
                 FineGround fg = grid.fine;
                 if (mode == SEA && joins < 0 && exitC == null) reachSea();
+                if (WorldTerrain.riverHierarchy()) {
+                    toReachesV4(out);
+                    return;
+                }
                 int end = -1;
                 for (int k = 0; k < n; k++) {
                     if (fg.at(ni(k), nj(k)) < 0f) {
@@ -2063,12 +2179,74 @@ public final class RiverRouter {
             }
 
             /**
+             * Terrain version 4: where the course meets the open sea it ends there, with a delta or
+             * an estuary; a patch of low ground below sea level on its way (a marsh, a lagoon, a
+             * dip in the finished ground) does not end it, so a river is never cut off to resume
+             * further on. A course ends in the sea only if it stays in the sea from there on, and
+             * a tributary only where it joins its river at or beyond that river's mouth.
+             */
+            void toReachesV4(List<Reach> out) {
+                mouthAt = -1;
+                // the first vertex from which the course stays below sea level to its end
+                int low = n;
+                while (low > 0 && grid.fine.at(ni(low - 1), nj(low - 1)) < 0f) low--;
+                if (low < n) {
+                    // where the open sea begins, if the course gets there; else the low ground
+                    int open = n;
+                    while (open > low && openSea(open - 1)) open--;
+                    int end = open < n ? open : low;
+                    if (joins >= 0 && !joinsInSea(owners.get(joins))) end = -1;
+                    mouthAt = end;
+                }
+                int end = mouthAt;
+                if (end == 0) return;   // all of it in the sea
+                if (end < 0) {
+                    Reach rc = reachOf(n, false, false, -1);
+                    if (rc != null) {
+                        rc.junction = joins >= 0;
+                        out.add(rc);
+                    }
+                    return;
+                }
+                if (q[end] >= DELTA_MIN_Q && joins < 0
+                        && hash01(Math.round(grid.ci * CL + r[end]), Math.round(grid.cj * CL + c[end]), 11) < 0.7f) {
+                    delta(end, out);
+                    return;
+                }
+                Reach rc = reachOf(end + 1, true, true, -1);
+                if (rc != null) out.add(rc);
+            }
+
+            /** Vertex where this course meets the sea (terrain version 4), or -1 if it does not. */
+            int mouthAt = -1;
+            /** The polylines of this tree, in order, to find the river a tributary joins. */
+            List<Poly> owners = List.of();
+
+            /** Whether the open sea lies at vertex k: below sea level here and all around (150 m). */
+            boolean openSea(int k) {
+                FineGround fg = grid.fine;
+                float i = ni(k), j = nj(k);
+                return fg.at(i, j) < 0f && (grid.ground(r[k], c[k]) < 0f || fg.maxAround(i, j, 150f / RES) < 0f);
+            }
+
+            /** Whether this tributary's end lies on its river at or beyond that river's mouth. */
+            boolean joinsInSea(Poly owner) {
+                if (owner.mouthAt < 0) return false;
+                float er = r[n - 1], ec = c[n - 1];
+                for (int k = Math.max(0, owner.mouthAt - 1); k < owner.n; k++) {
+                    if (Math.hypot(owner.r[k] - er, owner.c[k] - ec) < 1.5f) return true;
+                }
+                return false;
+            }
+
+            /**
              * Runs a river to the sea on its way's last bearing, where the low-frequency coast
              * it was routed to still lies on land in the finished ground; at most 1.5 km.
              */
             void reachSea() {
                 FineGround fg = grid.fine;
-                if (n < 2 || fg.at(ni(n - 1), nj(n - 1)) < 0f) return;
+                boolean v4 = WorldTerrain.riverHierarchy();
+                if (n < 2 || (v4 ? openSea(n - 1) : fg.at(ni(n - 1), nj(n - 1)) < 0f)) return;
                 float dr = r[n - 1] - r[Math.max(0, n - 4)], dc = c[n - 1] - c[Math.max(0, n - 4)];
                 float len = (float) Math.hypot(dr, dc);
                 if (len < 1e-6f) return;
@@ -2083,7 +2261,7 @@ public final class RiverRouter {
                         return;
                     }
                     interiorEnd = n - 1;
-                    if (fg.at(ni(n - 1), nj(n - 1)) < 0f) return;
+                    if (v4 ? openSea(n - 1) : fg.at(ni(n - 1), nj(n - 1)) < 0f) return;
                 }
             }
 
@@ -2149,7 +2327,7 @@ public final class RiverRouter {
                             d = null;
                             break;
                         }
-                        sea = fg.at(d.ni(d.n - 1), d.nj(d.n - 1)) < 0f;
+                        sea = WorldTerrain.riverHierarchy() ? d.openSea(d.n - 1) : fg.at(d.ni(d.n - 1), d.nj(d.n - 1)) < 0f;
                     }
                     if (d == null || !sea || d.n < 4) continue;
                     // its water falls evenly from the apex to the sea
@@ -2242,11 +2420,24 @@ public final class RiverRouter {
                     }
                     curv[k] = sum / wsum * detail[k];
                 }
+                boolean v4 = WorldTerrain.riverHierarchy();
                 for (int k = 0; k < m; k++) {
                     oi[k] = ni(k);
                     oj[k] = nj(k);
-                    ol[k] = mouth ? Math.max(0f, lv[k]) : lv[k];
+                    // since terrain version 4 no river stands below the sea (over low ground on
+                    // its way it is at sea level)
+                    ol[k] = mouth || v4 ? Math.max(0f, lv[k]) : lv[k];
                     if (lobe >= 0 && k >= lobe) ol[k] = 0f;
+                }
+                if (v4 && mouth) {
+                    // the water comes down smoothly to the sea over the last few widths, so the
+                    // river meets the shore at sea level and needs no bank to hold it there
+                    float endAlong = along[lobe >= 0 ? Math.min(lobe, m - 1) : m - 1];
+                    for (int k = 0; k < m; k++) {
+                        float span = Math.max(200f, 8f * halfWidthM(q[k]));
+                        float u = (endAlong - along[k]) / span;
+                        if (u < 1f) ol[k] = Math.min(ol[k], ol[k] * smoothstep(Math.max(0f, u)));
+                    }
                 }
                 for (int k = 0; k < m; k++) {
                     float h = halfWidthM(q[k]);

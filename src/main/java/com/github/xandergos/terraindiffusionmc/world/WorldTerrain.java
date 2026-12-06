@@ -14,12 +14,18 @@ package com.github.xandergos.terraindiffusionmc.world;
  *   <li>{@link #NATURAL_RIVERS} (3): bicubic, and rivers as made since then: smooth bends, cut a
  *   little into their valley floor, deeper and wider downstream, with shaped beds (pools, point
  *   bars, braided reaches), natural banks and deltas, and nearly all reaching the sea. Worlds made
- *   before keep their rivers, so new chunks join the old. New worlds get it.</li>
+ *   before keep their rivers, so new chunks join the old.</li>
+ *   <li>{@link #RIVER_HIERARCHY} (4): as 3, and a fuller river network: rivers begin further up
+ *   their valleys and small streams run down side valleys into them, so streams feed tributaries
+ *   that feed wide main rivers; channels are wider; a river runs on across low marshy ground to
+ *   the open sea instead of stopping at the first patch below sea level; the sea floor is never
+ *   raised into land by a river's banks; where two rivers meet the point between them is worn
+ *   down to a bar and the bed below is scoured deeper. New worlds get it.</li>
  * </ul>
  */
 public final class WorldTerrain {
-    public static final int BILINEAR = 1, BICUBIC = 2, NATURAL_RIVERS = 3;
-    public static final int CURRENT = NATURAL_RIVERS;
+    public static final int BILINEAR = 1, BICUBIC = 2, NATURAL_RIVERS = 3, RIVER_HIERARCHY = 4;
+    public static final int CURRENT = RIVER_HIERARCHY;
 
     private static volatile int version = CURRENT;
 
@@ -38,6 +44,11 @@ public final class WorldTerrain {
     /** Whether rivers are made the way worlds since terrain version 3 make them. */
     public static boolean naturalRivers() {
         return version >= NATURAL_RIVERS;
+    }
+
+    /** Whether rivers are made the way worlds since terrain version 4 make them. */
+    public static boolean riverHierarchy() {
+        return version >= RIVER_HIERARCHY;
     }
 
     /**

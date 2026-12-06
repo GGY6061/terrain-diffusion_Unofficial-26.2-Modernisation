@@ -271,7 +271,10 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     qs += (warp - 0.5) * 9000.0;
     float big = mix(mix(6500.0, 9500.0, tower), 14000.0, storm);
     vec4 tb = td_shape(vec3(qs.x / big + 0.5, 0.613, qs.y / big + 0.25));
-    float strength = td_saturate(cover * 1.35);
+    // how strongly the cell convects: patchy within the cell, so even a cell of full cover
+    // grows as a cluster of towers of its own shape rather than filling its footprint
+    float patch = td_noise(vec3(qs / 4200.0, 2.71));
+    float strength = td_saturate(cover * 1.35 * (0.5 + 0.75 * patch));
     // each turret's height: its updraught (a smooth random per turret) and the cell's cover
     float top1 = depth * td_saturate(mix(0.38, 1.0, tb.r) * mix(0.62, 1.0, strength) + 0.12 * storm);
     float top2 = top1 * mix(0.72, 1.06, tb.g);
@@ -283,7 +286,9 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     vec4 ta2 = td_shape(vec3(qs.x / big, 0.137, qs.y / big));
     vec4 ta3 = td_shape(vec3(qs.x / big + 0.31, z / (big * 0.7) + 0.42, qs.y / big + 0.17));
     float c1 = mix(ta2.g, ta3.g, 0.55), c2 = mix(ta2.b, ta3.b, 0.65);
-    float merge = 1.0 - strength;
+    // the turrets merge into one body low down where the cover is full, but stand apart as they
+    // rise (a storm's broad base under its cluster of towers)
+    float merge = max(1.0 - strength, 0.3 * smoothstep(0.15, 0.85, z / max(depth, 1.0)));
     float merge2 = min(merge + 0.12, 0.95);
     // domed tops: below the dome the footprint keeps its width; over it the width falls off as a
     // circle's (cellular noise falls off linearly from a cell's middle, so the threshold rises so)
@@ -386,11 +391,18 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
     l = vec4(0.5, 0.0, 0.0, 0.0);
     if (!td_active()) return vec2(0.0);
     float mpb = td_mpb();
-    w = td_sample(p.xz);
-    l = td_layers(p.xz);
+    float hm = td_alt(p.y);
+    // the grid's cells are read a little off the point, by a smooth offset that changes with
+    // height: cloud fields get ragged, lobed edges and walls that bulge and lean instead of
+    // following the cells' outlines straight up
+    vec2 qw = (p.xz - uCloudDriftXZ) * mpb / 5200.0;
+    float hw = hm / 3400.0;
+    vec2 off = vec2(td_noise(vec3(qw, hw + 0.37)), td_noise(vec3(qw + 7.9, hw + 5.21))) - 0.5;
+    vec2 xzw = p.xz + off * (2600.0 / mpb);
+    w = td_sample(xzw);
+    l = td_layers(xzw);
     float base = td_base_m();
     float span = max(td_tropo_m() - base, 1.0);
-    float hm = td_alt(p.y);
     float z = hm - base;                        // metres above the cloud base
     vec2 q = (p.xz - uCloudDriftXZ) * mpb;      // metres, moving with the clouds
     vec2 upper = td_upper_dir();

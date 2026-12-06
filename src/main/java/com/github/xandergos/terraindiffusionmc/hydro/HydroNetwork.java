@@ -57,6 +57,16 @@ public final class HydroNetwork {
      * climate, so streams begin well up their valleys. Smaller streams are not drawn.
      */
     public static final float RIVER_MIN_Q = 6f;
+    /**
+     * The same since terrain version 4: rivers begin further up their valleys (a catchment of
+     * about a hundred km² in a wet climate), so they run longer and more of them join.
+     */
+    public static final float RIVER_MIN_Q_V4 = 2.5f;
+
+    /** Smallest discharge drawn as a river in the current world. */
+    public static float riverMinQ() {
+        return WorldTerrain.riverHierarchy() ? RIVER_MIN_Q_V4 : RIVER_MIN_Q;
+    }
     /** Filled depth (m) above which a cell counts as part of a lake/closed depression. */
     static final float LAKE_MIN_DEPTH = 3f;
     static final float FLOOD_EPS = 0.02f;
@@ -156,7 +166,7 @@ public final class HydroNetwork {
         }
         int k = best.index(ci, cj);
         int flags = best.flags[k] & ~RIVER;
-        if (q >= RIVER_MIN_Q && (flags & SEA) == 0) flags |= RIVER;
+        if (q >= riverMinQ() && (flags & SEA) == 0) flags |= RIVER;
         return new Cell(ci, cj, best.dir[k], q, lvl, best.p5[k], best.elev[k], best.temp[k], best.precip[k], flags);
     }
 
@@ -474,10 +484,11 @@ public final class HydroNetwork {
 
     /**
      * Bankfull channel width (m): W = 4.5 Q^0.5 (Leopold and Maddock); W = 6 Q^0.5 since terrain
-     * version 3, so rivers widen more as they gather their tributaries.
+     * version 3, so rivers widen more as they gather their tributaries; W = 8 Q^0.5 since version 4,
+     * for wide main rivers (200 m^3/s: 113 m; 1000: 253 m; 5000: 566 m).
      */
     public static float width(float q) {
-        float a = WorldTerrain.naturalRivers() ? 6f : 4.5f;
+        float a = WorldTerrain.riverHierarchy() ? 8f : WorldTerrain.naturalRivers() ? 6f : 4.5f;
         return a * (float) Math.sqrt(Math.max(q, 0f));
     }
 

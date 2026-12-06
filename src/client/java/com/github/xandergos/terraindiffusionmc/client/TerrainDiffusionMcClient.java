@@ -74,6 +74,9 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         // the weather display left of the hotbar, its settings, and keys for both (unbound by default)
         HudElementRegistry.attachElementBefore(VanillaHudElements.HOTBAR,
                 Identifier.fromNamespaceAndPath("terrain-diffusion-mc", "weather"), new WeatherHud());
+        // after the hotbar, so the weather display (drawn before it) has placed itself
+        HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR,
+                Identifier.fromNamespaceAndPath("terrain-diffusion-mc", "calendar"), new CalendarHud());
         KeyMapping.Category category = KeyMapping.Category.register(
                 Identifier.fromNamespaceAndPath("terrain-diffusion-mc", "main"));
         KeyMapping toggleDisplay = KeyMappingHelper.registerKeyMapping(new KeyMapping(

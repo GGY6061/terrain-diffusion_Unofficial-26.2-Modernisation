@@ -31,6 +31,12 @@ public final class WeatherHud implements HudElement {
     private static final int HOTBAR_HALF = 91, BESIDE_HOTBAR = 29;
     private static final String[] COMPASS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 
+    /**
+     * Bottom of the display (GUI pixels) when it was last drawn in the top-left or top-right
+     * corner, else 0: the calendar goes below it.
+     */
+    static int topLeftBottom, topRightBottom;
+
     /** The speed shown changes twice a second, not every frame. */
     private long shownAt;
     private float shownSpeed, shownGust;
@@ -39,6 +45,8 @@ public final class WeatherHud implements HudElement {
     public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
+        topLeftBottom = 0;
+        topRightBottom = 0;
         if (!ClientSettings.weatherDisplay() || player == null || mc.gui.hud.isHidden() || !ClientWeather.active()) {
             return;
         }
@@ -96,6 +104,9 @@ public final class WeatherHud implements HudElement {
             }
         }
 
+        if (y < 3) {
+            if (x < gw / 2f) topLeftBottom = Math.round(y + sh); else topRightBottom = Math.round(y + sh);
+        }
         g.pose().pushMatrix();
         g.pose().translate(Math.round(x), Math.round(y));
         if (scale != 1f) g.pose().scale(scale, scale);
