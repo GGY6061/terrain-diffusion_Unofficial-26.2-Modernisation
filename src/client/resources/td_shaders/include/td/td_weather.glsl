@@ -546,7 +546,7 @@ vec4 td_organise(vec2 q, vec2 qg, vec4 o, vec2 wind, float depth, float base) {
 // down, narrower high up), and tops out at tk in a dome vk tall.
 float td_column(vec2 dm, float z, vec2 c, float rk, float tk, float vk, float R) {
     float dz = max(z - tk + vk, 0.0) / vk;
-    vec2 dc = (dm - c) / (rk * (1.15 - 0.3 * min(z / tk, 1.0)));
+    vec2 dc = (dm - c) / (rk * (1.08 - 0.22 * min(z / tk, 1.0)));
     return (1.0 - sqrt(dot(dc, dc) + dz * dz)) * min(rk, vk) / R;
 }
 
