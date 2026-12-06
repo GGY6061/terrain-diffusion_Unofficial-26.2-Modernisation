@@ -42,6 +42,10 @@ The mod includes a built-in terrain explorer web UI. Run the `/td-explore` comma
 
 Use the explorer to scout continents, mountains, islands, and other interesting terrain before venturing out in Minecraft.
 
+## Weather in Shader Packs
+
+With Iris (and optionally Distant Horizons) the regional weather is drawn by shader packs: storm cells with anvils and shelf clouds, rain shafts, cloud shadows and plants swaying with the wind, out to the edge of the drawn world. The mod installs its own pack and a patched copy of any Photon pack in your `shaderpacks` folder. See [SHADERS.md](SHADERS.md).
+
 ## Configuration
 
 Edit `config/terrain-diffusion-mc.properties` (created automatically on first launch):

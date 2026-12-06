@@ -241,6 +241,22 @@ float td_sun_transmittance(vec3 p, vec3 light_dir, float deep_only) {
     return exp(-0.35 * od);   // light scattered forwards through cloud still arrives in part
 }
 
+// A cheaper, softer cloud shadow from the grid alone (three texture reads, no noise), for vertex shaders.
+float td_sun_transmittance_fast(vec3 p, vec3 light_dir) {
+    if (!td_active() || light_dir.y < 0.01) return 1.0;
+    float base = uCloudBaseAltitudeY, span = max(uCloudTopAltitudeY - base, 1.0);
+    float od = 0.0;
+    for (int i = 0; i < 3; i++) {
+        float lo = base + span * (i == 0 ? 0.0 : (i == 1 ? 0.1 : 0.35));
+        float hi = base + span * (i == 0 ? 0.1 : (i == 1 ? 0.35 : 1.0));
+        float h = max(0.5 * (lo + hi), p.y);
+        vec4 w = td_sample(p.xz + light_dir.xz * ((h - p.y) / light_dir.y));
+        float inside = td_saturate((td_cloud_top(w) - lo) / (hi - lo));
+        od += w.r * inside * (hi - lo) / light_dir.y * td_mpb() * TD_CLOUD_EXTINCTION * 0.5;
+    }
+    return exp(-0.35 * od);
+}
+
 // How much the sky's light is dimmed under the clouds over world (x, z): 1 clear, ~0.25 under a supercell.
 float td_ambient_dim(vec2 xz) {
     vec4 w = td_sample(xz);
