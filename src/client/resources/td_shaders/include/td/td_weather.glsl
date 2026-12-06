@@ -556,9 +556,9 @@ float td_column(vec2 dm, float z, vec2 c, float rk, float tk, float vk, float R)
     turrets come from a hash of the cell, so the field never repeats; whether it is there, and how
     big it grows, from the local cover (presence), so clouds shrink away towards clear sky instead
     of being cut off. Middles lie 0.25..0.75 across their cell and radii stay under 0.75 of it, so
-    only the 2x2 cells nearest the point can reach it. A cloud is a broad, low skirt (to skirt of
-    its height) with nt turrets standing on it, rounded columns of different widths and heights,
-    the tallest near the middle: the cauliflower, with creases where the turrets meet.
+    only the 2x2 cells nearest the point can reach it. A cloud is nt turrets standing together,
+    rounded columns of different widths and heights, the broadest and tallest near the middle:
+    the cauliflower, with creases where the turrets meet.
       radii: smallest and largest radius (of the cell; most clouds are small, a few large),
       tall: height range (of the depth convection reaches), aspect: tallest height per radius
         (2: as tall as wide; each cloud a little squatter or taller),
@@ -568,7 +568,7 @@ float td_column(vec2 dm, float z, vec2 c, float rk, float tk, float vk, float R)
     point's height as a fraction of that cloud's, z its radius (metres).
 */
 void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, float presence, vec2 radii, vec2 tall,
-                float aspect, float skirt, int nt, float depth, float strength, float storm,
+                float aspect, int nt, float depth, float strength, float storm,
                 float spread, float bulge, vec2 sdir, float stretch, inout vec3 best) {
     if (presence <= 0.0) return;
     // no cloud of this size reaches up here
@@ -586,28 +586,30 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, float presence, ve
         if (member <= 0.0) continue;
         vec3 lo = fract(hh.www * vec3(7.0, 49.0, 343.0) + hh.xyz * 0.37);   // height, base and stretch, size
         float R = min(mix(radii.x, radii.y, lo.z * lo.z) * member * (1.0 + spread), 0.75) * s;
+        // its height: from the depth convection reaches, no taller than its build allows; and no
+        // wider than 2.5 times its height (a shallow layer makes small clouds, not flat lenses)
+        float build = fract(lo.x * 7.31 + hi.x * 3.17);
+        float top = depth * td_saturate(mix(tall.x, tall.y, mix(lo.x, lo.z, 0.5)) * mix(0.62, 1.0, strength) + 0.12 * storm);
+        top = clamp(min(top, R * aspect * mix(0.55, 1.3, build)), 120.0, max(depth, 120.0));
+        if (z > top) continue;
+        R = min(R, top * 1.25 * (1.0 + spread));
         // where the point is: metres from the middle, the cloud stretched along sdir, its sides
         // bulging out and drawing in
         vec2 d = r2 - cell - 0.25 - 0.5 * hi.xy;
         float along = dot(d, wr);
         vec2 dm = (d - wr * (along * (1.0 - 1.0 / (1.0 + stretch * lo.y)))) * (s / bulge);
         if (dot(dm, dm) > 1.3 * R * R) continue;
-        // its height: from the depth convection reaches, no taller than its build allows
-        float build = fract(lo.x * 7.31 + hi.x * 3.17);
-        float top = depth * td_saturate(mix(tall.x, tall.y, mix(lo.x, lo.z, 0.5)) * mix(0.62, 1.0, strength) + 0.12 * storm);
-        top = clamp(min(top, R * aspect * mix(0.55, 1.3, build)), 120.0, max(depth, 120.0));
-        if (z > top) continue;
-        // the skirt, and the turrets on it
-        float ts = top * mix(0.8, 1.2, build) * skirt;
-        float g = td_column(dm, z, vec2(0.0), 0.88 * R, ts, min(0.7 * R, 0.85 * ts), R);
+        // the turrets: a broad one near the middle that reaches the top, narrower and lower
+        // ones round it
+        float g = -1.0;
         for (int t = 0; t < 4; t++) {
             if (t >= nt) break;
             vec4 th = fract(hh.wzyx * (17.31 + 11.13 * float(t)) + lo.xyzx * (3.71 + 5.37 * float(t)));
             float lead = t == 0 ? 1.0 : 0.0;
-            vec2 c = (th.xy - 0.5) * (R * mix(1.15, 0.35, lead));
-            float rk = R * mix(mix(0.3, 0.55, th.z), mix(0.48, 0.66, th.z), lead);
-            float tk = top * mix(mix(0.5, 0.92, th.w), 1.0, lead);
-            float vk = min(rk * mix(0.7, 1.25, th.y), 0.6 * tk);
+            vec2 c = (th.xy - 0.5) * (R * mix(1.2, 0.3, lead));
+            float rk = R * mix(mix(0.3, 0.55, th.z), mix(0.62, 0.8, th.z), lead);
+            float tk = top * mix(mix(0.45, 0.9, th.w), 1.0, lead);
+            float vk = min(rk * mix(0.75, 1.15, th.y), 0.65 * tk);
             g = max(g, td_column(dm, z, c, rk, tk, vk, R));
         }
         // the base: the condensation level, a little higher under some clouds
@@ -640,30 +642,30 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     if (cl <= 0.0) { td_inscatter = 1.0; return 0.0; }
     float strength = td_saturate(cl * 1.2);
     // full cover: the clouds swell into one body low down, standing apart as they rise
-    float spread = 0.8 * smoothstep(0.5, 1.0, cl) * (1.0 - smoothstep(0.15, 0.6, z / max(depth, 1.0)));
+    float spread = 0.6 * smoothstep(0.7, 1.1, cl) * (1.0 - smoothstep(0.1, 0.5, z / max(depth, 1.0)));
     // the sides bulge out and draw in as they rise: stacked lobes, not flutes
     // (not for the light, which sees the coarse shapes only)
     float bulge = 1.0;
     if (detail > 0.0) {
-        vec4 bl = td_shape(vec3(qs.x / 2300.0, z / 1600.0 + 0.42, qs.y / 2300.0));
-        bulge += 0.25 * (bl.g * 0.6 + bl.b * 0.4 - 0.5);
+        vec4 bl = td_shape(vec3(qs.x / 2300.0, z / 2200.0 + 0.42, qs.y / 2300.0));
+        bulge += 0.16 * (bl.g * 0.6 + bl.b * 0.4 - 0.5);
     }
     // the large clouds come in some regions and not in others (and where open cells meet)
-    float large = max(td_lstep(0.35, 0.75, n1), org.w);
+    float large = max(td_lstep(0.35, 0.75, n1), max(org.w, storm));
     // stretched along the wind aloft a little, along the low wind in streets
     vec2 sdir = org.z > 0.0 ? low_dir : up;
     float stretch = max(0.45, org.z);
     vec3 best = vec3(-1.0, 0.0, 1000.0);
     td_cu_size(qs, z, 1100.0, mat2(1.0, 0.0, 0.0, 1.0), 1, td_saturate(1.9 * cl) * (1.0 - 0.5 * storm),
-               vec2(0.16, 0.5), vec2(0.35, 0.9), 2.0, 0.6, 2, depth, strength, storm, spread, bulge,
+               vec2(0.16, 0.5), vec2(0.35, 0.9), 2.0, 2, depth, strength, storm, spread, bulge,
                sdir, stretch, best);
     td_cu_size(qs, z, 3200.0, mat2(0.8196, 0.5729, -0.5729, 0.8196), 2,
                td_saturate(1.4 * cl - 0.05 + 0.4 * tower + 0.5 * org.w),
-               vec2(0.18, 0.58), vec2(0.45, 1.0), 2.4, 0.45, 3, depth, strength, storm,
+               vec2(0.18, 0.58), vec2(0.45, 1.0), 2.4, 3, depth, strength, storm,
                spread, bulge, sdir, stretch, best);
     td_cu_size(qs, z, 9000.0, mat2(0.2963, 0.9551, -0.9551, 0.2963), 3,
                td_saturate(0.6 * cl - 0.2 + 0.7 * storm + 0.3 * org.w) * large,
-               vec2(0.22, 0.72), vec2(0.6, 1.0), 3.0, mix(0.35, 0.5, tower), 4, depth, strength, storm,
+               vec2(0.22, 0.72), vec2(0.6, 1.0), 3.0, 4, depth, strength, storm,
                spread, bulge, sdir, stretch * 0.5, best);
     if (best.x <= -0.03) { td_inscatter = 1.0; return 0.0; }
     // soft inside (so the billows can cut deep creases), zero outside
@@ -685,7 +687,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         float billow = lobes * 0.72 + mix(0.5, db.r * 0.5 + db.g * 0.3 + db.b * 0.2, fine) * 0.28;
         float wisp = mix(da.a, da.a * 0.55 + db.a * 0.45, fine);
         // the base frays into wisps; the sides and tops are crisp billows
-        float rag = mix(wisp, 1.0 - billow, smoothstep(0.04, 0.2, hh));
+        float rag = mix(wisp, 1.0 - billow, smoothstep(0.015, 0.07, hh * best.z / 500.0));
         // (the base is flat, the condensation level, but ragged)
         body = td_saturate(td_remap(body, rag * mix(0.42, 0.78, smoothstep(0.02, 0.14, hh)) * detail, 1.0, 0.0, 1.0));
         // crisp, solid lobes: from clear to dense within some tens of metres, whatever the size
@@ -744,16 +746,18 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
             // (over tens of kilometres the seams open and close: here a solid deck with only
             // darker seams, there cells standing apart)
             vec2 bend = td_noise2x2(q / 6000.0, 21) - 0.5;
-            float open_m = smoothstep(0.3, 0.7, td_noise2(q / 17000.0, 23));
-            vec4 c = td_cells(q / 1900.0 + bend * 0.6, 22);
-            // rounded cells: thinning towards the walls between them and into the corners
-            mid = min(smoothstep(0.0, 0.5, c.y), smoothstep(1.05, 0.35, c.x));
+            float open_m = smoothstep(0.25, 0.75, td_noise2(mat2(0.8, 0.6, -0.6, 0.8) * q / 17000.0, 23) * 0.7
+                                                + td_noise2(mat2(0.28, -0.96, 0.96, 0.28) * q / 7000.0, 24) * 0.3);
+            // lumpy, wavy walls (leaning with height), and lumps on the tops
+            vec4 sw = td_shape(vec3(q.x, z * 0.6, q.y) / 3800.0 + 0.19);
+            vec4 c = td_cells(q / 1900.0 + bend * 0.6 + (sw.gb - 0.5) * 0.45, 22);
             float gap = mix(0.2, 0.04, td_saturate(lc * 1.15)) * (1.0 + 0.6 * bend.x) * mix(0.3, 1.5, open_m);
-            // each a pillow: domed above, its underside hanging lowest in its middle
-            float dome = (0.5 + 0.5 * mid) * mix(0.65, 1.0, c.w);
-            float under = 0.22 * (1.0 - mid);
-            float cell = max(smoothstep(gap, gap + 0.14, c.y), 0.55 * (1.0 - open_m));
-            shape = cell * smoothstep(under, under + 0.1, h) * (1.0 - smoothstep(dome - 0.25, dome, h)) * sc;
+            // rounded cells, thinning towards the walls between them and into the corners
+            mid = min(smoothstep(gap, gap + 0.45, c.y), smoothstep(1.05, 0.35, c.x));
+            // each a pillow, round in section: thickest in its middle, some higher than others
+            float vv = 2.0 * td_saturate(h / (mix(0.6, 1.0, c.w) * (0.8 + 0.4 * sw.r))) - 1.0;
+            float cell = max(smoothstep(0.0, 0.15, mid - 0.8 * vv * vv), 0.55 * (1.0 - open_m) * (1.0 - vv * vv));
+            shape = cell * sc;
         }
         if (st > 0.01) {
             vec4 s = td_shape_nt(vec3(q.x, z + 1777.0, q.y) / 26000.0, q / 70200.0);
