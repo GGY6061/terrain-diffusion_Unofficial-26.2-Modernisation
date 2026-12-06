@@ -19,6 +19,11 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherGridPayload;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherGridRequest;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherGridService;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherPayload;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherService;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherSounds;
@@ -68,6 +73,12 @@ public class TerrainDiffusionMc implements ModInitializer {
         });
 
         PayloadTypeRegistry.clientboundPlay().register(WeatherPayload.TYPE, WeatherPayload.CODEC);
+        // the weather grid around a player, for shader packs (only to clients that ask)
+        PayloadTypeRegistry.clientboundPlay().register(WeatherGridPayload.TYPE, WeatherGridPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(WeatherGridRequest.TYPE, WeatherGridRequest.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(WeatherGridRequest.TYPE,
+                (payload, context) -> WeatherGridService.request(context.player(), payload.radiusBlocks()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> WeatherGridService.forget(handler.getPlayer().getUUID()));
         WeatherSounds.register();
 
         ServerLevelEvents.LOAD.register((server, world) -> {
@@ -80,6 +91,7 @@ public class TerrainDiffusionMc implements ModInitializer {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(WeatherService::tick);
+        ServerTickEvents.END_SERVER_TICK.register(WeatherGridService::tick);
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             ExplorerServer.stop();
@@ -90,6 +102,7 @@ public class TerrainDiffusionMc implements ModInitializer {
             WorldScaleManager.resetAfterServer();
             WeatherService.stop();
             WeatherService.setServer(null);
+            WeatherGridService.clear();
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

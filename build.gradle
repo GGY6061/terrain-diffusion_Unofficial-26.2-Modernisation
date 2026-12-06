@@ -78,6 +78,11 @@ repositories {
     // See https://docs.gradle.org/current/userguide/declaring_repositories.html
     // for more information about repositories.
     flatDir { dirs 'libs'}
+    // Iris and Distant Horizons, compiled against only (weather to shaders): optional at run time
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
 }
 
 dependencies {
@@ -89,6 +94,10 @@ dependencies {
     // standard Gradle configurations because Loom no longer remaps mods.
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // optional mods the weather-to-shaders bridge talks to when they are installed; never bundled
+    clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
+    clientCompileOnly "maven.modrinth:distanthorizons:${project.distanthorizons_version}"
 
     if (useCuda) {
         implementation "com.microsoft.onnxruntime:onnxruntime_gpu:1.20.0"

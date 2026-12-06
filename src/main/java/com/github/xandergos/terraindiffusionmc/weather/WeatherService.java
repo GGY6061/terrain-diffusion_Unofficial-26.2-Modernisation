@@ -133,8 +133,51 @@ public final class WeatherService {
         return m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, dayPhase(level));
     }
 
+    // ------------------------------------------------------------------
+    // For the weather grid (WeatherGridService), from any thread
+    // ------------------------------------------------------------------
+
+    /** Whether regional weather runs (a Terrain Diffusion overworld). */
+    public static boolean isActive() {
+        return active && model != null;
+    }
+
+    /** World metres per block (horizontal and vertical) at the current world scale. */
+    public static double metresPerBlock() {
+        return RES / WorldScaleManager.getCurrentScale();
+    }
+
+    /**
+     * The weather at block (x, z) at a game tick, {@code /weather} included, uncached: for the
+     * weather grid's worker thread.
+     *
+     * @param day phase of the day-night swing ({@link #dayPhase})
+     */
+    public static WeatherModel.Sample sampleAt(double bx, double bz, long tick, float day) {
+        WeatherModel m = model;
+        if (m == null) return WeatherModel.Sample.CLEAR;
+        double mpb = metresPerBlock();
+        return applyOverride(m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, day), tick);
+    }
+
+    /** Air temperature (degC) at the mean ground of block (x, z) for a weather sample there. */
+    public static float groundTemperature(double bx, double bz, WeatherModel.Sample s) {
+        double mpb = metresPerBlock();
+        float t = CLIMATE.temperature(bx * mpb, bz * mpb);
+        return (Float.isNaN(t) ? 10f : t) + s.tempAnomaly();
+    }
+
+    /** How fast the weather moves over the ground at a game tick, blocks per tick (x, z). */
+    public static float[] driftBlocksPerTick(long tick) {
+        WeatherModel m = model;
+        if (m == null) return new float[]{0f, 0f};
+        double[] u = m.steering(tick / 20.0);
+        double k = 1.0 / (metresPerBlock() * 20.0);
+        return new float[]{(float) (u[0] * k), (float) (u[1] * k)};
+    }
+
     /** Phase of the day-night swing: 1 at 14:00 (the warmest hour), -1 at 02:00. */
-    private static float dayPhase(Level level) {
+    public static float dayPhase(Level level) {
         long day = Math.floorMod(level.getOverworldClockTime(), 24000L);   // 0 is 06:00
         return (float) Math.sin(2.0 * Math.PI * (day - 2000) / 24000.0);
     }
