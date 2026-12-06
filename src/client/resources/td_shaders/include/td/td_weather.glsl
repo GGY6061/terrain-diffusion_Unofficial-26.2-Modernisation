@@ -547,11 +547,12 @@ vec4 td_organise(vec2 q, vec2 qg, vec4 o, vec2 wind, float depth, float base) {
 
 // How far inside a rounded turret a point is (about metres; < 0 outside), dm metres from its
 // cloud's middle, z above its base: the turret stands at c, rk wide at its widest, zc above the
-// base, and rounds over up to its top tk, drawn in a little to its foot: half an ellipsoid (loaf
-// 0), or with steeper sides low down and a broader top (loaf 1: a squat heap's body, a loaf).
+// base, and rounds over up to its top tk; below zc its sides curve in to a foot about 0.7 as wide
+// (so from below the cloud's sides bulge out round its base, not a lip round a flat plate): an
+// ellipsoid (loaf 0), or with steeper sides and a broader top (loaf 1: a loaf).
 float td_column(vec2 dm, float z, vec2 c, float rk, float tk, float zc, float loaf) {
     vec2 dc = (dm - c) / rk;
-    float a = z >= zc ? max(tk - zc, 1.0) : 3.5 * zc + 1.0;
+    float a = z >= zc ? max(tk - zc, 1.0) : 1.45 * zc + 1.0;
     float dz = (z - zc) / a;
     float r2 = dot(dc, dc), z2 = dz * dz;
     z2 *= mix(1.0, z2, loaf);
@@ -629,19 +630,19 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, float presence, ve
             vec2 c; float rk, tk, zc, loaf = 0.0;
             if (t == 0) {
                 c = (th.xy - 0.5) * (0.3 * R);
-                rk = R * mix(mix(0.8, 0.92, th.z), mix(0.6, 0.76, th.z), tower_k);
-                tk = top * mix(mix(0.5, 0.75, th.w), 1.0, tower_k);
-                zc = tk * mix(0.1, 0.28, th.y);
-                loaf = 1.0 - tower_k;
+                rk = R * mix(mix(0.82, 0.94, th.z), mix(0.6, 0.76, th.z), tower_k);
+                tk = top * mix(mix(0.78, 0.95, th.w), 1.0, tower_k);
+                zc = tk * mix(mix(0.22, 0.38, th.y), mix(0.1, 0.25, th.y), tower_k);
+                loaf = 0.35 * (1.0 - tower_k);
             } else {
                 // (on a squat heap, rounded domes about as tall as wide rising out of the lead's
                 // mound: the cauliflower; on a tower, broad shoulders low down)
                 vec2 dir = th.xy - 0.5;
-                c = dir * (R * mix(0.05, 0.48, th.z) * inversesqrt(max(dot(dir, dir), 1e-4)));
-                rk = R * mix(mix(0.32, 0.5, th.w), mix(0.5, 0.66, th.w), tower_k);
+                c = dir * (R * mix(0.2, 0.55, th.z) * inversesqrt(max(dot(dir, dir), 1e-4)));
+                rk = R * mix(mix(0.36, 0.55, th.w), mix(0.5, 0.66, th.w), tower_k);
                 float ht = fract(th.z * 7.13 + th.w * 3.31);
-                tk = top * mix(mix(0.78, 1.0, ht), mix(0.3, 0.75, ht), tower_k);
-                zc = max(tk - rk * mix(0.8, 1.15, th.y), 0.12 * tk);
+                tk = top * mix(mix(0.6, 1.0, ht), mix(0.3, 0.75, ht), tower_k);
+                zc = max(tk - rk * mix(0.75, 1.05, th.y), 0.3 * tk);
             }
             g = max(g, td_column(dm, z, c, rk, tk, zc, loaf));
         }
