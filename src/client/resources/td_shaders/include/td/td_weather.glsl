@@ -528,7 +528,7 @@ vec4 td_organise(vec2 q, vec2 qg, vec4 o, vec2 wind, float depth, float base) {
     }
     if (o.b > 0.01) {
         vec2 c = td_open_cells(q, depth);
-        r.x *= mix(1.0, 2.1 * c.x + 0.4 * c.y, o.b);
+        r.x *= mix(1.0, 1.8 * c.x + 0.25 * c.y, o.b);
         r.w = o.b * c.y;
     }
     if (o.a > 0.01) {
@@ -607,7 +607,7 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, float presence, ve
             vec4 th = fract(hh.wzyx * (17.31 + 11.13 * float(t)) + lo.xyzx * (3.71 + 5.37 * float(t)));
             float lead = t == 0 ? 1.0 : 0.0;
             vec2 c = (th.xy - 0.5) * (R * mix(1.2, 0.3, lead));
-            float rk = R * mix(mix(0.3, 0.55, th.z), mix(0.62, 0.8, th.z), lead);
+            float rk = R * mix(mix(0.3, 0.55, th.z), mix(0.52, 0.7, th.z), lead);
             float tk = top * mix(mix(0.45, 0.9, th.w), 1.0, lead);
             float vk = min(rk * mix(0.85, 1.25, th.y), 0.75 * tk);
             g = max(g, td_column(dm, z, c, rk, tk, vk, R));
@@ -642,7 +642,8 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     if (cl <= 0.0) { td_inscatter = 1.0; return 0.0; }
     float strength = td_saturate(cl * 1.2);
     // full cover: the clouds swell into one body low down, standing apart as they rise
-    float spread = 0.6 * smoothstep(0.7, 1.1, cl) * (1.0 - smoothstep(0.1, 0.5, z / max(depth, 1.0)));
+    // (where the weather's cover is full, not where streets or cells only gather it)
+    float spread = 0.6 * smoothstep(0.7, 1.0, min(cl, cover * 1.15)) * (1.0 - smoothstep(0.1, 0.5, z / max(depth, 1.0)));
     // the sides bulge out and draw in as they rise: stacked lobes, not flutes
     // (not for the light, which sees the coarse shapes only)
     float bulge = 1.0;
@@ -653,18 +654,20 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     // the large clouds come in some regions and not in others (and where open cells meet)
     float large = max(td_lstep(0.35, 0.75, n1), max(org.w, storm));
     // stretched along the wind aloft a little, along the low wind in streets
-    vec2 sdir = org.z > 0.0 ? low_dir : up;
+    vec2 sdir = mix(up, low_dir, smoothstep(0.0, 0.5, org.z));
+    float sl = length(sdir);
+    sdir = sl > 0.05 ? sdir / sl : low_dir;
     float stretch = max(0.45, org.z);
     vec3 best = vec3(-1.0, 0.0, 1000.0);
     td_cu_size(qs, z, 1100.0, mat2(1.0, 0.0, 0.0, 1.0), 1, td_saturate(1.9 * cl) * (1.0 - 0.5 * storm),
                vec2(0.16, 0.5), vec2(0.35, 0.9), 2.0, 2, depth, strength, storm, spread, bulge,
                sdir, stretch, best);
     td_cu_size(qs, z, 3200.0, mat2(0.8196, 0.5729, -0.5729, 0.8196), 2,
-               td_saturate(1.4 * cl - 0.05 + 0.4 * tower + 0.5 * org.w),
-               vec2(0.18, 0.58), vec2(0.45, 1.0), 2.4, 3, depth, strength, storm,
+               td_saturate(1.4 * cl - 0.05 + 0.4 * tower),
+               vec2(0.18, 0.58), vec2(0.3, 1.0), 2.4, 3, depth, strength, storm,
                spread, bulge, sdir, stretch, best);
     td_cu_size(qs, z, 9000.0, mat2(0.2963, 0.9551, -0.9551, 0.2963), 3,
-               td_saturate(0.6 * cl - 0.2 + 0.7 * storm + 0.3 * org.w) * large,
+               td_saturate(0.6 * cl - 0.2 + 0.7 * storm + 0.5 * org.w) * large,
                vec2(0.22, 0.72), vec2(0.6, 1.0), 3.0, 4, depth, strength, storm,
                spread, bulge, sdir, stretch * 0.5, best);
     if (best.x <= -0.03) { td_inscatter = 1.0; return 0.0; }
