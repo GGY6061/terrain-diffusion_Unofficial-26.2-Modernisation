@@ -10,6 +10,7 @@ import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import com.github.xandergos.terraindiffusionmc.worldgen.ChannelsFeature;
 import com.github.xandergos.terraindiffusionmc.worldgen.DunesFeature;
 import com.github.xandergos.terraindiffusionmc.worldgen.IceShelfFeature;
+import com.github.xandergos.terraindiffusionmc.worldgen.RiverbedFeature;
 import com.github.xandergos.terraindiffusionmc.worldgen.SurfacePoolsFeature;
 import com.github.xandergos.terraindiffusionmc.worldgen.TDBiomeMembership;
 import com.mojang.brigadier.context.CommandContext;
@@ -37,6 +38,10 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.GenerationStep;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,6 +66,11 @@ public class TerrainDiffusionMc implements ModInitializer {
         registerFeature("dunes", new DunesFeature());
         registerFeature("channels", new ChannelsFeature());
         registerFeature("ice_shelf", new IceShelfFeature());
+        registerFeature("riverbed", new RiverbedFeature());
+        // river beds and banks in every biome of the mod (the feature does nothing without rivers)
+        BiomeModifications.addFeature(ctx -> MOD_ID.equals(ctx.getBiomeKey().identifier().getNamespace()),
+                GenerationStep.Decoration.LOCAL_MODIFICATIONS,
+                ResourceKey.create(Registries.PLACED_FEATURE, Identifier.fromNamespaceAndPath(MOD_ID, "riverbed")));
         TDBiomeMembership.register();
 
         ModelAssetManager.ensureAssetsReady();

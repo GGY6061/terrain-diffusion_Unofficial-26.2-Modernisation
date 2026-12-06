@@ -68,6 +68,7 @@ public final class RiverWater {
     }
 
     private static final ThreadLocal<LastTile> LAST = ThreadLocal.withInitial(LastTile::new);
+    private static final ThreadLocal<LastTile> LAST_CHANNEL = ThreadLocal.withInitial(LastTile::new);
 
     private static HeightmapData tile(int x, int z, LastTile t, boolean generate) {
         int size = TerrainDiffusionConfig.tileSize();
@@ -102,6 +103,22 @@ public final class RiverWater {
             }
             return base.computeFluid(x, y, z);
         };
+    }
+
+    /**
+     * Whether column (x, z) lies in a river's channel, in a world since terrain version 4: under
+     * running water or on a bar standing out of it (not in a lake, whose shallows keep their
+     * trees). Always false in older worlds.
+     */
+    public static boolean inChannel(int x, int z) {
+        if (!WorldTerrain.riverHierarchy()) return false;
+        LastTile t = LAST_CHANNEL.get();
+        HeightmapData d = tile(x, z, t, true);
+        if (d == null || d.water == null || d.flow == null) return false;
+        int lx = x - t.x0, lz = z - t.z0;
+        int f = d.flow[lz][lx] & 0xffff;
+        if (d.water[lz][lx] != HeightmapData.NO_WATER) return (f & 0xff) != 0;   // still water: a lake
+        return f == 1;   // RiverCarver.BAR
     }
 
     // ------------------------------------------------------------------

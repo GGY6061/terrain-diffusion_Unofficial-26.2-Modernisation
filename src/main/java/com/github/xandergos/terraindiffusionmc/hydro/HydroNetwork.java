@@ -51,6 +51,12 @@ public final class HydroNetwork {
     static final int WIN = 2 * (R + H);
 
     public static final int SEA = 1, LAKE = 2, ENDORHEIC = 4, RIVER = 8, EDGE = 16;
+    /**
+     * Terrain version 4: downstream of a river, all the way to the sea or a closed basin, so a
+     * river whose discharge dips below the threshold on its way (a lake's evaporation, a dry
+     * stretch, the blend between regions) does not stop and start again.
+     */
+    public static final int TRUNK = 32;
 
     /**
      * Smallest discharge (m^3/s) drawn as a river: a catchment of a few hundred km² in a wet
@@ -166,7 +172,8 @@ public final class HydroNetwork {
         }
         int k = best.index(ci, cj);
         int flags = best.flags[k] & ~RIVER;
-        if (q >= riverMinQ() && (flags & SEA) == 0) flags |= RIVER;
+        boolean trunk = (flags & TRUNK) != 0 && q >= 0.3f * riverMinQ();
+        if ((q >= riverMinQ() || trunk) && (flags & SEA) == 0) flags |= RIVER;
         return new Cell(ci, cj, best.dir[k], q, lvl, best.p5[k], best.elev[k], best.temp[k], best.precip[k], flags);
     }
 
@@ -440,6 +447,18 @@ public final class HydroNetwork {
                     q[r * WIN + col] += qq;
                 }
             }
+            if (WorldTerrain.riverHierarchy()) {
+                // once a river, a river all the way down
+                for (int k = 0; k < tail; k++) {
+                    int c = topo[k];
+                    if ((flags[c] & (SEA | ENDORHEIC)) != 0) continue;
+                    if (q[c] >= RIVER_MIN_Q_V4) flags[c] |= TRUNK;
+                    if ((flags[c] & TRUNK) != 0 && dir[c] >= 0) {
+                        int r = c / WIN + DI[dir[c]], col = c % WIN + DJ[dir[c]];
+                        flags[r * WIN + col] |= TRUNK;
+                    }
+                }
+            }
             // a closed basin is endorheic all the way to its floor when nothing leaves it
             for (int c = 0; c < n; c++) {
                 if ((flags[c] & ENDORHEIC) != 0) continue;
@@ -484,12 +503,20 @@ public final class HydroNetwork {
 
     /**
      * Bankfull channel width (m): W = 4.5 Q^0.5 (Leopold and Maddock); W = 6 Q^0.5 since terrain
-     * version 3, so rivers widen more as they gather their tributaries; W = 8 Q^0.5 since version 4,
-     * for wide main rivers (200 m^3/s: 113 m; 1000: 253 m; 5000: 566 m).
+     * version 3, so rivers widen more as they gather their tributaries; since version 4 W = 8 Q^0.5
+     * up to 100 m^3/s and faster above, as wide lowland rivers on their own sediment spread
+     * (W = 8 Q^0.5 (Q/100)^0.3: 10 m^3/s: 25 m; 100: 80 m; 200: 139 m; 500: 289 m; 1000: 505 m),
+     * so every river that joins widens the one it joins and the largest are hundreds of metres
+     * across.
      */
     public static float width(float q) {
-        float a = WorldTerrain.riverHierarchy() ? 8f : WorldTerrain.naturalRivers() ? 6f : 4.5f;
-        return a * (float) Math.sqrt(Math.max(q, 0f));
+        q = Math.max(q, 0f);
+        if (WorldTerrain.riverHierarchy()) {
+            float w = 8f * (float) Math.sqrt(q);
+            return q > 100f ? w * (float) Math.pow(q / 100f, 0.3) : w;
+        }
+        float a = WorldTerrain.naturalRivers() ? 6f : 4.5f;
+        return a * (float) Math.sqrt(q);
     }
 
     /**

@@ -413,8 +413,18 @@ def write_java_enum(biome_list):
 
 # ---------------------------------------------------------------------------
 
+def write_riverbed():
+    """The riverbed feature (Java: RiverbedFeature), added to every biome of the namespace at run time."""
+    wg_root = os.path.join(RES, "data", NS, "worldgen")
+    write_json(os.path.join(wg_root, "configured_feature", "riverbed.json"),
+               {"type": NS + ":riverbed", "config": {}})
+    write_json(os.path.join(wg_root, "placed_feature", "riverbed.json"),
+               {"feature": NS + ":riverbed", "placement": []})
+
+
 def main():
     clean_generated()
+    write_riverbed()
     biome_list = BI.build_all()
     check_steps(biome_list)
     check_refs()

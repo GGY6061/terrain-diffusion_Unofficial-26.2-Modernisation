@@ -31,12 +31,31 @@ Nothing to do by hand. When the game starts with Iris installed, the mod writes 
 Then pick one in **Options → Video Settings → Shader Packs**.
 
 The copies are rewritten when the original pack or the mod changes, and when you play a world with
-another scale (Photon's cloud scale is set to the world's metres per block, see below). To do it on
-demand, or to turn it off: **Mod Menu → Terrain Diffusion → Shader packs**:
+another scale (Photon's cloud scale is set to the world's metres per block, see below). The settings
+are in **Mod Menu → Terrain Diffusion → Clouds & Shader Packs**:
 
 - *Weather in Shader Packs*: send the weather to the pack at all.
-- *Install Packs Automatically*: write the packs at start-up (on by default).
+- *Cloud Quality*: how finely the clouds are drawn (steps through the cloud, light steps, small
+  detail). Lower it if the frame rate drops under heavy cloud.
+- *Cloud Distance*: how far the clouds are drawn (Horizon: to the edge of the drawn world).
+- *Detailed Cloud Shadows*: shadows traced through the clouds onto the ground (and Distant Horizons
+  terrain), instead of a cheaper estimate.
+- *Replace Pack Clouds*: the weather draws every cloud, cumulus to cirrus, in place of the pack's
+  own (on by default). Off: the pack keeps its own clouds, takes their cover from the weather, and
+  the weather adds only storms, anvils and rain shafts.
+- *Auto-Install Packs*: write the packs at start-up (on by default).
 - *Install / Update Now*: write them now.
+
+### Which clouds you see
+
+The cloud types come from the weather at every point: fair-weather cumulus, towering congestus
+and cumulonimbus with their anvils and overshooting tops, stratocumulus, stratus and nimbostratus,
+altocumulus and altostratus, cirrus and cirrostratus, and lenticular clouds over mountains in
+strong wind. They are raymarched with light scattering (a bright rim when you look towards the
+sun, dark, thick bases under deep cloud) and shade each other. If you see the pack's own clouds,
+or vanilla's, check that *Weather in Shader Packs* is on, that you picked the `+ TD Weather` copy
+(or the standalone pack) rather than the original, and that the world is a Terrain Diffusion world
+whose server runs the mod.
 
 The patched Photon copies are for your own computer. Photon's licence allows changing it for personal
 use but not sharing changed copies, so do not upload or pass them on. The mod ships none of Photon's

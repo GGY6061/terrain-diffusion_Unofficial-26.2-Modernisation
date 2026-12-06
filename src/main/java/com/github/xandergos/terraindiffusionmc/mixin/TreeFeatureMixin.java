@@ -17,7 +17,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * No trees on steep, rocky ground in Terrain Diffusion worlds.
+ * No trees on steep, rocky ground in Terrain Diffusion worlds, nor in river channels and on
+ * their bars.
  *
  * <p>Steep slopes show their bare rock (the {@code slope} surface rule), but the small steps of
  * soil left between the rock are still grass, and trees took root on them all over cliffs and
@@ -37,6 +38,11 @@ public class TreeFeatureMixin {
                                               CallbackInfoReturnable<Boolean> cir) {
         if (!SeaLevelShift.isOurs(context.chunkGenerator())) return;
         BlockPos origin = context.origin();
+        // nor on a river's bars or in its channel
+        if (com.github.xandergos.terraindiffusionmc.world.RiverWater.inChannel(origin.getX(), origin.getZ())) {
+            cir.setReturnValue(false);
+            return;
+        }
         if (TDSurfaceRules.SlopeRuleSource.slopeAt(origin.getX(), origin.getZ()) >= MAX_SLOPE) {
             cir.setReturnValue(false);
             return;
