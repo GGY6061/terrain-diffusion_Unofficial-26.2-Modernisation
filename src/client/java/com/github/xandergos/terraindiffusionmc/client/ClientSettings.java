@@ -98,6 +98,11 @@ public final class ClientSettings {
     /** Loudness of the wind itself, of the leaves and grass, and of blowing sand or snow, percent (0 to 200). */
     private static int windVolume = 100, foliageVolume = 100, sandVolume = 100;
     private static boolean gustSwells = true;
+    /** Whether the regional weather is sent to shader packs (Iris), and Photon packs patched to draw it. */
+    private static boolean shaderWeather = true, autoPatchPhoton = true;
+    /** The world scale and sea level Photon was last patched for. */
+    private static float packScale = 5f;
+    private static int packSeaLevel = 63;
 
     private ClientSettings() {
     }
@@ -214,6 +219,41 @@ public final class ClientSettings {
         save();
     }
 
+    /** Whether shader packs get the regional weather (clouds, storms and rain shafts to the horizon). */
+    public static boolean shaderWeather() {
+        return shaderWeather;
+    }
+
+    public static void setShaderWeather(boolean on) {
+        shaderWeather = on;
+        save();
+    }
+
+    /** Whether Photon packs in the shaderpacks folder get a patched copy that draws the regional weather. */
+    public static boolean autoPatchPhoton() {
+        return autoPatchPhoton;
+    }
+
+    public static void setAutoPatchPhoton(boolean on) {
+        autoPatchPhoton = on;
+        save();
+    }
+
+    /** Metres per block of the last world played with a shader pack (Photon's cloud scale). */
+    public static float packScale() {
+        return packScale;
+    }
+
+    public static int packSeaLevel() {
+        return packSeaLevel;
+    }
+
+    public static void setPackWorld(float metresPerBlock, int seaLevel) {
+        packScale = Math.max(0.5f, Math.min(60f, metresPerBlock));
+        packSeaLevel = seaLevel;
+        save();
+    }
+
     private static int clamp(int v, int lo, int hi) {
         return Math.max(lo, Math.min(hi, v));
     }
@@ -272,6 +312,15 @@ public final class ClientSettings {
         foliageVolume = number(props, "foliage_volume", 100, 0, 200);
         sandVolume = number(props, "sand_volume", 100, 0, 200);
         gustSwells = flag(props, "gust_swells");
+        shaderWeather = flag(props, "shader_weather");
+        autoPatchPhoton = flag(props, "auto_patch_photon");
+        try {
+            packScale = Math.max(0.5f, Math.min(60f, Float.parseFloat(props.getProperty("pack_scale", "5").trim())));
+            packSeaLevel = Integer.parseInt(props.getProperty("pack_sea_level", "63").trim());
+        } catch (NumberFormatException e) {
+            packScale = 5f;
+            packSeaLevel = 63;
+        }
     }
 
     private static boolean flag(Properties props, String key) {
@@ -314,6 +363,10 @@ public final class ClientSettings {
         props.setProperty("foliage_volume", Integer.toString(foliageVolume));
         props.setProperty("sand_volume", Integer.toString(sandVolume));
         props.setProperty("gust_swells", Boolean.toString(gustSwells));
+        props.setProperty("shader_weather", Boolean.toString(shaderWeather));
+        props.setProperty("auto_patch_photon", Boolean.toString(autoPatchPhoton));
+        props.setProperty("pack_scale", Float.toString(packScale));
+        props.setProperty("pack_sea_level", Integer.toString(packSeaLevel));
         Path p = file();
         try {
             Files.createDirectories(p.getParent());

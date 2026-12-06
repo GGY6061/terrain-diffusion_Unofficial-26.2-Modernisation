@@ -182,6 +182,16 @@ public final class ClientWeather {
         return (float) Math.hypot(localU, localV);
     }
 
+    /** The mean wind where the player stands towards +x (east), m/s. */
+    public static float localWindU() {
+        return localU;
+    }
+
+    /** The mean wind where the player stands towards +z (south), m/s. */
+    public static float localWindV() {
+        return localV;
+    }
+
     /** Spread of gusts and lulls relative to the mean wind where the player stands. */
     public static float gustiness() {
         return gustiness;

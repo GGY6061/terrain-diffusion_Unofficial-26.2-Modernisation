@@ -4,6 +4,9 @@ import com.mojang.serialization.Codec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
+import com.github.xandergos.terraindiffusionmc.client.shader.ShaderPackSetup;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.network.chat.Component;
@@ -14,8 +17,8 @@ import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 /**
- * Terrain Diffusion's settings for this game: the weather display and the wind sounds, in a
- * scrolling list like the game's own option screens. Opened from Mod Menu (when installed) or with
+ * Terrain Diffusion's settings for this game: the weather display, the wind sounds and the weather
+ * in shader packs, in a scrolling list like the game's own option screens. Opened from Mod Menu (when installed) or with
  * its key (Options, Controls, Key Binds, Terrain Diffusion). Changes take effect and are saved at
  * once.
  */
@@ -52,6 +55,15 @@ public final class TerrainDiffusionSettingsScreen extends OptionsSubScreen {
                 toggle("gust_swells", ClientSettings.gustSwells(), ClientSettings::setGustSwells),
                 percent("foliage_volume", 0, 200, 5, ClientSettings.foliageVolume(), ClientSettings::setFoliageVolume),
                 percent("sand_volume", 0, 200, 5, ClientSettings.sandVolume(), ClientSettings::setSandVolume));
+
+        this.list.addHeader(Component.translatable(K + "section.shaders"));
+        this.list.addBig(toggle("shader_weather", ClientSettings.shaderWeather(), ClientSettings::setShaderWeather));
+        Button install = Button.builder(Component.translatable(K + "install_packs"),
+                        b -> ShaderPackSetup.runInBackground(true))
+                .tooltip(Tooltip.create(Component.translatable(K + "install_packs.tooltip")))
+                .build();
+        this.list.addSmall(toggle("auto_patch_photon", ClientSettings.autoPatchPhoton(), ClientSettings::setAutoPatchPhoton)
+                .createButton(Minecraft.getInstance().options), install);
     }
 
     /** An on/off button; its tooltip is the translation of the key plus ".tooltip", if any. */

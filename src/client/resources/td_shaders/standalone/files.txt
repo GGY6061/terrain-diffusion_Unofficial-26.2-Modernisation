@@ -1,0 +1,16 @@
+# Files of the standalone pack, relative to this folder (the installer copies them).
+shaders/block.properties
+shaders/composite.fsh
+shaders/composite.vsh
+shaders/dh_terrain.fsh
+shaders/dh_terrain.vsh
+shaders/dh_water.fsh
+shaders/dh_water.vsh
+shaders/final.fsh
+shaders/final.vsh
+shaders/gbuffers_terrain.fsh
+shaders/gbuffers_terrain.vsh
+shaders/lib/sway.glsl
+shaders/shaders.properties
+shaders/shadow.fsh
+shaders/shadow.vsh

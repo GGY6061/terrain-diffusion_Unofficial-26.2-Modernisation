@@ -1,5 +1,7 @@
 package com.github.xandergos.terraindiffusionmc.client;
 
+import com.github.xandergos.terraindiffusionmc.client.shader.ShaderPackSetup;
+import com.github.xandergos.terraindiffusionmc.client.shader.WeatherShaderBridge;
 import com.github.xandergos.terraindiffusionmc.weather.ClientWeather;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherPayload;
 import net.fabricmc.api.ClientModInitializer;
@@ -64,9 +66,12 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
             ClientWeather.reset();
             WindSoundHandler.reset();
         });
+        // the weather to shader packs (Iris, Distant Horizons, Photon)
+        WeatherShaderBridge.init();
+        ClientSettings.load();
+        ShaderPackSetup.atStartup();   // the packs in place before Iris loads one
 
         // the weather display left of the hotbar, its settings, and keys for both (unbound by default)
-        ClientSettings.load();
         HudElementRegistry.attachElementBefore(VanillaHudElements.HOTBAR,
                 Identifier.fromNamespaceAndPath("terrain-diffusion-mc", "weather"), new WeatherHud());
         KeyMapping.Category category = KeyMapping.Category.register(

@@ -1,0 +1,350 @@
+package com.github.xandergos.terraindiffusionmc.client.shader;
+
+import com.github.xandergos.terraindiffusionmc.client.ClientSettings;
+import com.github.xandergos.terraindiffusionmc.weather.ClientWeather;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherGridPayload;
+import com.github.xandergos.terraindiffusionmc.weather.WeatherGridRequest;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.FloatBuffer;
+
+/**
+ * Hands the regional weather to shader packs: the texture {@code uWeatherGridTex} and the
+ * uniforms below, which Iris gives every program of the pack (gbuffers, shadow, Distant Horizons,
+ * composite, final) once our mixins have added them. A pack that does not declare them is not
+ * affected. All heights are block y; all positions are world block coordinates.
+ *
+ * <table>
+ *   <caption>Uniforms</caption>
+ *   <tr><td>sampler2D uWeatherGridTex</td><td>RGBA32F, see {@link ClientWeatherGrid}</td></tr>
+ *   <tr><td>vec2 uWeatherGridOriginXZ</td><td>world x, z of the texture's north-west corner, moving with the weather</td></tr>
+ *   <tr><td>float uWeatherGridWorldSize</td><td>blocks the texture spans; 0 while there is no weather (fade to the pack's own)</td></tr>
+ *   <tr><td>float uWorldScaleMetersPerBlock</td><td>metres per block, horizontally and vertically (5 at scale 6)</td></tr>
+ *   <tr><td>float uCloudBaseAltitudeY, uCloudTopAltitudeY</td><td>cloud base and tropopause (G = 0 and G = 1)</td></tr>
+ *   <tr><td>float uSeaLevelY</td><td>sea level</td></tr>
+ *   <tr><td>float uDhRenderDistanceBlocks</td><td>how far the world is drawn: Distant Horizons, else the view distance</td></tr>
+ *   <tr><td>vec2 uWindVector</td><td>mean wind where the player is, m/s, x east, y = world z south</td></tr>
+ *   <tr><td>float uWindGust</td><td>how far the gust now exceeds the mean wind, m/s</td></tr>
+ *   <tr><td>vec3 uLightningFlashPos</td><td>where the last flash lit the cloud</td></tr>
+ *   <tr><td>float uLightningFlashIntensity</td><td>its brightness now, 0..1</td></tr>
+ *   <tr><td>float uWeatherActive</td><td>1 when the world runs Terrain Diffusion's regional weather</td></tr>
+ *   <tr><td>vec4 uWeatherHere</td><td>over the player: cloud (R), cloud tops (G), temperature degC, humidity 0..1</td></tr>
+ *   <tr><td>vec2 uCloudDriftXZ</td><td>how far the clouds have drifted (blocks), to move cloud noise with them</td></tr>
+ *   <tr><td>vec2 uWindOffsetXZ</td><td>how far the air near the ground has moved (blocks), wrapping every 4608</td></tr>
+ *   <tr><td>float uWindPhase</td><td>plant flutter phase in cycles, quicker in more wind, wrapping every 1000</td></tr>
+ * </table>
+ */
+public final class WeatherShaderBridge {
+    private static final Logger LOG = LoggerFactory.getLogger(WeatherShaderBridge.class);
+    private static final boolean IRIS = FabricLoader.getInstance().isModLoaded("iris");
+    private static final boolean DH = FabricLoader.getInstance().isModLoaded("distanthorizons");
+    /** Ticks between checks of the view distance and whether a shader pack is on. */
+    private static final int CHECK_EVERY = 20;
+
+    private static final ClientWeatherGrid GRID = new ClientWeatherGrid();
+    private static int texture, textureSize;
+    private static FloatBuffer upload;
+    private static boolean wanted, failed;
+    private static int sentRadius;
+    private static long ticks;
+    /** Smoothed height of the ground under the player above sea level (m), the cloud base and the tropopause. */
+    private static float groundMetres = Float.NaN, baseMetres = 1200f, tropoMetres = 11000f;
+    private static int viewBlocks = 512;
+    /** Integrated air movement (blocks) and flutter phase (cycles), this tick and last. */
+    private static double windX, windZ, oWindX, oWindZ, phase, oPhase;
+    private static final double WIND_WRAP = 256 * 18, PHASE_WRAP = 1000;
+
+    private WeatherShaderBridge() {
+    }
+
+    /** Called once from the client entrypoint. */
+    public static void init() {
+        ClientPlayNetworking.registerGlobalReceiver(WeatherGridPayload.TYPE, (payload, context) -> {
+            if (!wanted) return;
+            GRID.receive(payload);
+            ShaderPackSetup.worldScale(payload.metresPerBlock(), payload.seaLevel());
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(WeatherShaderBridge::tick);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
+        ClientEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (wanted && entity instanceof LightningBolt bolt) {
+                // the flash lights the cloud above the strike
+                float y = baseAltitudeY() + 0.3f * (topAltitudeY() - baseAltitudeY());
+                GRID.flash(bolt.getX(), Math.max(y, bolt.getY() + 64), bolt.getZ(), level.getGameTime());
+            }
+        });
+    }
+
+    private static void reset() {
+        GRID.clear();
+        sentRadius = 0;
+        groundMetres = Float.NaN;
+    }
+
+    /** Whether the weather goes to the shader pack now: Iris draws with a pack and the setting is on. */
+    public static boolean wanted() {
+        return wanted;
+    }
+
+    private static void tick(Minecraft client) {
+        ticks++;
+        ClientLevel level = client.level;
+        if (level == null) return;
+        if (ticks % CHECK_EVERY == 0 || ticks == 1) {
+            boolean now = ClientSettings.shaderWeather() && IRIS && irisPackInUse();
+            if (now != wanted && !now) GRID.clear();
+            wanted = now;
+            viewBlocks = renderDistanceBlocks(client);
+            request(wanted ? (int) Math.ceil(viewBlocks * 1.15 + 128) : 0);
+        }
+        if (!wanted) return;
+        if (!client.isPaused()) {
+            heights(client, level);
+            GRID.tick(level.getGameTime());
+            advanceWind();
+        }
+        if (GRID.takeDirty()) uploadTexture();
+    }
+
+    private static boolean irisPackInUse() {
+        try {
+            return IrisCompat.shaderPackInUse();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void request(int radius) {
+        if (radius == sentRadius) return;
+        if (!ClientPlayNetworking.canSend(WeatherGridRequest.TYPE)) return;
+        ClientPlayNetworking.send(new WeatherGridRequest(radius));
+        sentRadius = radius;
+    }
+
+    /** How far the world is drawn (blocks): Distant Horizons' distance if it draws, else the view distance. */
+    private static int renderDistanceBlocks(Minecraft client) {
+        int vanilla = client.options.getEffectiveRenderDistance() * 16;
+        if (DH) {
+            try {
+                int dh = DhCompat.renderDistanceBlocks();
+                if (dh > 0) return Math.max(dh, vanilla);
+            } catch (Throwable ignored) {
+                // an older API: the view distance it is
+            }
+        }
+        return vanilla;
+    }
+
+    /**
+     * The cloud base and the tropopause. The base is the lifting condensation level, about 125 m
+     * for every degree between the air and its dew point, over the ground the player is on (slowly
+     * smoothed, so it does not jump with the terrain); the tropopause is higher in warm air.
+     */
+    private static void heights(Minecraft client, ClientLevel level) {
+        float mpb = metresPerBlock();
+        float sea = seaLevelY();
+        var player = client.player;
+        if (player != null) {
+            int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING, player.getBlockX(), player.getBlockZ());
+            float ground = Math.max(0f, (h - sea) * mpb);
+            if (h > level.getMinY()) groundMetres = Float.isNaN(groundMetres) ? ground : groundMetres + (ground - groundMetres) * 0.004f;
+        }
+        float t = ClientWeather.active() ? ClientWeather.temperature() : 15f;
+        float rh = ClientWeather.active() ? ClientWeather.humidity() : 0.6f;
+        float lcl = Math.max(300f, Math.min(3500f, 125f * Math.max(0f, t - dewPoint(t, rh))));
+        float base = (Float.isNaN(groundMetres) ? 0f : groundMetres) + lcl;
+        float tropo = Math.max(8000f, Math.min(16000f, 11000f + 150f * (t - 10f)));
+        baseMetres += (base - baseMetres) * 0.02f;
+        tropoMetres += (tropo - tropoMetres) * 0.02f;
+        GRID.setHeights(baseMetres, tropoMetres);
+    }
+
+    /** Moves the gust pattern with the wind and advances the flutter, quicker in stronger wind. */
+    private static void advanceWind() {
+        oWindX = windX;
+        oWindZ = windZ;
+        oPhase = phase;
+        float mpb = metresPerBlock();
+        windX += ClientWeather.localWindU() / mpb * 0.05;
+        windZ += ClientWeather.localWindV() / mpb * 0.05;
+        float speed = ClientWeather.meanWindSpeed() + windGust();
+        phase += (0.45 + 0.11 * Math.min(speed, 40f)) * 0.05;
+        // wrap last tick's values by the same amount, so the interpolation does not jump
+        double wx = Math.floor(windX / WIND_WRAP) * WIND_WRAP, wz = Math.floor(windZ / WIND_WRAP) * WIND_WRAP;
+        double wp = Math.floor(phase / PHASE_WRAP) * PHASE_WRAP;
+        windX -= wx;
+        oWindX -= wx;
+        windZ -= wz;
+        oWindZ -= wz;
+        phase -= wp;
+        oPhase -= wp;
+    }
+
+    /** Dew point (degC) by the Magnus formula. */
+    static float dewPoint(float celsius, float humidity) {
+        double rh = Math.max(0.01, Math.min(1.0, humidity));
+        double g = Math.log(rh) + 17.62 * celsius / (243.12 + celsius);
+        return (float) (243.12 * g / (17.62 - g));
+    }
+
+    // --- the texture ----------------------------------------------------------------------------
+
+    /** The texture's GL name, made on first use (an empty 1x1 texel until weather arrives). */
+    public static int textureId() {
+        if (texture == 0 && !failed) {
+            try {
+                texture = GL11.glGenTextures();
+                upload(new float[4], 1);
+            } catch (Throwable t) {
+                failed = true;
+                LOG.warn("Could not make the weather texture for shader packs", t);
+            }
+        }
+        return texture;
+    }
+
+    private static void uploadTexture() {
+        if (textureId() == 0) return;
+        upload(GRID.texels(), GRID.size());
+    }
+
+    private static void upload(float[] texels, int size) {
+        if (size <= 0) return;
+        int n = size * size * 4;
+        if (upload == null || upload.capacity() < n) {
+            if (upload != null) MemoryUtil.memFree(upload);
+            upload = MemoryUtil.memAllocFloat(n);
+        }
+        upload.clear();
+        upload.put(texels, 0, n).flip();
+        int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int unpackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        if (unpackBuffer != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+        if (size != textureSize) {
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, size, size, 0, GL11.GL_RGBA, GL11.GL_FLOAT, upload);
+            textureSize = size;
+        } else {
+            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, size, size, GL11.GL_RGBA, GL11.GL_FLOAT, upload);
+        }
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
+        if (unpackBuffer != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
+    }
+
+    // --- uniform values (render thread, once a frame) ------------------------------------------
+
+    private static double time() {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null) return 0;
+        return level.getGameTime() + mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+    }
+
+    public static Vector2f gridOrigin() {
+        double t = time();
+        return new Vector2f(GRID.originX(t), GRID.originZ(t));
+    }
+
+    public static float gridWorldSize() {
+        return wanted && GRID.present() ? GRID.worldSize() : 0f;
+    }
+
+    public static float metresPerBlock() {
+        float m = GRID.metresPerBlock();
+        return Float.isNaN(m) || m <= 0f ? 5f : m;
+    }
+
+    public static float seaLevelY() {
+        int sea = GRID.seaLevel();
+        if (sea != Integer.MIN_VALUE) return sea;
+        ClientLevel level = Minecraft.getInstance().level;
+        return level == null ? 63f : level.getSeaLevel();
+    }
+
+    public static float baseAltitudeY() {
+        return seaLevelY() + baseMetres / metresPerBlock();
+    }
+
+    public static float topAltitudeY() {
+        return seaLevelY() + tropoMetres / metresPerBlock();
+    }
+
+    public static float renderDistance() {
+        return viewBlocks;
+    }
+
+    public static Vector2f windVector() {
+        return ClientWeather.active() ? new Vector2f(ClientWeather.localWindU(), ClientWeather.localWindV()) : new Vector2f();
+    }
+
+    public static float windGust() {
+        if (!ClientWeather.active()) return 0f;
+        float pt = partialTick();
+        float now = (float) Math.hypot(ClientWeather.gustU(pt), ClientWeather.gustV(pt));
+        return Math.max(0f, now - ClientWeather.meanWindSpeed());
+    }
+
+    public static Vector3f flashPosition() {
+        return new Vector3f((float) GRID.flashX(), (float) GRID.flashY(), (float) GRID.flashZ());
+    }
+
+    public static float flashIntensity() {
+        return wanted ? GRID.flashIntensity(time()) : 0f;
+    }
+
+    public static float weatherActive() {
+        return ClientWeather.active() ? 1f : 0f;
+    }
+
+    public static Vector4f here() {
+        Minecraft mc = Minecraft.getInstance();
+        float[] rg = mc.player == null ? new float[2] : GRID.here(mc.player.getX(), mc.player.getZ(), time());
+        return new Vector4f(rg[0], rg[1], ClientWeather.temperature(), ClientWeather.humidity());
+    }
+
+    public static Vector2f cloudDrift() {
+        float pt = partialTick();
+        return new Vector2f((float) ClientWeather.cloudX(pt), (float) ClientWeather.cloudZ(pt));
+    }
+
+    public static Vector2f windOffset() {
+        float pt = partialTick();
+        return new Vector2f((float) (oWindX + (windX - oWindX) * pt), (float) (oWindZ + (windZ - oWindZ) * pt));
+    }
+
+    public static float windPhase() {
+        return (float) (oPhase + (phase - oPhase) * partialTick());
+    }
+
+    private static float partialTick() {
+        return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+    }
+}

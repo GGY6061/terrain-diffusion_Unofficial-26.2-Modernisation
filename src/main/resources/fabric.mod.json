@@ -28,6 +28,10 @@
     {
       "config": "terrain-diffusion-mc.client.mixins.json",
       "environment": "client"
+    },
+    {
+      "config": "terrain-diffusion-mc.iris.mixins.json",
+      "environment": "client"
     }
   ],
   "depends": {
@@ -37,6 +41,8 @@
     "java": ">=25"
   },
   "suggests": {
-    "modmenu": "*"
+    "modmenu": "*",
+    "iris": "*",
+    "distanthorizons": "*"
   }
 }

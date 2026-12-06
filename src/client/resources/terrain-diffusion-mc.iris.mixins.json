@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.github.xandergos.terraindiffusionmc.mixin.iris",
+  "plugin": "com.github.xandergos.terraindiffusionmc.mixin.iris.IrisMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "IrisSamplersMixin",
+    "IrisUniformsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
