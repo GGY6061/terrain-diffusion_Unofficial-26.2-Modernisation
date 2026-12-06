@@ -383,6 +383,9 @@ public final class WeatherService {
                 if (first) {
                     LOG.info("Weather simulation started: {} tiles around {} player(s) in {} ms", s.tileCount(),
                             players.size(), (System.nanoTime() - t0) / 1_000_000);
+                } else if (LOG.isDebugEnabled()) {
+                    LOG.debug("Weather simulation step at tick {}: {} tiles in {} ms", tick, s.tileCount(),
+                            (System.nanoTime() - t0) / 1_000_000);
                 }
                 CACHE.clear();
             } catch (Throwable e) {

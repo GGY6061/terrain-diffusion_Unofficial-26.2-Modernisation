@@ -155,6 +155,30 @@ public final class ShaderPackInstaller {
                 new Edit("shaders/include/lighting/cloud_shadows.glsl", "    return vec2(shadow, shadow_cumulus_only);\n",
                         "    td_photon_shadow(shadow, shadow_cumulus_only, ray_origin); " + tag
                                 + "    return vec2(shadow, shadow_cumulus_only);\n"))));
+        // Photon's light shafts fill the air from the ground to the middle of its own cloud layer
+        // (1.2 to 2.4 km), with the cloud shadow map, and its sky takes them as lying in front of
+        // every cloud. The weather's clouds start lower (300 m above the ground in humid air), so
+        // the shafts' haze lay over them and their shadows showed as flat dark copies of them on a
+        // bright sky, while the clouds faded out behind. Their amount came from Photon's own
+        // coverage, which with the weather's humidity is high in any humid climate however clear
+        // the sky. While the weather draws the clouds: the shafts stop at its cloud base, and come
+        // with its cover over the player (Photon's thresholds).
+        patches.add(new Patch("light shafts below the weather's clouds", List.of(
+                new Edit("shaders/include/sky/crepuscular_rays.glsl",
+                        "    const float volume_outer_radius\n        = clouds_cumulus_radius + clouds_cumulus_thickness * 0.5;\n",
+                        "    float volume_outer_radius\n        = clouds_cumulus_radius + clouds_cumulus_thickness * 0.5;\n"
+                                + "    " + tag
+                                + "    if (td_replaces_clouds()) {\n"
+                                + "        volume_outer_radius = max(planet_radius + max(uCloudBaseAltitudeY, 0.0) * CLOUDS_SCALE,\n"
+                                + "                                  volume_inner_radius + 1.0);\n"
+                                + "    }\n"),
+                new Edit("shaders/include/weather/clouds.glsl", "\n    return params;\n}\n",
+                        "\n    " + tag
+                                + "    if (td_replaces_clouds()) {\n"
+                                + "        params.crepuscular_rays_amount = dampen(clamp01(2.0 * weather.humidity))\n"
+                                + "            * linear_step(0.45, 0.7, uWeatherHere.x);\n"
+                                + "    }\n"
+                                + "\n    return params;\n}\n"))));
         patches.add(new Patch("darker sky light under storms", List.of(new Edit("shaders/program/d0_sky_map.vsh",
                 "    ambient_color = get_ambient_color();\n",
                 "    ambient_color = get_ambient_color();\n    ambient_color *= td_ambient_dim_here(); " + tag))));

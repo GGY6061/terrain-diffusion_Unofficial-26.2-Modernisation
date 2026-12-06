@@ -78,6 +78,11 @@ public final class WeatherShaderBridge {
     private static long ticks;
     /** Smoothed height of the ground under the player above sea level (m), the cloud base and the tropopause. */
     private static float groundMetres = Float.NaN, baseMetres = 1200f, tropoMetres = 11000f;
+    /** Where the player was last tick, and whether the heights start over at the next ground found. */
+    private static double lastX = Double.NaN, lastZ = Double.NaN;
+    private static boolean snapHeights = true;
+    /** A move this far in one tick (blocks) is a teleport, not travel. */
+    private static final double TELEPORT_BLOCKS = 256;
     private static int viewBlocks = 512;
     /** Integrated air movement (blocks) and flutter phase (cycles), this tick and last. */
     private static double windX, windZ, oWindX, oWindZ, phase, oPhase;
@@ -91,6 +96,14 @@ public final class WeatherShaderBridge {
         ClientPlayNetworking.registerGlobalReceiver(WeatherGridPayload.TYPE, (payload, context) -> {
             if (WeatherMapLayers.wanted()) WeatherMapLayers.receive(payload);
             if (!wanted) return;
+            if (LOG.isDebugEnabled()) {
+                Entity eye = context.client().player;
+                LOG.debug("Weather grid {} received: sampled at tick {}, origin ({}, {}), {} cells of {} blocks; player at ({}, {}), tick {}",
+                        payload.page() == WeatherGridPayload.FAR ? "far" : "near", payload.gameTime(),
+                        payload.originX(), payload.originZ(), payload.size(), payload.cellBlocks(),
+                        eye == null ? 0 : (int) eye.getX(), eye == null ? 0 : (int) eye.getZ(),
+                        context.client().level == null ? -1 : context.client().level.getGameTime());
+            }
             GRID.receive(payload);
             ShaderPackSetup.worldScale(payload.metresPerBlock(), payload.seaLevel());
         });
@@ -111,6 +124,8 @@ public final class WeatherShaderBridge {
         WeatherMapLayers.clear();
         sentRadius = 0;
         groundMetres = Float.NaN;
+        lastX = lastZ = Double.NaN;
+        snapHeights = true;
     }
 
     /** Whether the weather goes to the shader pack now: Iris draws with a pack and the setting is on. */
@@ -189,23 +204,35 @@ public final class WeatherShaderBridge {
      * The cloud base and the tropopause. The base is the lifting condensation level, about 125 m
      * for every degree between the air and its dew point, over the ground the player is on (slowly
      * smoothed, so it does not jump with the terrain); the tropopause is higher in warm air.
+     * After a teleport (or on joining) they start over the new ground at once: smoothed, the
+     * base took a minute to come from the old ground, and the clouds sat in the hills or far up
+     * meanwhile.
      */
     private static void heights(Minecraft client, ClientLevel level) {
         float mpb = metresPerBlock();
         float sea = seaLevelY();
         var player = client.player;
+        boolean snap = false;
         if (player != null) {
+            double px = player.getX(), pz = player.getZ();
+            if (Math.abs(px - lastX) + Math.abs(pz - lastZ) > TELEPORT_BLOCKS) snapHeights = true;
+            lastX = px;
+            lastZ = pz;
             int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING, player.getBlockX(), player.getBlockZ());
             float ground = Math.max(0f, (h - sea) * mpb);
-            if (h > level.getMinY()) groundMetres = Float.isNaN(groundMetres) ? ground : groundMetres + (ground - groundMetres) * 0.004f;
+            if (h > level.getMinY()) {   // (not while the chunk underfoot is still loading)
+                snap = snapHeights;
+                snapHeights = false;
+                groundMetres = Float.isNaN(groundMetres) || snap ? ground : groundMetres + (ground - groundMetres) * 0.004f;
+            }
         }
         float t = ClientWeather.active() ? ClientWeather.temperature() : 15f;
         float rh = ClientWeather.active() ? ClientWeather.humidity() : 0.6f;
         float lcl = Math.max(300f, Math.min(3500f, 125f * Math.max(0f, t - dewPoint(t, rh))));
         float base = (Float.isNaN(groundMetres) ? 0f : groundMetres) + lcl;
         float tropo = Math.max(8000f, Math.min(16000f, 11000f + 150f * (t - 10f)));
-        baseMetres += (base - baseMetres) * 0.02f;
-        tropoMetres += (tropo - tropoMetres) * 0.02f;
+        baseMetres = snap ? base : baseMetres + (base - baseMetres) * 0.02f;
+        tropoMetres = snap ? tropo : tropoMetres + (tropo - tropoMetres) * 0.02f;
         GRID.setHeights(baseMetres, tropoMetres);
     }
 

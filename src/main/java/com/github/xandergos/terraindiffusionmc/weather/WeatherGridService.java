@@ -119,10 +119,17 @@ public final class WeatherGridService {
             if (far) SENT_FAR.put(id, new double[]{px, pz, farReach});
             float day = WeatherService.dayPhase(level);
             int sea = HeightConverter.seaLevel();
+            long queued = System.nanoTime();
             WORKER.execute(() -> {
                 try {
+                    long t0 = System.nanoTime();
                     WeatherGridPayload nearGrid = near ? sample(WeatherGridPayload.NEAR, px, pz, reach, tick, day, sea) : null;
                     WeatherGridPayload farGrid = far ? sample(WeatherGridPayload.FAR, px, pz, farReach, tick, day, sea) : null;
+                    if (LOG.isDebugEnabled()) {
+                        LOG.debug("Weather grid{}{} at ({}, {}) tick {}: waited {} ms, sampled in {} ms",
+                                near ? " near" : "", far ? " far" : "", (int) px, (int) pz, tick,
+                                (t0 - queued) / 1_000_000, (System.nanoTime() - t0) / 1_000_000);
+                    }
                     server.execute(() -> {
                         BUSY.remove(id);
                         ServerPlayer now = server.getPlayerList().getPlayer(id);

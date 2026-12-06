@@ -94,6 +94,14 @@ public final class WeatherModel {
     static final float SYNOPTIC_S = 3_600f, MESO_S = 1_500f, CELL_S = 300f, WARM_S = 6_000f;
     /** Patches of altocumulus and of fair-weather cumulus; streaks of jet-stream cirrus. */
     static final float PATCH_M = 45_000f, PATCH_S = 2_400f, JET_M = 160_000f, JET_S = 5_000f;
+    /**
+     * Width of the moisture band over which the systems' cloud goes from clear to overcast. It was
+     * 0.15: the cover then went from under 0.1 to over 0.9 across a median 14 km and in a median
+     * 2.4 minutes of play, and lay between them only 17% of the time (the sky either sunny or
+     * overcast). At 0.4: 76 km, 8 minutes, 44% of the time, about as often as partly cloudy skies
+     * are seen; the mean cover is unchanged.
+     */
+    static final float CLOUD_BAND = 0.4f;
     /** Seconds between changes of the steering wind. */
     static final float EPOCH_S = 1_800f;
     /** How fast the weather moves over the ground (world metres per game second). */
@@ -259,7 +267,10 @@ public final class WeatherModel {
         float m = moisture(sx, sz, st, mx, mz, mt);
 
         float rain = (float) Math.pow(clamp01((threshold(frac) - m) / 0.10f), 0.8);
-        float cloud = clamp01((threshold(Math.min(0.85f, 2.2f * frac + 0.1f)) - m) / 0.15f);
+        // the systems' cloud: overcast in their cores, broken over a wide fringe (tens of km, several
+        // minutes of play), clear beyond; half cover where the old, narrower ramp had it, so the mean
+        // cover stays as it was
+        float cloud = clamp01(0.5f + (threshold(Math.min(0.85f, 2.2f * frac + 0.1f)) - 0.075f - m) / CLOUD_BAND);
         cloud = Math.max(cloud, rain);
         float synoptic = cloud;
 
