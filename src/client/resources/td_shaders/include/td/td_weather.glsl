@@ -298,19 +298,6 @@ float td_noise(vec3 p) {
     return mix(mix(mix(a, b, u.x), mix(d, e, u.x), u.y), mix(mix(g, h, u.x), mix(k, l, u.x), u.y), u.z);
 }
 
-// Two independent value noises at once, 0..1 (one hash per corner).
-vec2 td_noise3x2(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = p - i;
-    vec3 u = f * f * (3.0 - 2.0 * f);
-    ivec3 c = ivec3(i);
-    vec2 a = td_hash2(c), b = td_hash2(c + ivec3(1, 0, 0));
-    vec2 d = td_hash2(c + ivec3(0, 1, 0)), e = td_hash2(c + ivec3(1, 1, 0));
-    vec2 g = td_hash2(c + ivec3(0, 0, 1)), h = td_hash2(c + ivec3(1, 0, 1));
-    vec2 k = td_hash2(c + ivec3(0, 1, 1)), l = td_hash2(c + ivec3(1, 1, 1));
-    return mix(mix(mix(a, b, u.x), mix(d, e, u.x), u.y), mix(mix(g, h, u.x), mix(k, l, u.x), u.y), u.z);
-}
-
 // 2D value noise, 0..1 (salt picks an independent one), and two at once.
 float td_noise2(vec2 p, int salt) {
     vec2 i = floor(p);
@@ -528,7 +515,7 @@ vec4 td_organise(vec2 q, vec2 qg, vec4 o, vec2 wind, float depth, float base) {
     }
     if (o.b > 0.01) {
         vec2 c = td_open_cells(q, depth);
-        r.x *= mix(1.0, 1.8 * c.x + 0.25 * c.y, o.b);
+        r.x *= mix(1.0, 2.0 * c.x + 0.25 * c.y, o.b);
         r.w = o.b * c.y;
     }
     if (o.a > 0.01) {
