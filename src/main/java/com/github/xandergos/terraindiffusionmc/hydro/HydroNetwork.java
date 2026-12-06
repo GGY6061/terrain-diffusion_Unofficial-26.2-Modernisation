@@ -2,6 +2,7 @@ package com.github.xandergos.terraindiffusionmc.hydro;
 
 import com.github.xandergos.terraindiffusionmc.infinitetensor.FloatTensor;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+import com.github.xandergos.terraindiffusionmc.world.WorldTerrain;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,6 +27,11 @@ import java.util.PriorityQueue;
  *       bed, and filled depressions (lakes) lose open-water evaporation: a basin whose
  *       evaporation exceeds its inflow never spills and becomes endorheic.</li>
  * </ol>
+ *
+ * <p>In worlds since terrain version 3 ({@link WorldTerrain#naturalRivers()}) rivers lose less
+ * on their way and only basins in truly arid country close, so nearly every river reaches the
+ * sea, directly or through another river; channels are wider and deeper (see {@link #width} and
+ * {@link #depth}).
  *
  * <h2>Determinism across the infinite world</h2>
  * The world is split into regions {@value #R} cells apart. Each region solves the drainage
@@ -54,6 +60,11 @@ public final class HydroNetwork {
     /** Filled depth (m) above which a cell counts as part of a lake/closed depression. */
     static final float LAKE_MIN_DEPTH = 3f;
     static final float FLOOD_EPS = 0.02f;
+    /**
+     * Aridity (potential over actual precipitation) above which a lake's evaporation can close its
+     * basin, in worlds since terrain version 3: deserts such as the Great Basin, not steppe.
+     */
+    static final float ARID_BASIN_PHI = 3f;
     static final double YEAR_S = 3.156e7;
 
     /** D8 offsets (di, dj); index is the stored direction. */
@@ -96,6 +107,8 @@ public final class HydroNetwork {
     private final CoarseSource source;
     private final float cellArea;
     private final long seed;
+    /** The terrain version the regions held were solved for. */
+    private int solvedFor = WorldTerrain.version();
     private final Map<Long, Region> regions = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Long, Region> e) {
@@ -166,6 +179,10 @@ public final class HydroNetwork {
     private Region region(int a, int b) {
         long key = ((long) a << 32) ^ (b & 0xffffffffL);
         synchronized (this) {
+            if (solvedFor != WorldTerrain.version()) {   // another world: its rivers are made differently
+                regions.clear();
+                solvedFor = WorldTerrain.version();
+            }
             Region r = regions.get(key);
             if (r != null) return r;
         }
@@ -381,17 +398,29 @@ public final class HydroNetwork {
                 int c = topo[k];
                 if ((flags[c] & SEA) != 0) continue;
                 float pet = pet(temp[c]);
+                boolean natural = WorldTerrain.naturalRivers();
                 float before = q[c] + (float) (runoff(temp[c], precip[c]) / 1000.0 * cellArea / YEAR_S);
                 float qq = before;
                 if ((flags[c] & LAKE) != 0) {
                     // open-water evaporation from the part of the cell under the lake
                     float frac = Math.min(1f, 0.25f + (level[c] - p5[c]) / 200f);
                     float loss = (float) (Math.max(0f, pet * 1.25f - precip[c]) / 1000.0 * cellArea * frac / YEAR_S);
-                    qq = Math.max(0f, qq - loss);
+                    float phi = pet / Math.max(precip[c], 1f);
+                    if (natural) {
+                        // most basins fill and spill: only hyperarid ones dry up
+                        loss *= phi > ARID_BASIN_PHI ? 1f : 0.25f;
+                        qq = Math.max(phi > ARID_BASIN_PHI ? 0f : 0.3f * before, qq - loss);
+                    } else {
+                        qq = Math.max(0f, qq - loss);
+                    }
                     if (before > 0.05f && qq <= 0f) flags[c] |= ENDORHEIC;
                 }
                 float phi = pet / Math.max(precip[c], 1f);
-                if (phi > 1.5f) {
+                if (natural) {
+                    // transmission losses: only in truly dry country, and little in each cell, so a
+                    // river crossing a desert still reaches the sea, as the Nile and the Colorado do
+                    if (phi > 2f) qq *= (float) Math.max(0.93, Math.exp(-0.02 * (phi - 2f)));
+                } else if (phi > 1.5f) {
                     // transmission losses of rivers crossing dry country
                     qq *= (float) Math.max(0.55, Math.exp(-0.08 * (phi - 1.5)));
                 }
@@ -406,7 +435,7 @@ public final class HydroNetwork {
                 if ((flags[c] & ENDORHEIC) != 0) continue;
                 if ((flags[c] & LAKE) != 0 && q[c] <= 0.05f) {
                     float phi = pet(temp[c]) / Math.max(precip[c], 1f);
-                    if (phi > 1.2f) flags[c] |= ENDORHEIC;
+                    if (phi > (WorldTerrain.naturalRivers() ? ARID_BASIN_PHI : 1.2f)) flags[c] |= ENDORHEIC;
                 }
             }
         }
@@ -443,13 +472,22 @@ public final class HydroNetwork {
     // Hydraulic geometry
     // ------------------------------------------------------------------
 
-    /** Bankfull channel width (m): W = 4.5 Q^0.5 (Leopold and Maddock). */
+    /**
+     * Bankfull channel width (m): W = 4.5 Q^0.5 (Leopold and Maddock); W = 6 Q^0.5 since terrain
+     * version 3, so rivers widen more as they gather their tributaries.
+     */
     public static float width(float q) {
-        return 4.5f * (float) Math.sqrt(Math.max(q, 0f));
+        float a = WorldTerrain.naturalRivers() ? 6f : 4.5f;
+        return a * (float) Math.sqrt(Math.max(q, 0f));
     }
 
-    /** Bankfull depth (m): D = 0.4 Q^0.4. */
+    /**
+     * Channel depth (m) at the centre line: D = 0.4 Q^0.4 (bankfull, real rivers); since terrain
+     * version 3 D = Q^0.45, about three to four times as deep, so a river's depth shows in blocks
+     * and grows downstream (6 m^3/s: 2 m; 200: 11 m; 1000: 22 m; 5000: 46 m).
+     */
     public static float depth(float q) {
+        if (WorldTerrain.naturalRivers()) return (float) Math.pow(Math.max(q, 0f), 0.45);
         return 0.4f * (float) Math.pow(Math.max(q, 0f), 0.4);
     }
 }

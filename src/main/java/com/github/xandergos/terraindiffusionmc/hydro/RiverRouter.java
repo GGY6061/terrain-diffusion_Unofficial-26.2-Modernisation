@@ -2,6 +2,7 @@ package com.github.xandergos.terraindiffusionmc.hydro;
 
 import com.github.xandergos.terraindiffusionmc.pipeline.FastNoiseLite;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+import com.github.xandergos.terraindiffusionmc.world.WorldTerrain;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -54,12 +55,28 @@ import java.util.PriorityQueue;
  * their entries from its four neighbours' decisions. Water a neighbour turns away is made up by
  * a spring, so every exit keeps its river.
  *
+ * <h2>On the ground as it will be (terrain version 3)</h2>
+ * The low-frequency elevation decides where rivers go; the finished 30 m elevation (see
+ * {@link Fine}) decides where exactly they run and how high their water stands. Each course moves
+ * across its way onto the valley floor of the finished ground and meanders only where that floor
+ * is flat; its water stands a little below the ground under the channel and never rises
+ * downstream, held up only by the lakes it flows through and the level where it leaves the cell.
+ * Where a crossing joins two cells, its level comes from the ground at the crossing, which both
+ * cells see alike, within {@link #CROSSING_DROP_MAX} of the low-frequency level. Reaches also
+ * carry what the carver needs to shape their beds: distance along the course, curvature, how
+ * braided they are, and, at the sea, deltas.
+ *
  * <p>Coordinates are native pixels: {@code i} along Z (rows), {@code j} along X (columns).
  */
 public final class RiverRouter {
     /** Supplies low-frequency elevation (m) for latent rows li0..li1 and columns lj0..lj1, row-major. */
     public interface Lowfreq {
         float[] get(int li0, int lj0, int li1, int lj1);
+    }
+
+    /** Supplies the finished 30 m elevation (m) for native rows i0..i1 and columns j0..j1, row-major. */
+    public interface Fine {
+        float[] get(int i0, int j0, int i1, int j1);
     }
 
     /** Native pixels per elevation sample. */
@@ -87,6 +104,14 @@ public final class RiverRouter {
     static final float LAKE_MIN_DEPTH = 3f;
     /** {@code Tree.badness()} of a way out that is barred. */
     static final float BLOCKED = 1e6f;
+    /** Furthest (m) a crossing's water is lowered below its low-frequency level to lie in the finished ground. */
+    static final float CROSSING_DROP_MAX = 120f;
+    /** Length (samples) of the curve by which a course leaves or reaches a crossing's corridor (terrain version 3). */
+    static final float BEND_IN = 1.5f;
+    /** Radius (m) around a crossing within which its water finds the valley floor of the finished ground. */
+    static final float CROSSING_FLOOR_M = 150f;
+    /** Smallest discharge (m^3/s) that builds a delta where it reaches the sea. */
+    static final float DELTA_MIN_Q = 40f;
 
     /** A river course: a polyline with its hydraulic geometry at every vertex. */
     public static final class Reach {
@@ -105,12 +130,36 @@ public final class RiverRouter {
         public final float[] reachLimit;
         /** True where the reach ends in the sea. */
         public final boolean mouth;
+        /** Distance along the course from its first vertex (m). */
+        public final float[] along;
+        /**
+         * Curvature of the course (1/m), signed so that the outer bank of a bend lies on the side
+         * where {@code (p - a) x (b - a)} (with {@code x} as {@code di * dj' - dj * di'}) has the
+         * same sign.
+         */
+        public final float[] curvature;
+        /** How braided the river is here, 0 (one channel) to 1. */
+        public final float[] braid;
+        /**
+         * How freely the bed may vary here, 0 to 1: 0 on the straight stretch at a cell's edge,
+         * which must be carved alike from both sides.
+         */
+        public final float[] detail;
         /** Bounds of the vertices widened by their reach limit, native pixels. */
         public final float minI, minJ, maxI, maxJ;
 
         Reach(float[] i, float[] j, float[] level, float[] halfWidth, float[] depth, float[] bank, float[] reachLimit,
               boolean mouth) {
+            this(i, j, level, halfWidth, depth, bank, reachLimit, mouth, null, null, null, null);
+        }
+
+        Reach(float[] i, float[] j, float[] level, float[] halfWidth, float[] depth, float[] bank, float[] reachLimit,
+              boolean mouth, float[] along, float[] curvature, float[] braid, float[] detail) {
             this.n = i.length;
+            this.along = along != null ? along : new float[i.length];
+            this.curvature = curvature != null ? curvature : new float[i.length];
+            this.braid = braid != null ? braid : new float[i.length];
+            this.detail = detail != null ? detail : new float[i.length];
             this.i = i;
             this.j = j;
             this.level = level;
@@ -143,6 +192,8 @@ public final class RiverRouter {
         public final int ci, cj;
         /** Water surface (m). */
         public final float level;
+        /** Level of the basin in the low-frequency ground, before it was laid on the finished ground. */
+        float basinLevel;
         private final boolean[] mask;
         /** Bounds of the basin, native pixels. */
         public final float minI, minJ, maxI, maxJ;
@@ -151,6 +202,7 @@ public final class RiverRouter {
             this.ci = ci;
             this.cj = cj;
             this.level = level;
+            this.basinLevel = level;
             this.mask = mask;
             int r0 = CL, c0 = CL, r1 = -1, c1 = -1;
             for (int v = 0; v < mask.length; v++) {
@@ -241,10 +293,26 @@ public final class RiverRouter {
             return size() > 192;
         }
     };
+    private final Fine fineSource;
+    /** Finished elevation of cells whose rivers were laid on it. */
+    private final Map<Long, FineGround> fines = new LinkedHashMap<>(32, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, FineGround> e) {
+            return size() > 12;
+        }
+    };
+    /** The terrain version the cached rivers were made for. */
+    private int madeFor = WorldTerrain.version();
 
     public RiverRouter(HydroNetwork hydro, Lowfreq lowfreq, long seed) {
+        this(hydro, lowfreq, null, seed);
+    }
+
+    /** @param fine the finished elevation, or null to lay rivers on the low-frequency elevation alone */
+    public RiverRouter(HydroNetwork hydro, Lowfreq lowfreq, Fine fine, long seed) {
         this.hydro = hydro;
         this.lowfreq = lowfreq;
+        this.fineSource = fine;
         this.seed = seed;
         this.meander = new FastNoiseLite((int) (seed ^ (seed >>> 32)) ^ 0x51ab1e);
         meander.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
@@ -258,6 +326,13 @@ public final class RiverRouter {
     public CellRivers cell(int ci, int cj) {
         long key = ((long) ci << 32) ^ (cj & 0xffffffffL);
         synchronized (cache) {
+            if (madeFor != WorldTerrain.version()) {   // another world, whose rivers are made differently
+                cache.clear();
+                synchronized (exitMemo) {
+                    exitMemo.clear();
+                }
+                madeFor = WorldTerrain.version();
+            }
             CellRivers r = cache.get(key);
             if (r != null) return r;
         }
@@ -279,6 +354,68 @@ public final class RiverRouter {
             rings.put(key, r);
         }
         return r;
+    }
+
+    /** The finished elevation of a cell and {@link FineGround#PAD} pixels around it, or null without a source. */
+    private FineGround fine(int ci, int cj) {
+        if (fineSource == null) return null;
+        long key = ((long) ci << 32) ^ (cj & 0xffffffffL);
+        synchronized (fines) {
+            FineGround f = fines.get(key);
+            if (f != null) return f;
+        }
+        int n = HydroNetwork.CELL + 2 * FineGround.PAD;
+        int i0 = ci * HydroNetwork.CELL - FineGround.PAD, j0 = cj * HydroNetwork.CELL - FineGround.PAD;
+        FineGround f = new FineGround(fineSource.get(i0, j0, i0 + n, j0 + n), i0, j0, n);
+        synchronized (fines) {
+            fines.put(key, f);
+        }
+        return f;
+    }
+
+    /** The finished 30 m elevation over a cell and a margin around it. */
+    static final class FineGround {
+        /** Native pixels beyond the cell: the far end of a crossing's straight stretch, and more. */
+        static final int PAD = 40;
+        final float[] g;
+        final int i0, j0, n;
+
+        FineGround(float[] g, int i0, int j0, int n) {
+            this.g = g;
+            this.i0 = i0;
+            this.j0 = j0;
+            this.n = n;
+        }
+
+        /** Bilinear elevation at native position (i, j); pixel centres lie at index + 0.5. */
+        float at(float i, float j) {
+            float y = Math.max(0f, Math.min(n - 1.001f, i - i0 - 0.5f));
+            float x = Math.max(0f, Math.min(n - 1.001f, j - j0 - 0.5f));
+            int y0 = (int) y, x0 = (int) x;
+            float fy = y - y0, fx = x - x0;
+            int p = y0 * n + x0;
+            return (g[p] * (1 - fx) + g[p + 1] * fx) * (1 - fy) + (g[p + n] * (1 - fx) + g[p + n + 1] * fx) * fy;
+        }
+
+        /** The lowest ground within {@code r} native pixels of (i, j): the centre and up to two rings of eight. */
+        float minAround(float i, float j, float r) {
+            float m = at(i, j);
+            if (r < 0.25f) return m;
+            for (int k = 0; k < 8; k++) {
+                double a = k * Math.PI / 4;
+                m = Math.min(m, at(i + r * (float) Math.cos(a), j + r * (float) Math.sin(a)));
+                if (r > 1.5f) {
+                    double b = a + Math.PI / 8;
+                    m = Math.min(m, at(i + 0.5f * r * (float) Math.cos(b), j + 0.5f * r * (float) Math.sin(b)));
+                }
+            }
+            return m;
+        }
+    }
+
+    /** How far (m) a river's water stands below the ground under its channel: deeper for larger rivers. */
+    static float incision(float q) {
+        return Math.min(6f, 1.5f + 0.02f * HydroNetwork.width(q));
     }
 
     /** The level a crossing beyond a ridge takes: where the river gets to, less the fall of its rapids. */
@@ -580,6 +717,7 @@ public final class RiverRouter {
         float[] g = ring(ci, cj);
         for (int side = 0; side < 4; side++) placeCrossings(ci, cj, g, side, in[side], out[side]);
         Grid grid = new Grid(g, interiorMargin(qMax), ci, cj);
+        if (fin && WorldTerrain.naturalRivers()) grid.fine = fine(ci, cj);
 
         // the trees each entry feeds: the cell's own (water ending here) and those of through flows
         boolean[] ownSide = new boolean[4];
@@ -862,6 +1000,8 @@ public final class RiverRouter {
         final int lo, hi;     // allowed node rows/columns
         final int ci, cj;
         final float gMin;
+        /** The finished elevation the final rivers are laid on (terrain version 3), else null. */
+        FineGround fine;
 
         Grid(float[] g, int band, int ci, int cj) {
             this.g = g;
@@ -1287,6 +1427,7 @@ public final class RiverRouter {
                     }
                 }
                 Poly p = new Poly();
+                p.entryC = b.entry;
                 if (b.entry != null) {
                     float[] cor = corridor(b.entry);
                     p.add(cor[0], cor[1], b.entry.level, b.entry.q, true);
@@ -1301,6 +1442,7 @@ public final class RiverRouter {
                 if (joins) {
                     p.joins = owner[b.path[stop]];
                 } else if (mode == EDGE) {
+                    p.exitC = exit;
                     float[] cor = corridor(exit);
                     p.add(cor[2], cor[3], exit.level, exit.q, true);
                     p.add(cor[0], cor[1], exit.level, exit.q, true);
@@ -1316,18 +1458,41 @@ public final class RiverRouter {
                 polys.add(p);
             }
 
-            for (Poly p : polys) p.smooth();
-            for (Poly p : polys) p.meander();
-            for (Poly p : polys) if (p.joins >= 0) p.snapTo(polys.get(p.joins));
-            for (Poly p : polys) {
-                Reach r = p.toReach();
-                if (r != null) outReaches.add(r);
+            if (grid.fine != null) {
+                layOnGround(polys, outLakes, outReaches);
+            } else {
+                for (Poly p : polys) p.smooth(2);
+                for (Poly p : polys) p.meander();
+                for (Poly p : polys) if (p.joins >= 0) p.snapTo(polys.get(p.joins));
+                for (Poly p : polys) {
+                    Reach r = p.toReach();
+                    if (r != null) outReaches.add(r);
+                }
             }
             if (mode == SINK && !playa()) {
                 Reach lake = lake(targets.get(0), qOut);
                 if (lake != null) outReaches.add(lake);
             }
             return pond;
+        }
+
+        /**
+         * Terrain version 3: lays the polylines on the finished ground (valley floors, levels a
+         * little below the ground), smooths their bends and makes their reaches, with deltas.
+         * Tributaries end on the stream they join once that stream's levels are settled.
+         */
+        void layOnGround(List<Poly> polys, List<Lake> lakes, List<Reach> out) {
+            for (Poly p : polys) p.bendIn();
+            for (Poly p : polys) p.smooth(2);
+            for (Poly p : polys) p.place();
+            for (Poly p : polys) p.smooth(2);
+            for (Poly p : polys) p.groundLevels(lakes);
+            for (Poly p : polys) {
+                if (p.joins < 0) continue;
+                p.snapTo(polys.get(p.joins));
+                p.smooth(1);
+            }
+            for (Poly p : polys) p.toReaches(out);
         }
 
         /** A closed basin in dry country: the river dies away on a salt pan instead of ending in a lake. */
@@ -1351,7 +1516,7 @@ public final class RiverRouter {
                     float level = lvl[v];
                     if (level - grid.at(v / CL, v % CL) <= LAKE_MIN_DEPTH) continue;
                     boolean known = false;
-                    for (Lake o : out) known |= o.ci == grid.ci && o.cj == grid.cj && o.has(v) && Math.abs(o.level - level) < 0.5f;
+                    for (Lake o : out) known |= o.ci == grid.ci && o.cj == grid.cj && o.has(v) && Math.abs(o.basinLevel - level) < 0.5f;
                     if (known) continue;
                     boolean[] mask = new boolean[n];
                     boolean open = false;
@@ -1372,9 +1537,40 @@ public final class RiverRouter {
                             }
                         }
                     }
-                    if (!open) out.add(new Lake(grid.ci, grid.cj, level, mask));
+                    if (open) continue;
+                    float lakeLevel = grid.fine != null ? onGround(mask, level) : level;
+                    if (Float.isNaN(lakeLevel)) continue;
+                    Lake lake = new Lake(grid.ci, grid.cj, lakeLevel, mask);
+                    lake.basinLevel = level;
+                    out.add(lake);
                 }
             }
+        }
+
+        /**
+         * Terrain version 3: the level a basin's lake can hold in the finished ground, no higher
+         * than the lowest ground just outside its samples (so it never stands on a built rim), or
+         * NaN where that leaves it shallower than {@link #LAKE_MIN_DEPTH}.
+         */
+        float onGround(boolean[] mask, float level) {
+            float rim = Float.MAX_VALUE, bottom = Float.MAX_VALUE, around = 0.5f * LC;
+            for (int u = 0; u < mask.length; u++) {
+                if (!mask[u]) continue;
+                int ur = u / CL, uc = u % CL;
+                bottom = Math.min(bottom, fineAtSample(ur, uc, around));
+                for (int d = 0; d < 8; d++) {
+                    int wr = ur + HydroNetwork.DI[d], wc = uc + HydroNetwork.DJ[d];
+                    if (wr < 0 || wc < 0 || wr >= CL || wc >= CL || mask[wr * CL + wc]) continue;
+                    rim = Math.min(rim, fineAtSample(wr, wc, around));
+                }
+            }
+            float lv = Math.min(level, rim);
+            return lv - bottom > LAKE_MIN_DEPTH ? lv : Float.NaN;
+        }
+
+        /** Lowest finished ground within {@code radius} native pixels of sample (r, c)'s centre. */
+        private float fineAtSample(int r, int c, float radius) {
+            return grid.fine.minAround((grid.ci * CL + r + 0.5f) * LC, (grid.cj * CL + c + 0.5f) * LC, radius);
         }
 
         /** A small round lake where a river ends in a closed basin. */
@@ -1386,6 +1582,10 @@ public final class RiverRouter {
             radius = Math.min(radius, edge - bank - 20f);
             if (radius < 30f) return null;
             float level = grid.at(node / CL, node % CL);
+            if (grid.fine != null) {
+                level = Math.min(level, grid.fine.minAround((grid.ci * CL + r) * LC, (grid.cj * CL + c) * LC,
+                        radius / RES) - incision(q));
+            }
             float lim = edge - 10f;
             float oi = (grid.ci * CL + r) * LC, oj = (grid.cj * CL + c) * LC;
             return new Reach(new float[]{oi, oi + 0.01f}, new float[]{oj, oj}, new float[]{level, level},
@@ -1531,6 +1731,10 @@ public final class RiverRouter {
             int n;
             int interiorStart, interiorEnd;
             int joins = -1;
+            /** The crossing it comes in by (its first vertex lies on the cell's edge), or null. */
+            Crossing entryC;
+            /** The crossing it leaves by (its last vertex lies on the cell's edge), or null. */
+            Crossing exitC;
 
             int size() {
                 return n;
@@ -1552,9 +1756,62 @@ public final class RiverRouter {
                 n++;
             }
 
-            /** Two rounds of corner cutting on the interior, keeping its end points and the corridors. */
-            void smooth() {
-                for (int it = 0; it < 2; it++) {
+            /**
+             * Terrain version 3: makes the course leave (and reach) each crossing's straight
+             * corridor along it. The interior's first stretch, about {@link #BEND_IN} samples, is
+             * replaced by a curve that starts in the corridor's direction and bends towards the
+             * course beyond, so there is no sharp corner where the corridor ends; the smoothing
+             * then rounds where the curve meets the course.
+             */
+            void bendIn() {
+                int a = interiorStart, b = interiorEnd;
+                if (b - a < 3) return;
+                if (exitC != null && b + 2 < n && fix[b + 1] && fix[b + 2]) bend(b, -1, b + 1, b + 2, a);
+                if (entryC != null && a >= 2 && fix[a - 1] && fix[a - 2]) bend(interiorStart, 1, interiorStart - 1, interiorStart - 2, interiorEnd);
+            }
+
+            /**
+             * Replaces the vertices after v (walking by step, +1 or -1) up to about BEND_IN samples
+             * along by a quadratic curve from v, leaving it in the direction from vertex far to
+             * near (the corridor, near being its inner end, v at it or on its line further in),
+             * to the vertex there. Stops short of vertex limit (the interior's other end).
+             */
+            private void bend(int v, int step, int near, int far, int limit) {
+                float dr = r[near] - r[far], dc = c[near] - c[far];
+                float len = (float) Math.hypot(dr, dc);
+                if (len < 1e-6f) return;
+                dr /= len;
+                dc /= len;
+                // v lies at the corridor's end or on its line further in (the interior keeps a margin from the edge)
+                float vr = r[v] - r[near], vc = c[v] - c[near];
+                if (Math.abs(vr * dc - vc * dr) > 0.3f || vr * dr + vc * dc < -0.3f) return;
+                float total = 0f;
+                for (int k = Math.min(v, limit); k < Math.max(v, limit); k++) total += (float) Math.hypot(r[k + 1] - r[k], c[k + 1] - c[k]);
+                float want = Math.min(BEND_IN, 0.4f * total);
+                int k = v;
+                float along = 0f;
+                while (along < want && k + step != limit) {
+                    along += (float) Math.hypot(r[k + step] - r[k], c[k + step] - c[k]);
+                    k += step;
+                }
+                if (Math.abs(k - v) < 2) return;
+                float er = r[k] - r[v], ec = c[k] - c[v];
+                float chord = (float) Math.hypot(er, ec);
+                if (chord < 1e-3f || (er * dr + ec * dc) / chord < -0.2f) return;   // the course turns back
+                float l = 0.5f * chord;
+                float cr = r[v] + dr * l, cc = c[v] + dc * l;
+                int m = Math.abs(k - v);
+                for (int j = 1; j < m; j++) {
+                    int idx = v + j * step;
+                    float t = j / (float) m, u = 1f - t;
+                    r[idx] = u * u * r[v] + 2f * u * t * cr + t * t * r[k];
+                    c[idx] = u * u * c[v] + 2f * u * t * cc + t * t * c[k];
+                }
+            }
+
+            /** Rounds of corner cutting on the interior, keeping its end points and the corridors. */
+            void smooth(int rounds) {
+                for (int it = 0; it < rounds; it++) {
                     int a = interiorStart, b = interiorEnd;
                     if (b - a < 2) return;
                     Poly o = new Poly();
@@ -1647,6 +1904,385 @@ public final class RiverRouter {
                 c[n - 1] = bc;
                 lv[n - 1] = Math.min(lv[n - 1], bl);
                 for (int k = n - 2; k >= 0 && lv[k] < lv[k + 1]; k--) lv[k] = lv[k + 1];
+            }
+
+            // ---------------- terrain version 3: on the finished ground ----------------
+
+            /** Native row of vertex k. */
+            float ni(int k) {
+                return (grid.ci * CL + r[k]) * LC;
+            }
+
+            /** Native column of vertex k. */
+            float nj(int k) {
+                return (grid.cj * CL + c[k]) * LC;
+            }
+
+            /** Lowest finished ground under the channel at vertex k (m). */
+            float groundUnder(int k) {
+                float hw = halfWidthM(q[k]);
+                return grid.fine.minAround(ni(k), nj(k), Math.max(0.5f, 0.8f * hw / RES));
+            }
+
+            /** Room (samples) between vertex k and the cell's edges beyond what the river's channel and banks need. */
+            float room(int k) {
+                float hw = halfWidthM(q[k]);
+                float reach = (hw + bankM(hw)) / SAMPLE_M;
+                float edge = Math.min(Math.min(r[k], CL - r[k]), Math.min(c[k], CL - c[k]));
+                return Math.max(0f, edge - reach - 30f / SAMPLE_M);
+            }
+
+            /**
+             * Lays the interior on the valley floor of the finished ground: each vertex moves across
+             * the river's way to the lowest ground within reach (moving costs 1.5 m of height per
+             * 100 m, so the course keeps its line unless the floor is clearly lower), and the moves
+             * are smoothed along the course so the river swings rather than steps. Where the floor
+             * is flat the river meanders across it: about a channel width each way (at least 80 m),
+             * at a wavelength of about fourteen widths, never sharper than a bend 0.15 wavelengths
+             * deep. It never comes closer to the cell's edges than its banks reach.
+             */
+            void place() {
+                FineGround fg = grid.fine;
+                int a = interiorStart, b = interiorEnd;
+                if (b - a < 3) return;
+                float[] s = new float[n];
+                for (int k = 1; k < n; k++) s[k] = s[k - 1] + (float) Math.hypot(r[k] - r[k - 1], c[k] - c[k - 1]);
+                float qmax = 0f;
+                for (int k = a; k <= b; k++) qmax = Math.max(qmax, q[k]);
+                float widthM = HydroNetwork.width(qmax);
+                float lambda = Math.max(600f, Math.min(4000f, 14f * widthM)) / SAMPLE_M;   // samples
+                float amp = Math.min(Math.min(350f, Math.max(80f, 1.2f * widthM + 40f)) / SAMPLE_M, 0.15f * lambda);
+                float[] off = new float[n], flat = new float[n], nr = new float[n], nc = new float[n], room = new float[n];
+                float step = 15f / SAMPLE_M;
+                for (int k = a + 1; k < b; k++) {
+                    float dr = r[k + 1] - r[k - 1], dc = c[k + 1] - c[k - 1];
+                    float len = (float) Math.hypot(dr, dc);
+                    if (len < 1e-6f) continue;
+                    nr[k] = -dc / len;
+                    nc[k] = dr / len;
+                    float hw = halfWidthM(q[k]);
+                    room[k] = room(k);
+                    float lim = Math.min(room[k], Math.min(300f, 3f * hw + 90f) / SAMPLE_M);
+                    int steps = (int) Math.ceil(lim / step);
+                    float foot = Math.max(0.5f, 0.8f * hw / RES);
+                    float best = Float.MAX_VALUE, lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
+                    for (int t = -steps; t <= steps; t++) {
+                        float o = steps > 0 ? lim * t / steps : 0f;
+                        float z = fg.minAround((grid.ci * CL + r[k] + o * nr[k]) * LC, (grid.cj * CL + c[k] + o * nc[k]) * LC, foot);
+                        lo = Math.min(lo, z);
+                        hi = Math.max(hi, z);
+                        float cost = z + 0.015f * Math.abs(o) * SAMPLE_M;
+                        if (cost < best) {
+                            best = cost;
+                            off[k] = o;
+                        }
+                    }
+                    flat[k] = Math.max(0f, Math.min(1f, 1f - (hi - lo) / 6f));
+                }
+                for (int it = 0; it < 3; it++) {
+                    float[] o2 = off.clone();
+                    for (int k = a + 2; k < b - 1; k++) o2[k] = 0.25f * off[k - 1] + 0.5f * off[k] + 0.25f * off[k + 1];
+                    off = o2;
+                }
+                float taper = 200f / SAMPLE_M;
+                for (int k = a + 1; k < b; k++) {
+                    float ends = Math.min(s[k] - s[a], s[b] - s[k]) / taper;
+                    float w = smoothstep(Math.max(0f, Math.min(1f, ends)));
+                    float gi = (grid.ci * CL + r[k]) / lambda, gj = (grid.cj * CL + c[k]) / lambda;
+                    float o = off[k] + flat[k] * amp * meander.GetNoise(gi, gj);
+                    o = Math.max(-room[k], Math.min(room[k], o)) * w;
+                    r[k] += o * nr[k];
+                    c[k] += o * nc[k];
+                }
+            }
+
+            /**
+             * Water levels on the finished ground: {@link #incision} below the lowest ground under the
+             * channel, never rising downstream, never below a lake the river flows through nor the
+             * level where it leaves the cell. On a cell's edge the level is the crossing's, worked
+             * out alike by the cell beyond.
+             */
+            void groundLevels(List<Lake> lakes) {
+                boolean in = entryC != null && fix[0], out = exitC != null && fix[n - 1];
+                float cin = in ? crossingLevel(entryC.level, 0) : 0f;
+                float cout = out ? crossingLevel(exitC.level, n - 1) : 0f;
+                float[] floor = new float[n];
+                for (int k = 0; k < n; k++) {
+                    float f = out ? cout : -Float.MAX_VALUE;
+                    float ii = ni(k), jj = nj(k);
+                    for (Lake lk : lakes) if (lk.level > f && lk.covers(ii, jj)) f = lk.level;
+                    floor[k] = f;
+                }
+                for (int k = n - 2; k >= 0; k--) floor[k] = Math.max(floor[k], floor[k + 1]);
+                float prev = Float.MAX_VALUE;
+                for (int k = 0; k < n; k++) {
+                    float level;
+                    if (k == 0 && in) level = cin;
+                    else if (k == n - 1 && out) level = cout;
+                    else level = Math.max(Math.min(prev, Math.min(lv[k], groundUnder(k) - incision(q[k]))), floor[k]);
+                    lv[k] = level;
+                    prev = level;
+                }
+            }
+
+            /**
+             * A crossing's level at its vertex k on the cell's edge: from the valley floor of the
+             * finished ground around it (the crossing is placed on the low-frequency ground, which
+             * may put it on the valley's side), never above its low-frequency level.
+             */
+            float crossingLevel(float lowfreq, int k) {
+                float floorM = grid.fine.minAround(ni(k), nj(k), CROSSING_FLOOR_M / RES);
+                float g = Math.min(groundUnder(k), floorM) - incision(q[k]);
+                return Math.max(lowfreq - CROSSING_DROP_MAX, Math.min(lowfreq, g));
+            }
+
+            /**
+             * Terrain version 3: the reach of this polyline into {@code out}. A river reaching the
+             * sea runs on to where the finished ground drops below it; a large one there builds a
+             * delta (see {@link #delta}), a smaller one widens into an estuary.
+             */
+            void toReaches(List<Reach> out) {
+                FineGround fg = grid.fine;
+                if (mode == SEA && joins < 0 && exitC == null) reachSea();
+                int end = -1;
+                for (int k = 0; k < n; k++) {
+                    if (fg.at(ni(k), nj(k)) < 0f) {
+                        end = k;
+                        break;
+                    }
+                }
+                boolean mouth = end >= 0;
+                if (!mouth) end = n - 1;
+                if (end < 1) return;
+                if (mouth && q[end] >= DELTA_MIN_Q && hash01(Math.round(grid.ci * CL + r[end]), Math.round(grid.cj * CL + c[end]), 11) < 0.7f) {
+                    delta(end, out);
+                    return;
+                }
+                Reach rc = reachOf(end + 1, mouth, mouth, -1);
+                if (rc != null) out.add(rc);
+            }
+
+            /**
+             * Runs a river to the sea on its way's last bearing, where the low-frequency coast
+             * it was routed to still lies on land in the finished ground; at most 1.5 km.
+             */
+            void reachSea() {
+                FineGround fg = grid.fine;
+                if (n < 2 || fg.at(ni(n - 1), nj(n - 1)) < 0f) return;
+                float dr = r[n - 1] - r[Math.max(0, n - 4)], dc = c[n - 1] - c[Math.max(0, n - 4)];
+                float len = (float) Math.hypot(dr, dc);
+                if (len < 1e-6f) return;
+                dr /= len;
+                dc /= len;
+                float step = 30f / SAMPLE_M, l0 = lv[n - 1], qq = q[n - 1];
+                for (int t = 1; t <= 50; t++) {
+                    float rr = r[n - 1] + dr * step, cc = c[n - 1] + dc * step;
+                    add(rr, cc, Math.max(0f, l0 * (1f - t / 50f)), qq, false);
+                    if (room(n - 1) <= 0f) {
+                        n--;
+                        return;
+                    }
+                    interiorEnd = n - 1;
+                    if (fg.at(ni(n - 1), nj(n - 1)) < 0f) return;
+                }
+            }
+
+            /**
+             * A delta: the river splits where it nears the sea into two or three distributaries
+             * that fan out across the plain to their own mouths, and every mouth runs on into the
+             * sea between low banks of its own sediment (a lobe), as the Mississippi's do. The
+             * river keeps half its water; each distributary takes a quarter or less.
+             */
+            void delta(int end, List<Reach> out) {
+                FineGround fg = grid.fine;
+                float[] s = new float[n];
+                for (int k = 1; k < n; k++) s[k] = s[k - 1] + (float) Math.hypot(r[k] - r[k - 1], c[k] - c[k - 1]) * SAMPLE_M;
+                float widthM = HydroNetwork.width(q[end]);
+                float apexDist = Math.max(1200f, Math.min(5000f, 18f * widthM));
+                int ka = end;
+                while (ka > interiorStart + 1 && s[end] - s[ka] < apexDist && !fix[ka - 1]) ka--;
+                // the river past the apex keeps half its water
+                float qMain = q[end];
+                for (int k = ka; k < n; k++) {
+                    float u = Math.max(0f, Math.min(1f, (s[k] - s[ka]) / 200f));
+                    q[k] *= 1f - 0.5f * smoothstep(u);
+                }
+                lobe(end, 1f);
+                Reach main = reachOf(n, true, false, end + 1);
+                if (main != null) out.add(main);
+                if (ka >= end - 1) return;
+                // the bearing at the apex
+                int k0 = Math.max(0, ka - 2), k1 = Math.min(end, ka + 2);
+                float br = r[k1] - r[k0], bc = c[k1] - c[k0];
+                float bl = (float) Math.hypot(br, bc);
+                if (bl < 1e-6f) return;
+                br /= bl;
+                bc /= bl;
+                int arms = hash01(Math.round(grid.ci * CL + r[ka]), Math.round(grid.cj * CL + c[ka]), 12) < 0.4f ? 1 : 2;
+                for (int side = -1; side <= 1; side += 2) {
+                    if (arms == 1 && side != (hash01(ka, end, 13) < 0.5f ? -1 : 1)) continue;
+                    float ang = side * (float) Math.toRadians(26f + 16f * hash01(Math.round(r[ka] * 7), Math.round(c[ka] * 7), 14 + side));
+                    float dr = br * (float) Math.cos(ang) - bc * (float) Math.sin(ang);
+                    float dc = br * (float) Math.sin(ang) + bc * (float) Math.cos(ang);
+                    Poly d = new Poly();
+                    d.add(r[ka], c[ka], lv[ka], 0.25f * qMain, false);
+                    float rr = r[ka], cc = c[ka], step = 30f / SAMPLE_M;
+                    boolean sea = false;
+                    for (int t = 0; t < (int) (3f * apexDist / 30f) && !sea; t++) {
+                        // bend gradually down the slope of the plain
+                        float gi = fg.at((grid.ci * CL + rr + 0.1f) * LC, (grid.cj * CL + cc) * LC)
+                                - fg.at((grid.ci * CL + rr - 0.1f) * LC, (grid.cj * CL + cc) * LC);
+                        float gj = fg.at((grid.ci * CL + rr) * LC, (grid.cj * CL + cc + 0.1f) * LC)
+                                - fg.at((grid.ci * CL + rr) * LC, (grid.cj * CL + cc - 0.1f) * LC);
+                        float gl = (float) Math.hypot(gi, gj);
+                        if (gl > 1e-4f) {
+                            dr = 0.88f * dr - 0.12f * gi / gl;
+                            dc = 0.88f * dc - 0.12f * gj / gl;
+                            float dl = (float) Math.hypot(dr, dc);
+                            dr /= dl;
+                            dc /= dl;
+                        }
+                        rr += dr * step;
+                        cc += dc * step;
+                        d.add(rr, cc, 0f, 0.25f * qMain, false);
+                        if (d.room(d.n - 1) <= 0f || fg.at(d.ni(d.n - 1), d.nj(d.n - 1)) > lv[ka] + 2f) {
+                            d = null;
+                            break;
+                        }
+                        sea = fg.at(d.ni(d.n - 1), d.nj(d.n - 1)) < 0f;
+                    }
+                    if (d == null || !sea || d.n < 4) continue;
+                    // its water falls evenly from the apex to the sea
+                    int dm = d.n;
+                    for (int k = 0; k < dm; k++) d.lv[k] = lv[ka] * (1f - k / (float) (dm - 1));
+                    d.interiorStart = 0;
+                    d.interiorEnd = dm - 1;
+                    d.smooth(2);
+                    int dEnd = d.n - 1;
+                    d.lobe(dEnd, 0.6f);
+                    Reach rc = d.reachOf(d.n, true, false, dEnd + 1);
+                    if (rc != null) out.add(rc);
+                }
+            }
+
+            /**
+             * Runs the river on into the sea from its mouth at vertex {@code end} (dropping what
+             * follows): straight on, wandering a little, about five widths times {@code size}
+             * (250 m to 1.5 km), while the sea is shallow and the cell has room. Its water there is
+             * the sea; the carver raises its banks into a lobe of land.
+             */
+            void lobe(int end, float size) {
+                FineGround fg = grid.fine;
+                n = end + 1;
+                interiorEnd = Math.min(interiorEnd, n - 1);
+                if (n < 2) return;
+                float dr = r[end] - r[Math.max(0, end - 4)], dc = c[end] - c[Math.max(0, end - 4)];
+                float len = (float) Math.hypot(dr, dc);
+                if (len < 1e-6f) return;
+                dr /= len;
+                dc /= len;
+                float widthM = HydroNetwork.width(q[end]);
+                float length = size * Math.max(250f, Math.min(1500f, 5f * widthM));
+                float step = 30f / SAMPLE_M;
+                int steps = (int) (length / 30f);
+                for (int t = 1; t <= steps; t++) {
+                    float wob = 0.35f * meander.GetNoise((grid.ci * CL + r[n - 1]) * 3f, (grid.cj * CL + c[n - 1]) * 3f);
+                    float wr = dr - wob * dc, wc = dc + wob * dr;
+                    float wl = (float) Math.hypot(wr, wc);
+                    add(r[n - 1] + wr / wl * step, c[n - 1] + wc / wl * step, 0f, q[end] * (1f - 0.4f * t / steps), false);
+                    if (room(n - 1) <= 0f || fg.at(ni(n - 1), nj(n - 1)) < -25f) {
+                        n--;
+                        return;
+                    }
+                }
+            }
+
+            /**
+             * The reach of vertices 0..m-1 with terrain version 3's hydraulic geometry, arc length,
+             * curvature, braiding and room for bed detail.
+             *
+             * @param mouth   whether it ends in the sea (levels kept at or above sea level)
+             * @param estuary whether the channel funnels out over its last kilometres
+             * @param lobe    first vertex out in the sea (a delta lobe), or -1
+             */
+            Reach reachOf(int m, boolean mouth, boolean estuary, int lobe) {
+                if (m < 2) return null;
+                float[] oi = new float[m], oj = new float[m], ol = new float[m], hw = new float[m], dp = new float[m],
+                        bk = new float[m], lim = new float[m], along = new float[m], curv = new float[m], braid = new float[m],
+                        detail = new float[m];
+                for (int k = 1; k < m; k++) along[k] = along[k - 1] + (float) Math.hypot(r[k] - r[k - 1], c[k] - c[k - 1]) * SAMPLE_M;
+                // room for detail: none at the cell's edge, full 300 m in from it
+                float lastFix = -Float.MAX_VALUE;
+                for (int k = 0; k < m; k++) {
+                    if (fix[k]) lastFix = along[k];
+                    detail[k] = along[k] - lastFix;
+                }
+                lastFix = Float.MAX_VALUE;
+                for (int k = m - 1; k >= 0; k--) {
+                    if (fix[k]) lastFix = along[k];
+                    detail[k] = smoothstep(Math.max(0f, Math.min(1f, Math.min(detail[k], lastFix - along[k]) / 300f)));
+                }
+                // curvature, smoothed over a few vertices
+                float[] raw = new float[m];
+                for (int k = 1; k + 1 < m; k++) {
+                    float ai = r[k] - r[k - 1], aj = c[k] - c[k - 1], bi = r[k + 1] - r[k], bj = c[k + 1] - c[k];
+                    float la = (float) Math.hypot(ai, aj), lb = (float) Math.hypot(bi, bj);
+                    if (la < 1e-6f || lb < 1e-6f) continue;
+                    float turn = (ai * bj - aj * bi) / (la * lb);
+                    raw[k] = turn / (0.5f * (la + lb) * SAMPLE_M);
+                }
+                for (int k = 0; k < m; k++) {
+                    float sum = 0f, wsum = 0f;
+                    for (int d = -2; d <= 2; d++) {
+                        int kk = k + d;
+                        if (kk < 0 || kk >= m) continue;
+                        float w = 3f - Math.abs(d);
+                        sum += w * raw[kk];
+                        wsum += w;
+                    }
+                    curv[k] = sum / wsum * detail[k];
+                }
+                for (int k = 0; k < m; k++) {
+                    oi[k] = ni(k);
+                    oj[k] = nj(k);
+                    ol[k] = mouth ? Math.max(0f, lv[k]) : lv[k];
+                    if (lobe >= 0 && k >= lobe) ol[k] = 0f;
+                }
+                for (int k = 0; k < m; k++) {
+                    float h = halfWidthM(q[k]);
+                    float d = HydroNetwork.depth(q[k]);
+                    if (estuary) {
+                        float e = Math.max(1000f, 8f * 2f * h);
+                        float u = Math.max(0f, 1f - (along[m - 1] - along[k]) / e);
+                        h *= 1f + 2f * u * u;
+                    }
+                    // braided where the river is steep for its size (Leopold and Wolman), in stretches
+                    int k0 = k, k1 = k;
+                    while (k0 > 0 && along[k] - along[k0] < 250f) k0--;
+                    while (k1 < m - 1 && along[k1] - along[k] < 250f) k1++;
+                    float slope = along[k1] > along[k0] ? Math.max(0f, ol[k0] - ol[k1]) / (along[k1] - along[k0]) : 0f;
+                    float critical = 0.0125f * (float) Math.pow(Math.max(q[k], 1f), -0.44);
+                    float zone = smoothstep(Math.max(0f, Math.min(1f,
+                            (valueNoise(Math.round((grid.ci * CL + r[k]) / 4f), Math.round((grid.cj * CL + c[k]) / 4f)) + 0.1f) / 0.5f)));
+                    float bd = smoothstep(Math.max(0f, Math.min(1f, (slope / critical - 1.5f) / 2.5f)))
+                            * smoothstep(Math.max(0f, Math.min(1f, (q[k] - 15f) / 30f)))
+                            * (1f - smoothstep(Math.max(0f, Math.min(1f, (slope - 0.02f) / 0.02f))))
+                            * zone * detail[k];
+                    if (lobe >= 0 && k >= lobe) bd = 0f;
+                    braid[k] = bd;
+                    h *= 1f + 1.5f * bd;
+                    d *= 1f - 0.5f * bd;
+                    if (lobe >= 0 && k >= lobe) {
+                        float t = (k - lobe + 1f) / Math.max(1f, m - lobe);
+                        h *= 1f - 0.4f * t;
+                    }
+                    hw[k] = h;
+                    dp[k] = d;
+                    bk[k] = bankM(h);
+                    float edge = Math.min(Math.min(r[k], CL - r[k]), Math.min(c[k], CL - c[k])) * SAMPLE_M;
+                    lim[k] = fix[k] ? (band(q[k]) - 0.5f) * SAMPLE_M - 20f : Math.max(0f, edge - 10f);
+                }
+                return new Reach(oi, oj, ol, hw, dp, bk, lim, mouth, along, curv, braid, detail);
             }
 
             Reach toReach() {

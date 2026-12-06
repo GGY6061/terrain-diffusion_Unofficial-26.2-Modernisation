@@ -10,12 +10,16 @@ package com.github.xandergos.terraindiffusionmc.world;
  *   coastlines and lake shores show steps one model pixel long (the scale in blocks). Worlds made
  *   before version 2 keep it.</li>
  *   <li>{@link #BICUBIC} (2): Catmull-Rom upsampling, smooth across model pixels: coastlines are
- *   smooth curves. New worlds get it.</li>
+ *   smooth curves.</li>
+ *   <li>{@link #NATURAL_RIVERS} (3): bicubic, and rivers as made since then: smooth bends, cut a
+ *   little into their valley floor, deeper and wider downstream, with shaped beds (pools, point
+ *   bars, braided reaches), natural banks and deltas, and nearly all reaching the sea. Worlds made
+ *   before keep their rivers, so new chunks join the old. New worlds get it.</li>
  * </ul>
  */
 public final class WorldTerrain {
-    public static final int BILINEAR = 1, BICUBIC = 2;
-    public static final int CURRENT = BICUBIC;
+    public static final int BILINEAR = 1, BICUBIC = 2, NATURAL_RIVERS = 3;
+    public static final int CURRENT = NATURAL_RIVERS;
 
     private static volatile int version = CURRENT;
 
@@ -29,6 +33,11 @@ public final class WorldTerrain {
     /** Whether elevation is upsampled smoothly (bicubic) in the current world. */
     public static boolean smoothUpsampling() {
         return version >= BICUBIC;
+    }
+
+    /** Whether rivers are made the way worlds since terrain version 3 make them. */
+    public static boolean naturalRivers() {
+        return version >= NATURAL_RIVERS;
     }
 
     /**

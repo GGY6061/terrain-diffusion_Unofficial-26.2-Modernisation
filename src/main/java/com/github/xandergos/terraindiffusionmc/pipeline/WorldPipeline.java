@@ -97,7 +97,7 @@ public final class WorldPipeline implements AutoCloseable {
         this.latents = buildLatentStage();
         this.residual = buildDecoderStage();
         this.hydro = new HydroNetwork(this::getCoarseSlice, this.seed);
-        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this.seed);
+        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this::getFineElevation, this.seed);
     }
 
     /** Loads its own models (e.g. for tests). Caller must close. */
@@ -114,7 +114,7 @@ public final class WorldPipeline implements AutoCloseable {
         this.latents = buildLatentStage();
         this.residual = buildDecoderStage();
         this.hydro = new HydroNetwork(this::getCoarseSlice, this.seed);
-        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this.seed);
+        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this::getFineElevation, this.seed);
     }
 
     /** Lightweight seed change (Python change_seed): update seed and synthetic map, clear tile caches. Models stay loaded. */
@@ -125,7 +125,7 @@ public final class WorldPipeline implements AutoCloseable {
         this.syntheticMapFactory = new SyntheticMapFactory(s);
         tileStore.clearAllCaches();
         this.hydro = new HydroNetwork(this::getCoarseSlice, s);
-        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, s);
+        this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this::getFineElevation, s);
     }
 
     /** Drainage network of this world. Call only on the inference thread. */
@@ -136,6 +136,14 @@ public final class WorldPipeline implements AutoCloseable {
     /** River courses of this world. Call only on the inference thread. */
     public com.github.xandergos.terraindiffusionmc.hydro.RiverRouter rivers() {
         return rivers;
+    }
+
+    /**
+     * The finished 30 m elevation (m) for native rows {@code i1..i2} and columns {@code j1..j2},
+     * row-major, as tiles get it: what rivers are laid on. Call only on the inference thread.
+     */
+    public float[] getFineElevation(int i1, int j1, int i2, int j2) {
+        return computeElev(i1, j1, i2, j2);
     }
 
     /**
