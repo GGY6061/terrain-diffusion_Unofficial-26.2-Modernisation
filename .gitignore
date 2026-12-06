@@ -17,3 +17,6 @@ __pycache__/
 
 # Zipped jars for hand-off
 dist/
+
+# Claude Code agent worktrees
+.claude/worktrees/
