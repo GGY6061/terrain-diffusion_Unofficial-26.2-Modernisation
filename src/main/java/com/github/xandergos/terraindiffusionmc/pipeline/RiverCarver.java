@@ -42,6 +42,8 @@ final class RiverCarver {
      * of the water, or the worn-down point where two rivers meet (terrain version 4).
      */
     static final short BAR = 1;
+    /** Floats per confluence record (terrain version 4): native i, j, half width (m), cell i, cell j, reach. */
+    private static final int JREC = 6;
     private static final float RES = WorldPipelineModelConfig.nativeResolution();
     private static final float BANK_SLOPE = 0.35f;
     /** Bed texture (about six blocks across), bank character (about 40), terraces (about 150), braid bars. */
@@ -68,8 +70,16 @@ final class RiverCarver {
          * across the river from a tributary's mouth is not the point between the two.
          */
         final boolean[] cap, cap2;
+        /**
+         * Terrain version 4 (null before): from the pixel to the nearest point of the nearest
+         * channel's centre line, and of the nearest other channel's (native pixels); that other
+         * channel's direction of flow there; and the reach it belongs to. They tell the point of
+         * land between two rivers that meet from the banks beside them.
+         */
+        final float[] toI, toJ, toI2, toJ2, di2, dj2;
+        final int[] rid2;
 
-        Near(int size) {
+        Near(int size, boolean v4) {
             best = new float[size];
             Arrays.fill(best, Float.MAX_VALUE);
             d = new float[size];
@@ -94,6 +104,14 @@ final class RiverCarver {
             hw2 = new float[size];
             cap = new boolean[size];
             cap2 = new boolean[size];
+            toI = v4 ? new float[size] : null;
+            toJ = v4 ? new float[size] : null;
+            toI2 = v4 ? new float[size] : null;
+            toJ2 = v4 ? new float[size] : null;
+            di2 = v4 ? new float[size] : null;
+            dj2 = v4 ? new float[size] : null;
+            rid2 = v4 ? new int[size] : null;
+            if (v4) Arrays.fill(rid2, -1);
         }
 
         boolean has(int p) {
@@ -121,8 +139,9 @@ final class RiverCarver {
         float[] lake = null;   // lake level over each pixel, NaN where none
         boolean v4 = WorldTerrain.riverHierarchy();
         int reachId = 0;
-        // confluences (terrain version 4): native i, j, the joining river's half width (m) and the
-        // coarse cell (i, j) whose rivers meet there; a pixel sees only its own cell's
+        // confluences (terrain version 4): native i, j, the joining river's half width (m), the
+        // coarse cell (i, j) whose rivers meet there and the joining reach (its id below, -1 where
+        // it lies outside the window); a pixel sees only its own cell's
         float[] junctions = new float[0];
         int nJunctions = 0;
         for (int ci = ci0; ci <= ci1; ci++) {
@@ -156,19 +175,21 @@ final class RiverCarver {
                     }
                 }
                 for (RiverRouter.Reach r : cr.reaches) {
+                    boolean inWindow = !(r.maxI * scale < i0 + cr0 || r.minI * scale > i0 + cr1 || r.maxJ * scale < j0 + cc0
+                            || r.minJ * scale > j0 + cc1);
+                    int id = inWindow ? reachId++ : -1;
                     if (v4 && r.junction && r.n > 1) {
-                        if (nJunctions * 5 == junctions.length) junctions = Arrays.copyOf(junctions, Math.max(20, junctions.length * 2));
-                        junctions[nJunctions * 5] = r.i[r.n - 1];
-                        junctions[nJunctions * 5 + 1] = r.j[r.n - 1];
-                        junctions[nJunctions * 5 + 2] = r.halfWidth[r.n - 1];
-                        junctions[nJunctions * 5 + 3] = ci;
-                        junctions[nJunctions * 5 + 4] = cj;
+                        if (nJunctions * JREC == junctions.length) junctions = Arrays.copyOf(junctions, Math.max(4 * JREC, junctions.length * 2));
+                        junctions[nJunctions * JREC] = r.i[r.n - 1];
+                        junctions[nJunctions * JREC + 1] = r.j[r.n - 1];
+                        junctions[nJunctions * JREC + 2] = r.halfWidth[r.n - 1];
+                        junctions[nJunctions * JREC + 3] = ci;
+                        junctions[nJunctions * JREC + 4] = cj;
+                        junctions[nJunctions * JREC + 5] = id;
                         nJunctions++;
                     }
-                    if (r.maxI * scale < i0 + cr0 || r.minI * scale > i0 + cr1 || r.maxJ * scale < j0 + cc0
-                            || r.minJ * scale > j0 + cc1) continue;
+                    if (!inWindow) continue;
                     int salt = Math.floorMod(Math.round(r.i[0] * 31f + r.j[0] * 17f), 9973);
-                    int id = reachId++;
                     for (int k = 0; k + 1 < r.n; k++) {
                         float ai = r.i[k], aj = r.j[k], bi = r.i[k + 1], bj = r.j[k + 1];
                         float lim = Math.max(r.reachLimit[k], r.reachLimit[k + 1]) / RES;   // native px
@@ -177,7 +198,7 @@ final class RiverCarver {
                         int rc0 = Math.max(cc0, (int) Math.floor((Math.min(aj, bj) - lim) * scale) - j0);
                         int rc1 = Math.min(cc1, (int) Math.ceil((Math.max(aj, bj) + lim) * scale) - j0 + 1);
                         if (rr0 >= rr1 || rc0 >= rc1) continue;
-                        if (near == null) near = new Near(H * W);
+                        if (near == null) near = new Near(H * W, v4);
                         float di = bi - ai, dj = bj - aj;
                         float l2 = di * di + dj * dj;
                         float segLen = (float) Math.sqrt(l2);
@@ -207,6 +228,13 @@ final class RiverCarver {
                                             near.d2[p] = near.d[p];
                                             near.hw2[p] = near.hw[p];
                                             near.cap2[p] = near.cap[p];
+                                            if (v4) {
+                                                near.toI2[p] = near.toI[p];
+                                                near.toJ2[p] = near.toJ[p];
+                                                near.di2[p] = near.di[p];
+                                                near.dj2[p] = near.dj[p];
+                                                near.rid2[p] = near.rid[p];
+                                            }
                                         }
                                     } else {
                                         if (key < near.best2[p]) {
@@ -214,6 +242,13 @@ final class RiverCarver {
                                             near.d2[p] = d;
                                             near.hw2[p] = Math.min(hw, reach);
                                             near.cap2[p] = capHere;
+                                            if (v4) {
+                                                near.toI2[p] = qi;
+                                                near.toJ2[p] = qj;
+                                                near.di2[p] = ui;
+                                                near.dj2[p] = uj;
+                                                near.rid2[p] = id;
+                                            }
                                         }
                                         continue;
                                     }
@@ -238,6 +273,10 @@ final class RiverCarver {
                                 near.braid[p] = lerp(r.braid[k], r.braid[k + 1], t);
                                 near.detail[p] = lerp(r.detail[k], r.detail[k + 1], t);
                                 near.salt[p] = salt;
+                                if (v4) {
+                                    near.toI[p] = qi;
+                                    near.toJ[p] = qj;
+                                }
                             }
                         }
                     }
@@ -323,22 +362,17 @@ final class RiverCarver {
                     // a river at the sea's level holds no water above it: its banks only cut
                     if (yw <= sea) h = Math.min(h, ground);
                     // the point of land between two rivers where they meet, worn down to a low bar
-                    float out = d - hw, out2 = near.d2[p] - near.hw2[p];
-                    if (jd < Float.MAX_VALUE && near.best2[p] < Float.MAX_VALUE && out2 >= 0f && !near.cap2[p]) {
-                        float span = Math.max(4f * bm, 1.2f * (hw + near.hw2[p]));
-                        float reachJ = 4f * (hw + junctionHalfWidth) + 8f * bm;
-                        // flat by the water, rising into the banks towards the edge of the point
-                        // and away from the confluence, and none by a cell's edge
-                        float a = 1f - RiverRouter.smoothstepPublic(Math.max(0f, Math.min(1f, ((out + out2) / span - 0.4f) / 0.6f)));
-                        float b = 1f - RiverRouter.smoothstepPublic(Math.max(0f, Math.min(1f, (jd / reachJ - 0.5f) / 0.5f)));
-                        float wgt = a * b * near.detail[p];
-                        if (wgt > 0f) {
-                            float bar = lowestAt(yw, scale);
-                            float target = h + (bar - h) * wgt;
-                            if (target < h) {
-                                h = target;
-                                if (yOf(toShort(h), scale) <= yw + 1) flow[p] = BAR;
-                            }
+                    // (none by a cell's edge); never below the sea, which would flood it. The bar
+                    // is where it is worn down most, tapering back from the tip of the point
+                    float wgt = jd < Float.MAX_VALUE
+                            ? pointOfLand(near, p, junctions, nJunctions, (i0 + y + 0.5f) / scale, (j0 + x + 0.5f) / scale, bm)
+                            * near.detail[p] : 0f;
+                    if (wgt > 0f) {
+                        float bar = lowestAt(Math.max(yw, sea), scale);
+                        float target = h + (bar - h) * wgt;
+                        if (target < h) {
+                            h = target;
+                            if (wgt >= 0.5f && yOf(toShort(h), scale) <= yw + 1) flow[p] = BAR;
                         }
                     }
                 }
@@ -384,23 +418,81 @@ final class RiverCarver {
 
     /**
      * The distance (m) from block pixel (bi, bj) to the nearest confluence of coarse cell
-     * (ci, cj) in {@code js} (native i, j, half width, cell i, cell j per confluence) into
-     * {@code out[0]}, and the joining river's half width (m) into {@code out[1]}.
+     * (ci, cj) in {@code js} (records of {@link #JREC}: native i, j, half width, cell i, cell j,
+     * reach) into {@code out[0]}, and the joining river's half width (m) into {@code out[1]}.
      */
     private static void nearestJunction(float[] js, int count, int bi, int bj, int scale, float[] out, int ci, int cj) {
         float pi = (bi + 0.5f) / scale, pj = (bj + 0.5f) / scale;
         float best = Float.MAX_VALUE, hw = 0f;
         for (int k = 0; k < count; k++) {
-            if (js[5 * k + 3] != ci || js[5 * k + 4] != cj) continue;
-            float di = js[5 * k] - pi, dj = js[5 * k + 1] - pj;
+            if (js[JREC * k + 3] != ci || js[JREC * k + 4] != cj) continue;
+            float di = js[JREC * k] - pi, dj = js[JREC * k + 1] - pj;
             float d = (float) Math.sqrt(di * di + dj * dj) * RES;
             if (d < best) {
                 best = d;
-                hw = js[5 * k + 2];
+                hw = js[JREC * k + 2];
             }
         }
         out[0] = best;
         out[1] = hw;
+    }
+
+    /**
+     * Terrain version 4: how far (0 to 1) the ground at pixel p, outside its nearest channel,
+     * is the point of land between a tributary and the river it joins, which their currents
+     * wear down to a low bar. Only the point is:
+     * <ul>
+     *   <li>of the pixel's nearest channel and the nearest other channel, one is a tributary
+     *       ending at a confluence in {@code js} (the nearer confluence, if both are);</li>
+     *   <li>their nearest points lie on opposite sides of the pixel (in directions at least
+     *       90 degrees apart, fully from 110 degrees), as between two arms converging at an acute
+     *       angle, and not the same way, as on the bank across the river from the mouth;</li>
+     *   <li>both flow towards the confluence there, so the banks of the river below it are left
+     *       alone;</li>
+     *   <li>the pixel lies close to both channels and within a few channel widths of the
+     *       confluence (three times the sum of their half widths and six blocks): a bar that runs
+     *       back from the tip of the point, flat by the water and rising into the banks.</li>
+     * </ul>
+     *
+     * @param pi the pixel's native row
+     * @param pj the pixel's native column
+     */
+    private static float pointOfLand(Near near, int p, float[] js, int count, float pi, float pj, float bm) {
+        if (near.best2[p] == Float.MAX_VALUE || near.cap[p] || near.cap2[p]) return 0f;
+        float hw = near.hw[p], hw2 = near.hw2[p];
+        float out = near.d[p] - hw, out2 = near.d2[p] - hw2;
+        if (out < 0f || out2 < 0f) return 0f;
+        int rid = near.rid[p], rid2 = near.rid2[p];
+        float ji = 0f, jj = 0f, jd = Float.MAX_VALUE;
+        for (int k = 0; k < count; k++) {
+            int id = (int) js[JREC * k + 5];
+            if (id < 0 || (id != rid && id != rid2)) continue;
+            float di = js[JREC * k] - pi, dj = js[JREC * k + 1] - pj;
+            float d = (float) Math.sqrt(di * di + dj * dj) * RES;
+            if (d < jd) {
+                jd = d;
+                ji = js[JREC * k];
+                jj = js[JREC * k + 1];
+            }
+        }
+        float reachJ = 3f * (hw + hw2) + 6f * bm;
+        if (jd >= reachJ) return 0f;
+        // both flow towards the confluence (a block's slack where the nearest point lies at it)
+        float ti = near.toI[p], tj = near.toJ[p], ti2 = near.toI2[p], tj2 = near.toJ2[p];
+        float slack = bm / RES;
+        if (near.di[p] * (ji - pi - ti) + near.dj[p] * (jj - pj - tj) < -slack) return 0f;
+        if (near.di2[p] * (ji - pi - ti2) + near.dj2[p] * (jj - pj - tj2) < -slack) return 0f;
+        // on opposite sides of the pixel
+        float l1 = (float) Math.sqrt(ti * ti + tj * tj), l2 = (float) Math.sqrt(ti2 * ti2 + tj2 * tj2);
+        if (l1 < 1e-6f || l2 < 1e-6f) return 0f;
+        float cos = (ti * ti2 + tj * tj2) / (l1 * l2);
+        float apart = 1f - RiverRouter.smoothstepPublic(clamp01((cos + 0.34f) / 0.34f));
+        // close to both: flat by the water, rising towards the edge of the point and away from
+        // the confluence
+        float span = Math.max(4f * bm, 1.2f * (hw + hw2));
+        float a = 1f - RiverRouter.smoothstepPublic(clamp01(((out + out2) / span - 0.4f) / 0.6f));
+        float b = 1f - RiverRouter.smoothstepPublic(clamp01((jd / reachJ - 0.5f) / 0.5f));
+        return apart * a * b;
     }
 
     // ------------------------------------------------------------------

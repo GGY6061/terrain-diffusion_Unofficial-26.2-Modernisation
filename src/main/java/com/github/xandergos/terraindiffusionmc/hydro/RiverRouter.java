@@ -1532,7 +1532,10 @@ public final class RiverRouter {
                 p.interiorStart = p.size();
                 for (int k = 0; k <= stop; k++) {
                     int v = b.path[k];
-                    p.add(pr[v], pc[v], lvl[v], qn[v], false);
+                    // (terrain version 4) a tributary's mouth carries its own water, not the river's
+                    // below the confluence, so it is no wider than the tributary
+                    float qv = joins && k == stop && WorldTerrain.riverHierarchy() ? qn[b.path[stop - 1]] : qn[v];
+                    p.add(pr[v], pc[v], lvl[v], qv, false);
                 }
                 p.interiorEnd = p.size() - 1;
                 if (joins) {
@@ -1582,6 +1585,9 @@ public final class RiverRouter {
             for (Poly p : polys) p.smooth(2);
             for (Poly p : polys) p.place();
             for (Poly p : polys) p.smooth(2);
+            if (WorldTerrain.riverHierarchy()) {
+                for (Poly p : polys) if (p.joins >= 0) p.endAtRiver(polys.get(p.joins));
+            }
             for (Poly p : polys) p.groundLevels(lakes);
             for (Poly p : polys) {
                 if (p.joins < 0) continue;
@@ -2099,6 +2105,52 @@ public final class RiverRouter {
                 for (int k = n - 2; k >= 0 && lv[k] < lv[k + 1]; k--) lv[k] = lv[k + 1];
             }
 
+            /**
+             * Terrain version 4: ends a tributary where it first reaches the river it joins as both
+             * now lie on the ground ({@link #place} moves each on its own): where its course first
+             * crosses the river's centre line, or first comes within the river's half width of it.
+             * The router's meeting point may by then lie across the river, and the course on to it
+             * would cross the river and run into the far bank before turning back to it.
+             * {@link #snapTo} then ends it on the river's centre line.
+             */
+            void endAtRiver(Poly o) {
+                for (int k = interiorStart + 1; k < n; k++) {
+                    float ar = r[k - 1], ac = c[k - 1], er = r[k] - ar, ec = c[k] - ac;
+                    float cross = Float.MAX_VALUE, near = Float.MAX_VALUE, nearQ = 0f;
+                    for (int m = 0; m + 1 < o.n; m++) {
+                        float or = o.r[m], oc = o.c[m], dr = o.r[m + 1] - or, dc = o.c[m + 1] - oc;
+                        // where this segment crosses the river's segment m, as a fraction along this one
+                        float den = er * dc - ec * dr;
+                        if (Math.abs(den) > 1e-9f) {
+                            float u = ((or - ar) * dc - (oc - ac) * dr) / den;
+                            float v = ((or - ar) * ec - (oc - ac) * er) / den;
+                            if (u > 0f && u <= 1f && v >= 0f && v <= 1f) cross = Math.min(cross, u);
+                        }
+                        // vertex k's distance (samples) from the river's centre line, and its water there
+                        float l2 = dr * dr + dc * dc;
+                        float t = l2 > 0f ? Math.max(0f, Math.min(1f, ((r[k] - or) * dr + (c[k] - oc) * dc) / l2)) : 0f;
+                        float pr = or + t * dr - r[k], pc = oc + t * dc - c[k];
+                        float d = pr * pr + pc * pc;
+                        if (d < near) {
+                            near = d;
+                            nearQ = o.q[m] + t * (o.q[m + 1] - o.q[m]);
+                        }
+                    }
+                    if (cross <= 1f) {
+                        // end where it crosses
+                        r[k] = ar + cross * er;
+                        c[k] = ac + cross * ec;
+                        lv[k] = lv[k - 1] + cross * (lv[k] - lv[k - 1]);
+                        q[k] = q[k - 1] + cross * (q[k] - q[k - 1]);
+                    } else if ((float) Math.sqrt(near) * SAMPLE_M >= halfWidthM(nearQ)) {
+                        continue;
+                    }
+                    n = k + 1;
+                    interiorEnd = Math.min(interiorEnd, k);
+                    return;
+                }
+            }
+
             // ---------------- terrain version 3: on the finished ground ----------------
 
             /** Native row of vertex k. */
@@ -2558,6 +2610,12 @@ public final class RiverRouter {
                         float fan = Math.max(800f, 25f * halfWidthM(q[k]));
                         float u = 1f - (along[m - 1] - along[k]) / fan;
                         if (u > 0f) bd = Math.max(bd, inlandFan * smoothstep(Math.min(1f, u)) * detail[k]);
+                    }
+                    if (v4 && joins >= 0) {
+                        // (terrain version 4) a tributary runs into its river in one channel: no
+                        // braids over its last 250 m, where its fall takes in the step down to the
+                        // river's level, fading in over the 250 m above
+                        bd *= smoothstep(Math.max(0f, Math.min(1f, (along[m - 1] - along[k] - 250f) / 250f)));
                     }
                     braid[k] = bd;
                     h *= 1f + 1.5f * bd;
