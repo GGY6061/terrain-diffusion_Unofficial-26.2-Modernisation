@@ -1,74 +1,86 @@
 package com.github.xandergos.terraindiffusionmc.client;
 
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
-import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.components.Tooltip;
+import com.mojang.serialization.Codec;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionInstance;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.network.chat.Component;
 
-/**
- * Terrain Diffusion's settings for this game: the weather display and the wind sounds. Opened from Mod Menu (when
- * installed) or with its key (Options, Controls, Key Binds, Terrain Diffusion). Changes are saved
- * at once.
- */
-public final class TerrainDiffusionSettingsScreen extends Screen {
-    private static final int W = 220, H = 20, STEP = 24;
+import java.util.Arrays;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
 
-    private final Screen parent;
+/**
+ * Terrain Diffusion's settings for this game: the weather display and the wind sounds, in a
+ * scrolling list like the game's own option screens. Opened from Mod Menu (when installed) or with
+ * its key (Options, Controls, Key Binds, Terrain Diffusion). Changes take effect and are saved at
+ * once.
+ */
+public final class TerrainDiffusionSettingsScreen extends OptionsSubScreen {
+    private static final String K = "terrain-diffusion-mc.settings.";
 
     public TerrainDiffusionSettingsScreen(Screen parent) {
-        super(Component.translatable("terrain-diffusion-mc.settings.title"));
-        this.parent = parent;
+        super(parent, Minecraft.getInstance().options, Component.translatable(K + "title"));
     }
 
     @Override
-    protected void init() {
-        int x = this.width / 2 - W / 2;
-        int y = Math.max(30, this.height / 2 - 5 * STEP / 2 - 10);
-        int titleW = this.font.width(this.title);
-        this.addRenderableWidget(new StringWidget(this.width / 2 - titleW / 2, y - 20, titleW, 9, this.title, this.font));
+    protected void addOptions() {
+        this.list.addHeader(Component.translatable(K + "section.display"));
+        this.list.addBig(toggle("weather_display", ClientSettings.weatherDisplay(), ClientSettings::setWeatherDisplay));
+        this.list.addSmall(
+                choice("hud_position", ClientSettings.HudPosition.values(), ClientSettings.hudPosition(),
+                        p -> p.label, ClientSettings::setHudPosition),
+                percent("hud_scale", 50, 200, 25, ClientSettings.hudScale(), ClientSettings::setHudScale),
+                percent("hud_background", 0, 100, 5, ClientSettings.hudBackground(), ClientSettings::setHudBackground),
+                choice("wind_arrow", ClientSettings.ArrowMode.values(), ClientSettings.arrowMode(),
+                        m -> m.label, ClientSettings::setArrowMode),
+                choice("temperature_unit", ClientSettings.TemperatureUnit.values(), ClientSettings.temperatureUnit(),
+                        u -> u.label, ClientSettings::setTemperatureUnit),
+                choice("wind_unit", ClientSettings.WindUnit.values(), ClientSettings.windUnit(),
+                        u -> u.label, ClientSettings::setWindUnit),
+                toggle("hud_thermometer", ClientSettings.hudThermometer(), ClientSettings::setHudThermometer),
+                toggle("hud_humidity", ClientSettings.hudHumidity(), ClientSettings::setHudHumidity),
+                toggle("hud_gusts", ClientSettings.hudGusts(), ClientSettings::setHudGusts));
 
-        CycleButton<Boolean> display = CycleButton.onOffBuilder(ClientSettings.weatherDisplay())
-                .create(x, y, W, H, Component.translatable("terrain-diffusion-mc.settings.weather_display"),
-                        (b, on) -> ClientSettings.setWeatherDisplay(on));
-        display.setTooltip(Tooltip.create(Component.translatable("terrain-diffusion-mc.settings.weather_display.tooltip")));
-        this.addRenderableWidget(display);
-
-        this.addRenderableWidget(CycleButton.<ClientSettings.TemperatureUnit>builder(
-                        u -> Component.literal(u.label), ClientSettings.temperatureUnit())
-                .withValues(ClientSettings.TemperatureUnit.values())
-                .create(x, y + STEP, W, H, Component.translatable("terrain-diffusion-mc.settings.temperature_unit"),
-                        (b, u) -> ClientSettings.setTemperatureUnit(u)));
-
-        CycleButton<ClientSettings.WindUnit> wind = CycleButton.<ClientSettings.WindUnit>builder(
-                        u -> Component.literal(u.label), ClientSettings.windUnit())
-                .withValues(ClientSettings.WindUnit.values())
-                .create(x, y + 2 * STEP, W, H, Component.translatable("terrain-diffusion-mc.settings.wind_unit"),
-                        (b, u) -> ClientSettings.setWindUnit(u));
-        this.addRenderableWidget(wind);
-
-        CycleButton<ClientSettings.ArrowMode> arrow = CycleButton.<ClientSettings.ArrowMode>builder(
-                        m -> Component.literal(m.label), ClientSettings.arrowMode())
-                .withValues(ClientSettings.ArrowMode.values())
-                .create(x, y + 3 * STEP, W, H, Component.translatable("terrain-diffusion-mc.settings.wind_arrow"),
-                        (b, m) -> ClientSettings.setArrowMode(m));
-        arrow.setTooltip(Tooltip.create(Component.translatable("terrain-diffusion-mc.settings.wind_arrow.tooltip")));
-        this.addRenderableWidget(arrow);
-
-        CycleButton<Boolean> sounds = CycleButton.onOffBuilder(ClientSettings.windSounds())
-                .create(x, y + 4 * STEP, W, H, Component.translatable("terrain-diffusion-mc.settings.wind_sounds"),
-                        (b, on) -> ClientSettings.setWindSounds(on));
-        sounds.setTooltip(Tooltip.create(Component.translatable("terrain-diffusion-mc.settings.wind_sounds.tooltip")));
-        this.addRenderableWidget(sounds);
-
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
-                .bounds(this.width / 2 - 100, Math.min(this.height - 28, y + 5 * STEP + 8), 200, H)
-                .build());
+        this.list.addHeader(Component.translatable(K + "section.sounds"));
+        this.list.addBig(toggle("wind_sounds", ClientSettings.windSounds(), ClientSettings::setWindSounds));
+        this.list.addSmall(
+                percent("wind_volume", 0, 200, 5, ClientSettings.windVolume(), ClientSettings::setWindVolume),
+                toggle("gust_swells", ClientSettings.gustSwells(), ClientSettings::setGustSwells),
+                percent("foliage_volume", 0, 200, 5, ClientSettings.foliageVolume(), ClientSettings::setFoliageVolume),
+                percent("sand_volume", 0, 200, 5, ClientSettings.sandVolume(), ClientSettings::setSandVolume));
     }
 
-    @Override
-    public void onClose() {
-        if (this.minecraft != null) this.minecraft.gui.setScreen(parent);
+    /** An on/off button; its tooltip is the translation of the key plus ".tooltip", if any. */
+    private static OptionInstance<Boolean> toggle(String key, boolean value, Consumer<Boolean> set) {
+        return OptionInstance.createBoolean(K + key, tooltip(key), value, set::accept);
+    }
+
+    /** A button cycling through the values of an enum. */
+    private static <E extends Enum<E>> OptionInstance<E> choice(String key, E[] values, E value,
+                                                                Function<E, String> label, Consumer<E> set) {
+        Codec<E> codec = Codec.STRING.xmap(s -> Arrays.stream(values).filter(e -> e.name().equals(s)).findFirst()
+                .orElse(value), Enum::name);
+        return new OptionInstance<>(K + key, tooltip(key),
+                (caption, e) -> Component.literal(label.apply(e)),   // the button puts the caption before it
+                new OptionInstance.Enum<>(Arrays.asList(values), codec), value, set::accept);
+    }
+
+    /** A slider in percent, from lo to hi in steps of step. */
+    private static OptionInstance<Integer> percent(String key, int lo, int hi, int step, int value, IntConsumer set) {
+        return new OptionInstance<>(K + key, tooltip(key),
+                (caption, v) -> Options.genericValueLabel(caption, Component.literal(v * step + "%")),
+                new OptionInstance.IntRange(lo / step, hi / step), Math.round(value / (float) step),
+                v -> set.accept(v * step));
+    }
+
+    private static <T> OptionInstance.TooltipSupplier<T> tooltip(String key) {
+        String k = K + key + ".tooltip";
+        return net.minecraft.locale.Language.getInstance().has(k)
+                ? OptionInstance.cachedConstantTooltip(Component.translatable(k))
+                : OptionInstance.noTooltip();
     }
 }

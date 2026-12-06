@@ -117,9 +117,16 @@ public final class WindSoundHandler {
                 norm(leaves, 0.45f), norm(grass, 0.35f), Math.max(norm(sand, 0.5f), cold ? 0.8f * norm(snow, 0.5f) : 0f),
                 ClientWeather.rain(1f), player.isEyeInFluid(FluidTags.WATER));
         WindMix.layers(speed, place, vol, pitch);
+        // the player's own balance of the layers (settings)
+        float windGain = ClientSettings.windVolume() / 100f;
+        for (int k = WindMix.BREEZE; k <= WindMix.GALE; k++) vol[k] = Math.min(1f, vol[k] * windGain);
+        float foliageGain = ClientSettings.foliageVolume() / 100f;
+        vol[WindMix.LEAVES] = Math.min(1f, vol[WindMix.LEAVES] * foliageGain);
+        vol[WindMix.GRASS] = Math.min(1f, vol[WindMix.GRASS] * foliageGain);
+        vol[WindMix.SAND] = Math.min(1f, vol[WindMix.SAND] * ClientSettings.sandVolume() / 100f);
 
         // a swell at the onset of each gust, followed through it as the gust grows and fades
-        float gustVol = WindMix.gust(speed, mean, place);
+        float gustVol = ClientSettings.gustSwells() ? Math.min(1f, WindMix.gust(speed, mean, place) * windGain) : 0f;
         float excess = (speed - mean) / Math.max(mean, 2f);
         if (gustCooldown > 0) gustCooldown--;
         if (gustCooldown == 0 && excess > 0.18f && excess > lastExcess && gustVol > 0.01f && gusts.size() < 3) {

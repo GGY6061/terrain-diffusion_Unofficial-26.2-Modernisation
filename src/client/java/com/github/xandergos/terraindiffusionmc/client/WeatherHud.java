@@ -11,10 +11,11 @@ import net.minecraft.client.player.LocalPlayer;
 import java.util.Locale;
 
 /**
- * The weather display left of the hotbar: a thermometer with the air temperature, the wind (an
+ * The weather display, left of the hotbar unless placed elsewhere in the settings: a thermometer with the air temperature, the wind (an
  * arrow, where it comes from, its speed and the strongest recent gust) and the humidity, where
  * the player stands. Shown while the server reports regional weather (a Terrain Diffusion
- * overworld), unless switched off in the settings or the HUD is hidden (F1).
+ * overworld), unless switched off in the settings or the HUD is hidden (F1). Its place, size,
+ * backdrop and parts (thermometer, humidity, gusts) are set in the settings.
  *
  * <pre>
  *   |   21.4°C   ◆ 64%
@@ -24,7 +25,7 @@ import java.util.Locale;
  */
 public final class WeatherHud implements HudElement {
     private static final int PAD = 2, ROW = 10, THERMO_W = 5, THERMO_GAP = 4;
-    private static final int WHITE = 0xFFFFFFFF, GREY = 0xFFB0B0B0, BACKDROP = 0x58000000, DARK = 0xFF202020;
+    private static final int WHITE = 0xFFFFFFFF, GREY = 0xFFB0B0B0, DARK = 0xFF202020;
     private static final int WATER = 0xFF5AB4FF;
     /** Room kept free left of the hotbar for the off-hand slot or the attack indicator. */
     private static final int HOTBAR_HALF = 91, BESIDE_HOTBAR = 29;
@@ -60,31 +61,56 @@ public final class WeatherHud implements HudElement {
         String wind = calm ? "Calm" : compassFrom(u, v) + " " + unit.format(shownSpeed);
         String gusts = calm ? "" : "gusts " + unit.format(Math.max(shownGust, shownSpeed));
 
-        int textW = Math.max(font.width(temp) + 6 + 7 + font.width(humidity),
-                Math.max(11 + font.width(wind), font.width(gusts)));
-        int w = PAD + THERMO_W + THERMO_GAP + textW + PAD;
-        int h = PAD + 3 * ROW;
-        int center = g.guiWidth() / 2;
-        int left = center - HOTBAR_HALF - BESIDE_HOTBAR - 3 - w, right = center + HOTBAR_HALF + BESIDE_HOTBAR + 3;
-        int x, y = g.guiHeight() - h - 1;
-        if (left >= 2) {
-            x = left;
-        } else if (right + w <= g.guiWidth() - 2) {   // no room on the left: right of the hotbar
-            x = right;
-        } else {                                      // a very narrow window: the top-left corner
-            x = 2;
-            y = 2;
+        boolean thermo = ClientSettings.hudThermometer(), showHumidity = ClientSettings.hudHumidity();
+        boolean showGusts = ClientSettings.hudGusts() && !gusts.isEmpty();
+        int firstRow = font.width(temp) + (showHumidity ? 6 + 7 + font.width(humidity) : 0);
+        int textW = Math.max(firstRow, Math.max(11 + font.width(wind), showGusts ? font.width(gusts) : 0));
+        int rows = showGusts ? 3 : 2;
+        int w = PAD + (thermo ? THERMO_W + THERMO_GAP : 0) + textW + PAD;
+        int h = PAD + Math.max(rows * ROW, thermo ? 28 : 0);
+
+        // where it goes, in GUI pixels, for its size at the chosen scale
+        float scale = ClientSettings.hudScale() / 100f;
+        float sw = w * scale, sh = h * scale;
+        int gw = g.guiWidth(), gh = g.guiHeight();
+        int center = gw / 2;
+        float left = center - HOTBAR_HALF - BESIDE_HOTBAR - 3 - sw, right = center + HOTBAR_HALF + BESIDE_HOTBAR + 3;
+        float x, y;
+        switch (ClientSettings.hudPosition()) {
+            case TOP_LEFT -> { x = 2; y = 2; }
+            case TOP_RIGHT -> { x = gw - sw - 2; y = 2; }
+            case BOTTOM_LEFT -> { x = 2; y = gh - sh - 2; }
+            case BOTTOM_RIGHT -> { x = gw - sw - 2; y = gh - sh - 2; }
+            default -> {
+                boolean preferLeft = ClientSettings.hudPosition() == ClientSettings.HudPosition.LEFT_OF_HOTBAR;
+                boolean leftFits = left >= 2, rightFits = right + sw <= gw - 2;
+                y = gh - sh - 1;
+                if (preferLeft ? leftFits : !rightFits && leftFits) {
+                    x = left;
+                } else if (rightFits) {
+                    x = right;
+                } else {                                  // a very narrow window: the top-left corner
+                    x = 2;
+                    y = 2;
+                }
+            }
         }
 
-        g.fill(x, y, x + w, y + h, BACKDROP);
-        thermometer(g, x + PAD, y + PAD + 1, tempC);
-        int tx = x + PAD + THERMO_W + THERMO_GAP;
-        int row1 = y + PAD + 1, row2 = row1 + ROW, row3 = row2 + ROW;
+        g.pose().pushMatrix();
+        g.pose().translate(Math.round(x), Math.round(y));
+        if (scale != 1f) g.pose().scale(scale, scale);
+        int alpha = Math.round(ClientSettings.hudBackground() * 2.55f);
+        if (alpha > 0) g.fill(0, 0, w, h, alpha << 24);
+        if (thermo) thermometer(g, PAD, PAD + 1, tempC);
+        int tx = PAD + (thermo ? THERMO_W + THERMO_GAP : 0);
+        int row1 = PAD + 1, row2 = row1 + ROW, row3 = row2 + ROW;
 
         g.text(font, temp, tx, row1, WHITE, true);
-        int hx = tx + font.width(temp) + 6;
-        droplet(g, hx, row1);
-        g.text(font, humidity, hx + 7, row1, WHITE, true);
+        if (showHumidity) {
+            int hx = tx + font.width(temp) + 6;
+            droplet(g, hx, row1);
+            g.text(font, humidity, hx + 7, row1, WHITE, true);
+        }
 
         if (calm) {
             ring(g, tx + 4, row2 + 4);
@@ -92,7 +118,8 @@ public final class WeatherHud implements HudElement {
             arrow(g, tx + 4, row2 + 4, u, v, player.getViewYRot(partial));
         }
         g.text(font, wind, tx + 11, row2, WHITE, true);
-        if (!gusts.isEmpty()) g.text(font, gusts, tx, row3, GREY, true);
+        if (showGusts) g.text(font, gusts, tx, row3, GREY, true);
+        g.pose().popMatrix();
     }
 
     /** Compass point the wind (x east, z south) blows from. */

@@ -62,8 +62,20 @@ public final class ClientSettings {
         }
     }
 
+    /** Where the weather display sits. */
+    public enum HudPosition {
+        LEFT_OF_HOTBAR("Left of hotbar"), RIGHT_OF_HOTBAR("Right of hotbar"), TOP_LEFT("Top left"),
+        TOP_RIGHT("Top right"), BOTTOM_LEFT("Bottom left"), BOTTOM_RIGHT("Bottom right");
+
+        public final String label;
+
+        HudPosition(String label) {
+            this.label = label;
+        }
+    }
+
     public enum ArrowMode {
-        VIEW("Relative to view"), NORTH("North up");
+        VIEW("Follows view"), NORTH("North up");
 
         public final String label;
 
@@ -77,6 +89,15 @@ public final class ClientSettings {
     private static TemperatureUnit temperatureUnit = TemperatureUnit.CELSIUS;
     private static WindUnit windUnit = WindUnit.KMH;
     private static ArrowMode arrowMode = ArrowMode.VIEW;
+    private static HudPosition hudPosition = HudPosition.LEFT_OF_HOTBAR;
+    /** Size of the weather display, percent of the GUI scale (50 to 200). */
+    private static int hudScale = 100;
+    /** Opacity of the display's dark backdrop, percent (0 to 100). */
+    private static int hudBackground = 35;
+    private static boolean hudThermometer = true, hudHumidity = true, hudGusts = true;
+    /** Loudness of the wind itself, of the leaves and grass, and of blowing sand or snow, percent (0 to 200). */
+    private static int windVolume = 100, foliageVolume = 100, sandVolume = 100;
+    private static boolean gustSwells = true;
 
     private ClientSettings() {
     }
@@ -100,6 +121,101 @@ public final class ClientSettings {
 
     public static ArrowMode arrowMode() {
         return arrowMode;
+    }
+
+    public static HudPosition hudPosition() {
+        return hudPosition;
+    }
+
+    public static int hudScale() {
+        return hudScale;
+    }
+
+    public static int hudBackground() {
+        return hudBackground;
+    }
+
+    public static boolean hudThermometer() {
+        return hudThermometer;
+    }
+
+    public static boolean hudHumidity() {
+        return hudHumidity;
+    }
+
+    public static boolean hudGusts() {
+        return hudGusts;
+    }
+
+    public static int windVolume() {
+        return windVolume;
+    }
+
+    public static int foliageVolume() {
+        return foliageVolume;
+    }
+
+    public static int sandVolume() {
+        return sandVolume;
+    }
+
+    /** Whether the onset of a gust is heard as a swell over the steady wind. */
+    public static boolean gustSwells() {
+        return gustSwells;
+    }
+
+    public static void setHudPosition(HudPosition p) {
+        hudPosition = p;
+        save();
+    }
+
+    public static void setHudScale(int percent) {
+        hudScale = clamp(percent, 50, 200);
+        save();
+    }
+
+    public static void setHudBackground(int percent) {
+        hudBackground = clamp(percent, 0, 100);
+        save();
+    }
+
+    public static void setHudThermometer(boolean on) {
+        hudThermometer = on;
+        save();
+    }
+
+    public static void setHudHumidity(boolean on) {
+        hudHumidity = on;
+        save();
+    }
+
+    public static void setHudGusts(boolean on) {
+        hudGusts = on;
+        save();
+    }
+
+    public static void setWindVolume(int percent) {
+        windVolume = clamp(percent, 0, 200);
+        save();
+    }
+
+    public static void setFoliageVolume(int percent) {
+        foliageVolume = clamp(percent, 0, 200);
+        save();
+    }
+
+    public static void setSandVolume(int percent) {
+        sandVolume = clamp(percent, 0, 200);
+        save();
+    }
+
+    public static void setGustSwells(boolean on) {
+        gustSwells = on;
+        save();
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
     public static void setWeatherDisplay(boolean on) {
@@ -146,6 +262,30 @@ public final class ClientSettings {
         temperatureUnit = parse(TemperatureUnit.class, props.getProperty("temperature_unit"), TemperatureUnit.CELSIUS);
         windUnit = parse(WindUnit.class, props.getProperty("wind_unit"), WindUnit.KMH);
         arrowMode = parse(ArrowMode.class, props.getProperty("wind_arrow"), ArrowMode.VIEW);
+        hudPosition = parse(HudPosition.class, props.getProperty("hud_position"), HudPosition.LEFT_OF_HOTBAR);
+        hudScale = number(props, "hud_scale", 100, 50, 200);
+        hudBackground = number(props, "hud_background", 35, 0, 100);
+        hudThermometer = flag(props, "hud_thermometer");
+        hudHumidity = flag(props, "hud_humidity");
+        hudGusts = flag(props, "hud_gusts");
+        windVolume = number(props, "wind_volume", 100, 0, 200);
+        foliageVolume = number(props, "foliage_volume", 100, 0, 200);
+        sandVolume = number(props, "sand_volume", 100, 0, 200);
+        gustSwells = flag(props, "gust_swells");
+    }
+
+    private static boolean flag(Properties props, String key) {
+        return !"false".equalsIgnoreCase(props.getProperty(key, "true").trim());
+    }
+
+    private static int number(Properties props, String key, int fallback, int lo, int hi) {
+        String raw = props.getProperty(key);
+        if (raw == null) return fallback;
+        try {
+            return clamp(Integer.parseInt(raw.trim()), lo, hi);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private static <E extends Enum<E>> E parse(Class<E> type, String raw, E fallback) {
@@ -164,12 +304,24 @@ public final class ClientSettings {
         props.setProperty("temperature_unit", temperatureUnit.name().toLowerCase(Locale.ROOT));
         props.setProperty("wind_unit", windUnit.name().toLowerCase(Locale.ROOT));
         props.setProperty("wind_arrow", arrowMode.name().toLowerCase(Locale.ROOT));
+        props.setProperty("hud_position", hudPosition.name().toLowerCase(Locale.ROOT));
+        props.setProperty("hud_scale", Integer.toString(hudScale));
+        props.setProperty("hud_background", Integer.toString(hudBackground));
+        props.setProperty("hud_thermometer", Boolean.toString(hudThermometer));
+        props.setProperty("hud_humidity", Boolean.toString(hudHumidity));
+        props.setProperty("hud_gusts", Boolean.toString(hudGusts));
+        props.setProperty("wind_volume", Integer.toString(windVolume));
+        props.setProperty("foliage_volume", Integer.toString(foliageVolume));
+        props.setProperty("sand_volume", Integer.toString(sandVolume));
+        props.setProperty("gust_swells", Boolean.toString(gustSwells));
         Path p = file();
         try {
             Files.createDirectories(p.getParent());
             try (OutputStream out = Files.newOutputStream(p)) {
                 props.store(out, "Terrain Diffusion: settings of this game (weather display, wind sounds). "
-                        + "temperature_unit: celsius|fahrenheit; wind_unit: kmh|ms|mph|knots|beaufort; wind_arrow: view|north");
+                        + "temperature_unit: celsius|fahrenheit; wind_unit: kmh|ms|mph|knots|beaufort; wind_arrow: view|north; "
+                        + "hud_position: left_of_hotbar|right_of_hotbar|top_left|top_right|bottom_left|bottom_right; "
+                        + "hud_scale 50-200, hud_background 0-100, *_volume 0-200 (percent)");
             }
         } catch (IOException e) {
             LOG.warn("Could not write {}", p, e);
