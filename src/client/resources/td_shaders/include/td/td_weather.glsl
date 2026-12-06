@@ -598,13 +598,13 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, float presence, ve
         if (z > top) continue;
         // the skirt, and the turrets on it
         float ts = top * mix(0.8, 1.2, build) * skirt;
-        float g = td_column(dm, z, vec2(0.0), 0.92 * R, ts, min(0.45 * R, 0.6 * ts), R);
+        float g = td_column(dm, z, vec2(0.0), 0.88 * R, ts, min(0.7 * R, 0.85 * ts), R);
         for (int t = 0; t < 4; t++) {
             if (t >= nt) break;
             vec4 th = fract(hh.wzyx * (17.31 + 11.13 * float(t)) + lo.xyzx * (3.71 + 5.37 * float(t)));
             float lead = t == 0 ? 1.0 : 0.0;
             vec2 c = (th.xy - 0.5) * (R * mix(1.15, 0.35, lead));
-            float rk = R * mix(mix(0.26, 0.5, th.z), mix(0.45, 0.62, th.z), lead);
+            float rk = R * mix(mix(0.3, 0.55, th.z), mix(0.48, 0.66, th.z), lead);
             float tk = top * mix(mix(0.5, 0.92, th.w), 1.0, lead);
             float vk = min(rk * mix(0.7, 1.25, th.y), 0.6 * tk);
             g = max(g, td_column(dm, z, c, rk, tk, vk, R));
@@ -683,11 +683,12 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         float lobes = td_saturate((da.r * 0.5 + da.g * 0.3 + da.b * 0.2 - 0.28) / 0.44);
         float billow = lobes * 0.72 + mix(0.5, db.r * 0.5 + db.g * 0.3 + db.b * 0.2, fine) * 0.28;
         float wisp = mix(da.a, da.a * 0.55 + db.a * 0.45, fine);
-        // the base and the rim fray into wisps; the sides and tops are crisp billows
-        float rag = mix(wisp, 1.0 - billow, smoothstep(0.04, 0.2, hh) * smoothstep(0.0, 0.25, coarse));
+        // the base frays into wisps; the sides and tops are crisp billows
+        float rag = mix(wisp, 1.0 - billow, smoothstep(0.04, 0.2, hh));
         // (the base is flat, the condensation level, but ragged)
         body = td_saturate(td_remap(body, rag * mix(0.42, 0.78, smoothstep(0.02, 0.14, hh)) * detail, 1.0, 0.0, 1.0));
-        body = td_saturate(body * mix(1.6, 2.6, smoothstep(0.08, 0.3, hh)));   // crisp, solid lobes
+        // crisp, solid lobes: from clear to dense within some tens of metres, whatever the size
+        body = td_saturate(body * mix(1.6, 2.6, smoothstep(0.08, 0.3, hh)) * max(1.0, best.z / 450.0));
     } else {
         body = td_saturate(body * 1.6);
     }
