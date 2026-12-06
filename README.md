@@ -91,7 +91,7 @@ spawn_search.max_size=128
 
 For Terrain Diffusion worlds, click **Customize** in world creation and set:
 
-- `World Scale` (integer `1..6`)
+- `World Scale` (integer `1..8`; 7 and 8 are experimental)
 
 This value is saved with the world save and affects:
 
@@ -99,6 +99,19 @@ This value is saved with the world save and affects:
 - world max height for newly created worlds (assumes tallest point is 10000 real-world meters)
 - 2 is recommended for a good balance of scale and playability. Use 1 for smaller, more compressed worlds.
 - Lower values put more stress on the GPU (Terrain Diffusion runs more often), while higher values put more stress on the CPU (larger world height). Most modern GPUs will be bottlenecked by the CPU around scale 2 or 3.
+
+### Rivers
+
+Rivers follow a drainage network worked out from the terrain and the climate: small streams run
+down side valleys into tributaries, which feed main rivers that widen with every river that joins
+them (the largest are hundreds of metres across) and run on to the sea in a delta or an estuary.
+Where a ridge bars a river's way it cuts a gorge through it. River beds are dressed by the current
+and depth (cobbles in fast water, gravel at mid depth, sand, mud and clay in the slow shallows),
+with damp banks, boulders, driftwood and water plants that follow the surrounding climate.
+
+How a world makes its rivers is fixed when it is created, so chunks generated later always join
+the ones already there: worlds created with an older version of the mod keep their older rivers,
+and only new worlds get the current ones.
 
 ## Common Issues
 

@@ -96,6 +96,8 @@ public final class RiverRouter {
     static final float GORGE_MAX_CUT = 40f;
     /** Deepest cut (m) a version 4 river makes through a ridge that bars its only way on (a water gap). */
     static final float GAP_MAX_CUT = 400f;
+    /** Deepest pool (m) a water gap's river may stand in on its way, held in by low natural levees. */
+    static final float GAP_MAX_POND = 20f;
     /** Samples before the crossing over which the rapids of a gorge fall at the least. */
     static final int RAPIDS_MIN_SAMPLES = 3;
     /** Deepest a river cuts (m) into a sill across its valley; behind a higher one the water rises into a lake. */
@@ -890,7 +892,7 @@ public final class RiverRouter {
                 cut.gap = true;
                 cut.streams = single;
                 float[] fit = cut.gapFit();
-                if (fit[0] <= POND_MAX && fit[1] <= GAP_MAX_CUT) {
+                if (fit[0] <= GAP_MAX_POND && fit[1] <= GAP_MAX_CUT) {
                     pond = cut.build(reaches, lakes);
                     if (pond != Float.POSITIVE_INFINITY) notes.append(String.format(" [cut through: pond %.0f, cut %.0f]", fit[0], fit[1]));
                 } else {
@@ -914,7 +916,9 @@ public final class RiverRouter {
                 if (!entries.isEmpty()) {
                     new Tree(grid, entries, null, Tree.SINK, qSink * 0.5f, 0f).build(reaches, lakes);
                 }
-                Tree spring = new Tree(grid, List.of(), ex, Tree.EDGE, ex.q, ex.q);
+                // (since version 4 it rises small, from springs below the ridge, and gathers its
+                // water on the way, rather than starting at full width)
+                Tree spring = new Tree(grid, List.of(), ex, Tree.EDGE, ex.q, v4 ? Math.min(ex.q, 8f) : ex.q);
                 spring.springRange = new float[]{2.5f, 7f};
                 spring.headwater = true;   // at the head of a valley draining to the exit, if there is one
                 spring.gorge = ex.level < ex.ground - 0.01f;
