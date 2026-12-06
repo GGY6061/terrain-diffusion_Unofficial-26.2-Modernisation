@@ -43,18 +43,39 @@ public final class WeatherModel {
      * @param mid         cover of the middle layer (altocumulus; altostratus where thick)
      * @param high        cover of the high layer (cirrus; cirrostratus where thick)
      * @param lens        how likely wave clouds (lenticular) stand here, 0..1
+     * @param streets     how much the heaped cloud is organised in rolls along the wind (cloud
+     *                    streets), 0..1 ({@link WeatherSim})
+     * @param open        open-cell convection: rings of cumulus around clear middles, 0..1
+     * @param waves       trapped lee waves in the low cloud: bands across the wind, 0..1
      */
     public record Sample(float rain, float thunder, float cloud, float tempAnomaly, float diurnal, float humidity,
-                         float windU, float windV, float form, float mid, float high, float lens) {
-        public static final Sample CLEAR = new Sample(0f, 0f, 0f, 0f, 0f, 0.6f, 0f, 0f, 0.2f, 0f, 0f, 0f);
+                         float windU, float windV, float form, float mid, float high, float lens,
+                         float streets, float open, float waves) {
+        public static final Sample CLEAR = new Sample(0f, 0f, 0f, 0f, 0f, 0.6f, 0f, 0f, 0.2f, 0f, 0f, 0f, 0f, 0f, 0f);
 
         public Sample with(float rain, float thunder, float cloud) {
-            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV, form, mid, high, lens);
+            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV, form, mid, high, lens,
+                    streets, open, waves);
         }
 
         public Sample withLayers(float form, float mid, float high, float lens) {
-            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV, form, mid, high, lens);
+            return new Sample(rain, thunder, cloud, tempAnomaly, diurnal, humidity, windU, windV, form, mid, high, lens,
+                    streets, open, waves);
         }
+    }
+
+    /**
+     * What the large-scale weather does at a place (the moving systems, the sun, the climate),
+     * for {@link WeatherSim}, which carries the air and its cloud from place to place.
+     *
+     * @param sample   the weather this model alone gives the place
+     * @param synoptic cloud of the moving systems alone (their rain bands and shields), 0..1
+     * @param fairCu   fair-weather cumulus the sun's heating would raise here, 0..1
+     * @param heating  how strongly the sun heats the ground now, 0..1
+     * @param advU     how fast the air carries the weather, world metres per game second (x)
+     * @param advV     the same towards +z
+     */
+    public record Forcing(Sample sample, float synoptic, float fairCu, float heating, float advU, float advV) {
     }
 
     /** What the weather knows of a place: its climate and the lie of the land. NaN where unknown. */
@@ -190,19 +211,13 @@ public final class WeatherModel {
      *            coldest (before dawn)
      */
     public Sample sample(double x, double z, double t, Climate climate, float day) {
-        double[] d = displacement(t);
         double[] u = steering(t);
         double us = Math.hypot(u[0], u[1]);
         double ux = u[0] / Math.max(1e-6, us), uz = u[1] / Math.max(1e-6, us);
 
         float precip = climate.precipitation(x, z);
         float temp = climate.temperature(x, z);
-        if (Float.isNaN(precip)) precip = 700f;
-        if (Float.isNaN(temp)) temp = 10f;
-
-        // the share of the time it rains here: the climate, then today's wind over the ground
-        float frac = Math.max(0.02f, Math.min(0.45f, 0.02f + 0.16f * precip / 800f));
-        float lift = 0f, shadow = 0f, ridge = Float.NaN;
+        float lift = 0f, ridge = Float.NaN;
         float h = climate.elevation(x, z);
         if (!Float.isNaN(h)) {
             float ahead = climate.elevation(x + ux * 4000, z + uz * 4000);
@@ -211,8 +226,29 @@ public final class WeatherModel {
             float up1 = climate.elevation(x - ux * 15000, z - uz * 15000);
             float up2 = climate.elevation(x - ux * 35000, z - uz * 35000);
             ridge = Math.max(Float.isNaN(up1) ? h : up1, Float.isNaN(up2) ? h : up2);
-            shadow = Math.max(0f, Math.min(0.7f, (ridge - h - 300f) / 1500f));
         }
+        return forcing(x, z, t, precip, temp, h, lift, ridge, day).sample();
+    }
+
+    /**
+     * The large-scale weather at world metres (x, z) at game second t, from what is known of the
+     * place: its climate (NaN where unknown), its ground elevation h (m, NaN where unknown), the
+     * slope of the ground along the steering wind (lift, metres per metre, uphill positive) and
+     * the highest ground upwind (ridge, m).
+     */
+    public Forcing forcing(double x, double z, double t, float precip, float temp, float h, float lift, float ridge,
+                           float day) {
+        double[] d = displacement(t);
+        double[] u = steering(t);
+        double us = Math.hypot(u[0], u[1]);
+        double ux = u[0] / Math.max(1e-6, us), uz = u[1] / Math.max(1e-6, us);
+        if (Float.isNaN(precip)) precip = 700f;
+        if (Float.isNaN(temp)) temp = 10f;
+        if (Float.isNaN(lift)) lift = 0f;
+        float shadow = Float.isNaN(h) || Float.isNaN(ridge) ? 0f : Math.max(0f, Math.min(0.7f, (ridge - h - 300f) / 1500f));
+
+        // the share of the time it rains here: the climate, then today's wind over the ground
+        float frac = Math.max(0.02f, Math.min(0.45f, 0.02f + 0.16f * precip / 800f));
         frac *= Math.max(0.5f, Math.min(2f, 1f + 40f * lift)) * (1f - shadow);
         frac = Math.max(0.005f, Math.min(0.7f, frac));
 
@@ -225,6 +261,7 @@ public final class WeatherModel {
         float rain = (float) Math.pow(clamp01((threshold(frac) - m) / 0.10f), 0.8);
         float cloud = clamp01((threshold(Math.min(0.85f, 2.2f * frac + 0.1f)) - m) / 0.15f);
         cloud = Math.max(cloud, rain);
+        float synoptic = cloud;
 
         // warm and cold spells, rain-cooled air, and the day-night swing: wide where the air is dry
         // (deserts: about 7 degC either way), narrow in wet climates, damped by cloud
@@ -290,7 +327,10 @@ public final class WeatherModel {
                     * clamp01((speed - 3.5f) / 3.5f) * clamp01((humidity - 0.3f) / 0.3f)
                     * (1f - clamp01(rain * 2f)) * (1f - thunder);
         }
-        return new Sample(rain, thunder, cloud, anomaly, diurnal, humidity, wu, wv, form, mid, high, lens);
+        // the air carries the weather at the steering speed, turning with the local wind
+        double carry = us / speed;
+        return new Forcing(new Sample(rain, thunder, cloud, anomaly, diurnal, humidity, wu, wv, form, mid, high, lens,
+                0f, 0f, 0f), synoptic, fairCu, heating, (float) (wu * carry), (float) (wv * carry));
     }
 
     private static float clamp01(float v) {

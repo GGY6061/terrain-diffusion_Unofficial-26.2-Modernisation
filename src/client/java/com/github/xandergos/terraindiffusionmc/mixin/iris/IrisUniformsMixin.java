@@ -21,6 +21,8 @@ public abstract class IrisUniformsMixin {
         UniformUpdateFrequency f = UniformUpdateFrequency.PER_FRAME;
         uniforms.uniform2f(f, "uWeatherGridOriginXZ", WeatherShaderBridge::gridOrigin)
                 .uniform1f(f, "uWeatherGridWorldSize", WeatherShaderBridge::gridWorldSize)
+                .uniform2f(f, "uWeatherFarOriginXZ", WeatherShaderBridge::farOrigin)
+                .uniform1f(f, "uWeatherFarWorldSize", WeatherShaderBridge::farWorldSize)
                 .uniform1f(f, "uWorldScaleMetersPerBlock", WeatherShaderBridge::metresPerBlock)
                 .uniform1f(f, "uCloudBaseAltitudeY", WeatherShaderBridge::baseAltitudeY)
                 .uniform1f(f, "uCloudTopAltitudeY", WeatherShaderBridge::topAltitudeY)

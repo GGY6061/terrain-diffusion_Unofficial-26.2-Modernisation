@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * command still works: it puts every place under clear sky, rain or thunder for its duration.
  */
 public final class WeatherService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(WeatherService.class);
     private static final float RES = WorldPipelineModelConfig.nativeResolution();
     /** Degrees C to Minecraft biome temperature (0.15 is the snow line, ~0.045 per degree). */
     public static final float MC_PER_DEGREE = 0.045f;
@@ -38,6 +39,11 @@ public final class WeatherService {
 
     private static volatile boolean active;
     private static volatile WeatherModel model;
+    /** The weather carried by the wind around the players ({@link WeatherSim}), stepped on the grid worker. */
+    private static volatile WeatherSim sim;
+    private static final java.util.concurrent.atomic.AtomicBoolean SIM_BUSY = new java.util.concurrent.atomic.AtomicBoolean();
+    /** Ticks between steps of the simulation. */
+    private static final int SIM_EVERY = 100;
     private static volatile Thread serverThread;
     /** A {@code /weather} command in force: 0 none, 1 clear, 2 rain, 3 thunder, until a game tick. */
     private static volatile int overrideKind;
@@ -58,6 +64,7 @@ public final class WeatherService {
             return;
         }
         model = new WeatherModel(seed);
+        sim = new WeatherSim(model, GROUND);
         serverThread = Thread.currentThread();
         overrideKind = 0;
         CACHE.clear();
@@ -68,6 +75,7 @@ public final class WeatherService {
     public static void stop() {
         active = false;
         model = null;
+        sim = null;
         serverThread = null;
         overrideKind = 0;
         CACHE.clear();
@@ -130,7 +138,9 @@ public final class WeatherService {
 
     private static WeatherModel.Sample compute(WeatherModel m, Level level, double bx, double bz, long tick) {
         double mpb = RES / WorldScaleManager.getCurrentScale();   // world metres per block
-        return m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, dayPhase(level));
+        WeatherSim s = sim;
+        WeatherModel.Sample carried = s == null ? null : s.sample(bx * mpb, bz * mpb);
+        return carried != null ? carried : m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, dayPhase(level));
     }
 
     // ------------------------------------------------------------------
@@ -157,7 +167,9 @@ public final class WeatherService {
         WeatherModel m = model;
         if (m == null) return WeatherModel.Sample.CLEAR;
         double mpb = metresPerBlock();
-        return applyOverride(m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, day), tick);
+        WeatherSim s = sim;
+        WeatherModel.Sample carried = s == null ? null : s.sample(bx * mpb, bz * mpb);
+        return applyOverride(carried != null ? carried : m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, day), tick);
     }
 
     /** Air temperature (degC) at the mean ground of block (x, z) for a weather sample there. */
@@ -333,11 +345,13 @@ public final class WeatherService {
         SERVER = server;
     }
 
-    /** End of a server tick: tell the players in the overworld the weather where they are. */
+    /** End of a server tick: move the weather on, and tell the players in the overworld the weather where they are. */
     public static void tick(MinecraftServer server) {
         if (!active) return;
         ServerLevel level = server.overworld();
-        if (level == null || level.getGameTime() % SEND_EVERY != 0) return;
+        if (level == null) return;
+        stepSim(level);
+        if (level.getGameTime() % SEND_EVERY != 0) return;
         for (ServerPlayer p : level.players()) {
             if (!ServerPlayNetworking.canSend(p, WeatherPayload.TYPE)) continue;
             Local l = local(level, p.getX(), p.getEyeY(), p.getZ());
@@ -346,6 +360,42 @@ public final class WeatherService {
                     s.tempAnomaly() * MC_PER_DEGREE, s.windU(), s.windV(),
                     l.wind().u(), l.wind().v(), l.wind().gustiness(), l.temperature(), l.humidity(), l.elevation()));
         }
+    }
+
+    /**
+     * Every {@link #SIM_EVERY} ticks, moves the simulated weather on around the players (on the
+     * grid worker, one step at a time; a step still running is not queued twice).
+     */
+    private static void stepSim(ServerLevel level) {
+        WeatherSim s = sim;
+        long tick = level.getGameTime();
+        if (s == null || tick % SIM_EVERY != 0 || level.players().isEmpty()) return;
+        if (!SIM_BUSY.compareAndSet(false, true)) return;
+        double mpb = metresPerBlock();
+        java.util.List<double[]> players = new java.util.ArrayList<>();
+        for (ServerPlayer p : level.players()) players.add(new double[]{p.getX() * mpb, p.getZ() * mpb});
+        float day = dayPhase(level);
+        boolean first = !s.ready();
+        WeatherGridService.submit(() -> {
+            try {
+                long t0 = System.nanoTime();
+                s.step(players, tick / 20.0, day, SIM_EVERY / 20.0);
+                if (first) {
+                    LOG.info("Weather simulation started: {} tiles around {} player(s) in {} ms", s.tileCount(),
+                            players.size(), (System.nanoTime() - t0) / 1_000_000);
+                }
+                CACHE.clear();
+            } catch (Throwable e) {
+                LOG.warn("Weather simulation step failed", e);
+            } finally {
+                SIM_BUSY.set(false);
+            }
+        });
+    }
+
+    /** The simulated weather (null when regional weather does not run). */
+    public static WeatherSim sim() {
+        return sim;
     }
 
     // ------------------------------------------------------------------
@@ -369,7 +419,28 @@ public final class WeatherService {
         }
     };
 
-    /** Bilinear blend of a climate channel between cell centres; NaN where none is solved. */
+    /** The ground as the simulation sees it: the sea floor stays negative, so it knows sea from land. */
+    private static final WeatherSim.Ground GROUND = new WeatherSim.Ground() {
+        @Override
+        public float elevation(double x, double z) {
+            return blend(x, z, 3);
+        }
+
+        @Override
+        public float temperature(double x, double z) {
+            return blend(x, z, 1);
+        }
+
+        @Override
+        public float precipitation(double x, double z) {
+            return blend(x, z, 2);
+        }
+    };
+
+    /**
+     * Bilinear blend of a climate channel between cell centres; NaN where none is solved.
+     * Channel 0 is the elevation with the sea at its surface, 3 the elevation with the sea floor.
+     */
     private static float blend(double x, double z, int channel) {
         double cellM = HydroNetwork.CELL * RES;
         double u = z / cellM - 0.5, v = x / cellM - 0.5;   // rows follow z, columns x
@@ -381,7 +452,7 @@ public final class WeatherService {
                 float[] c = LocalTerrainProvider.peekClimate(a0 + da, b0 + db);
                 if (c == null) continue;
                 double w = (da == 0 ? 1 - fa : fa) * (db == 0 ? 1 - fb : fb);
-                float val = c[channel];
+                float val = c[channel == 3 ? 0 : channel];
                 if (channel == 0) val = Math.max(0f, val);   // the sea surface, not the sea floor
                 sum += w * val;
                 wsum += w;

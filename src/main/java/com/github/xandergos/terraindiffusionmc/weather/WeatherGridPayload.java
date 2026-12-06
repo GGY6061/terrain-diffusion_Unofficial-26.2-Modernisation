@@ -31,19 +31,27 @@ import net.minecraft.resources.Identifier;
  * @param mid        cover of the middle cloud layer, 0..255
  * @param high       cover of the high cloud layer, 0..255
  * @param lens       likelihood of wave clouds, 0..255
+ * @param streets    cloud streets (rolls along the wind), 0..255
+ * @param open       open-cell convection, 0..255
+ * @param waves      lee waves in the low cloud, 0..255
+ * @param page       {@link #NEAR}: the fine grid around the player; {@link #FAR}: the coarse one
+ *                   reaching as far as the weather is simulated ({@link WeatherSim#RADIUS_M})
  */
-public record WeatherGridPayload(long gameTime, int originX, int originZ, int cellBlocks, int size,
+public record WeatherGridPayload(int page, long gameTime, int originX, int originZ, int cellBlocks, int size,
                                  float metresPerBlock, int seaLevel, float driftX, float driftZ,
                                  byte[] cloud, byte[] rain, byte[] thunder, byte[] temperature,
-                                 byte[] windU, byte[] windV, byte[] form, byte[] mid, byte[] high, byte[] lens)
+                                 byte[] windU, byte[] windV, byte[] form, byte[] mid, byte[] high, byte[] lens,
+                                 byte[] streets, byte[] open, byte[] waves)
         implements CustomPacketPayload {
+    public static final int NEAR = 0, FAR = 1;
     public static final int MAX_SIZE = 128;
 
     public static final Type<WeatherGridPayload> TYPE =
-            new Type<>(Identifier.fromNamespaceAndPath(TerrainDiffusionMc.MOD_ID, "weather_grid3"));
+            new Type<>(Identifier.fromNamespaceAndPath(TerrainDiffusionMc.MOD_ID, "weather_grid4"));
 
     public static final StreamCodec<FriendlyByteBuf, WeatherGridPayload> CODEC = CustomPacketPayload.codec(
             (p, buf) -> {
+                buf.writeByte(p.page);
                 buf.writeLong(p.gameTime);
                 buf.writeInt(p.originX);
                 buf.writeInt(p.originZ);
@@ -63,8 +71,13 @@ public record WeatherGridPayload(long gameTime, int originX, int originZ, int ce
                 buf.writeByteArray(p.mid);
                 buf.writeByteArray(p.high);
                 buf.writeByteArray(p.lens);
+                buf.writeByteArray(p.streets);
+                buf.writeByteArray(p.open);
+                buf.writeByteArray(p.waves);
             },
             buf -> {
+                int page = buf.readByte();
+                if (page != NEAR && page != FAR) throw new IllegalArgumentException("bad weather grid page");
                 long t = buf.readLong();
                 int ox = buf.readInt(), oz = buf.readInt();
                 int cell = buf.readVarInt(), size = buf.readVarInt();
@@ -73,11 +86,19 @@ public record WeatherGridPayload(long gameTime, int originX, int originZ, int ce
                 int sea = buf.readInt();
                 float dx = buf.readFloat(), dz = buf.readFloat();
                 int n = size * size;
-                return new WeatherGridPayload(t, ox, oz, cell, size, mpb, sea, dx, dz,
-                        buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n),
-                        buf.readByteArray(n), buf.readByteArray(n),
-                        buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n), buf.readByteArray(n));
+                return new WeatherGridPayload(page, t, ox, oz, cell, size, mpb, sea, dx, dz,
+                        field(buf, n), field(buf, n), field(buf, n), field(buf, n),
+                        field(buf, n), field(buf, n),
+                        field(buf, n), field(buf, n), field(buf, n), field(buf, n),
+                        field(buf, n), field(buf, n), field(buf, n));
             });
+
+    /** One field of {@code n} cells; a shorter one would break the client's indexing. */
+    private static byte[] field(FriendlyByteBuf buf, int n) {
+        byte[] b = buf.readByteArray(n);
+        if (b.length != n) throw new IllegalArgumentException("bad weather grid field");
+        return b;
+    }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

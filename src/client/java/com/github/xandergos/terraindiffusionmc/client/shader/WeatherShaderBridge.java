@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.joml.Vector2f;
@@ -317,20 +318,23 @@ public final class WeatherShaderBridge {
         }
     }
 
+    /** The grid texture is two pages wide (near, far), the layers six blocks (three per page). */
     private static void uploadTexture() {
         if (textureId() == 0) return;
-        upload(GRID.texels(), GRID.size());
-        if (layersTextureId() != 0 && GRID.size() > 0) {
-            int n = GRID.size();
-            uploadTo(layersTexture, GRID.layers(), 2 * n, n, layersSize != n);
+        int n = GRID.size();
+        if (n <= 0) return;
+        uploadTo(texture, GRID.texels(), 2 * n, n, textureSize != n);
+        textureSize = n;
+        if (layersTextureId() != 0) {
+            uploadTo(layersTexture, GRID.layers(), 6 * n, n, layersSize != n);
             layersSize = n;
         }
     }
 
     private static void upload(float[] texels, int size) {
         if (size <= 0) return;
-        uploadTo(texture, texels, size, size, size != textureSize);
-        textureSize = size;
+        uploadTo(texture, texels, size, size, true);
+        textureSize = -1;
     }
 
     /** Uploads RGBA floats into a 2D texture, {@code fresh}: (re)allocating it at this size. */
@@ -378,8 +382,35 @@ public final class WeatherShaderBridge {
         return new Vector2f(GRID.originX(t), GRID.originZ(t));
     }
 
+    /**
+     * The grid's width (blocks), or 0 while there is none, or while the camera is far off the
+     * grid's middle (after a teleport, until the server's next grid arrives a tick or two later):
+     * then the shaders draw no regional weather, and a patched pack its own clouds.
+     */
     public static float gridWorldSize() {
-        return wanted && GRID.present() ? GRID.worldSize() : 0f;
+        if (!wanted || !GRID.present()) return 0f;
+        Minecraft mc = Minecraft.getInstance();
+        Entity eye = mc.getCameraEntity() != null ? mc.getCameraEntity() : mc.player;
+        if (eye != null && !GRID.covers(eye.getX(), eye.getZ(), time(), 0.2)) return 0f;
+        return GRID.worldSize();
+    }
+
+    /** West and north edges of the far grid (blocks), which spans the whole simulated region. */
+    public static Vector2f farOrigin() {
+        double t = time();
+        return new Vector2f(GRID.farOriginX(t), GRID.farOriginZ(t));
+    }
+
+    /**
+     * The far grid's width (blocks), or 0 while there is none or the camera is off its middle:
+     * then shaders fade the weather out beyond the near grid as before.
+     */
+    public static float farWorldSize() {
+        if (!wanted || !GRID.farPresent() || !GRID.present()) return 0f;
+        Minecraft mc = Minecraft.getInstance();
+        Entity eye = mc.getCameraEntity() != null ? mc.getCameraEntity() : mc.player;
+        if (eye != null && !GRID.farCovers(eye.getX(), eye.getZ(), time(), 0.3)) return 0f;
+        return GRID.farWorldSize();
     }
 
     public static float metresPerBlock() {

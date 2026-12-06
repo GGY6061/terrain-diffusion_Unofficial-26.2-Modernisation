@@ -5,12 +5,14 @@ import com.github.xandergos.terraindiffusionmc.weather.WeatherGridPayload;
 import java.util.Random;
 
 /**
- * The regional weather around the player as shader packs see it: the last grid the server sent
- * ({@link WeatherGridPayload}), carried along with the wind between grids and blended smoothly
- * into the next one, turned into the four channels of {@code uWeatherGridTex}. Also makes the
+ * The regional weather around the player as shader packs see it: the last grids the server sent
+ * ({@link WeatherGridPayload}), the fine near one and the coarse far one, each carried along with
+ * the wind between grids and blended smoothly into the next, turned into textures. Also makes the
  * lightning flashes of distant thunderstorms. Client thread only.
  *
- * <p>Channels, one texel per cell, cell centres at {@code (i + 0.5) / size}:
+ * <p>{@code uWeatherGridTex} is {@code 2 * size} wide and {@code size} high: the near grid on the
+ * left, the far grid on the right, one texel per cell, cell centres at {@code (i + 0.5) / size}
+ * within each half:
  * <ul>
  *   <li>R: cloud density and storm intensity, 0..1;</li>
  *   <li>G: height of the cloud tops, 0 at the cloud base and 1 at the tropopause (anvils);</li>
@@ -18,26 +20,32 @@ import java.util.Random;
  *   <li>A: air temperature at the ground, {@code (degC + 40) / 80}; below 0.5 it freezes.</li>
  * </ul>
  *
- * <p>And the cloud layers, {@code uCloudLayersTex}, twice as wide: on the left R the low cloud's
- * form (0 heaped .. 1 layered), G the middle layer's cover, B the high layer's, A wave clouds;
- * on the right R the anvils, spread downwind from the storm tops ({@link CloudFields#anvils}).
+ * <p>The cloud layers, {@code uCloudLayersTex}, are {@code 6 * size} wide: three blocks for the near
+ * grid, then three for the far one. Block 0: R the low cloud's form (0 heaped .. 1 layered), G the
+ * middle layer's cover, B the high layer's, A wave clouds. Block 1: R the anvils, spread downwind
+ * from the storm tops ({@link CloudFields#anvils}), G cloud streets, B open cells, A lee waves.
+ * Block 2: R and G the wind near the ground, {@code 0.5 + m/s / 80} (x east, z south).
  */
 final class ClientWeatherGrid {
     /** Ticks over which a new grid replaces the old one. */
     private static final int BLEND_TICKS = 40;
+    /** Raw fields a grid blends (see {@link #sample}). */
+    private static final int FIELDS = 14;
 
     /** One grid as the server sent it, with its derived channels. */
     private static final class Grid {
+        final int page;
         final long time;
         final int originX, originZ, cell, size;
         final float driftX, driftZ, metresPerBlock;
         final int seaLevel;
-        final float[] cloud, rain, thunder, celsius, form, mid, high, lens;
+        final float[] cloud, rain, thunder, celsius, form, mid, high, lens, streets, open, waves, windU, windV;
         /** The anvils, worked out once for the heights they were made for. */
         float[] anvil;
         float anvilBase = Float.NaN, anvilTropo = Float.NaN;
 
         Grid(WeatherGridPayload p) {
+            page = p.page();
             time = p.gameTime();
             originX = p.originX();
             originZ = p.originZ();
@@ -56,6 +64,11 @@ final class ClientWeatherGrid {
             mid = new float[n];
             high = new float[n];
             lens = new float[n];
+            streets = new float[n];
+            open = new float[n];
+            waves = new float[n];
+            windU = new float[n];
+            windV = new float[n];
             for (int k = 0; k < n; k++) {
                 form[k] = WeatherGridPayload.unit(p.form()[k]);
                 mid[k] = WeatherGridPayload.unit(p.mid()[k]);
@@ -65,6 +78,11 @@ final class ClientWeatherGrid {
                 rain[k] = WeatherGridPayload.unit(p.rain()[k]);
                 thunder[k] = WeatherGridPayload.unit(p.thunder()[k]);
                 celsius[k] = WeatherGridPayload.celsius(p.temperature()[k]);
+                streets[k] = WeatherGridPayload.unit(p.streets()[k]);
+                open[k] = WeatherGridPayload.unit(p.open()[k]);
+                waves[k] = WeatherGridPayload.unit(p.waves()[k]);
+                windU[k] = WeatherGridPayload.wind(p.windU()[k]);
+                windV[k] = WeatherGridPayload.wind(p.windV()[k]);
             }
         }
 
@@ -80,12 +98,25 @@ final class ClientWeatherGrid {
         float worldSize() {
             return (float) cell * size;
         }
+
+        /** Whether block (x, z) lies inside at time t, at least {@code margin} of the width from every edge. */
+        boolean covers(double x, double z, double t, double margin) {
+            double ws = worldSize(), fx = (x - originX(t)) / ws, fz = (z - originZ(t)) / ws;
+            return fx > margin && fx < 1.0 - margin && fz > margin && fz < 1.0 - margin;
+        }
     }
 
-    private Grid grid, previous;
-    /** Ticks since {@link #grid} arrived. */
-    private int age;
-    /** The texture's contents (RGBA per texel, rows along z), and whether they changed since the last upload. */
+    /** The newest grid of one page, the one it replaces, and how far the blend has gone. */
+    private static final class Page {
+        Grid grid, previous;
+        /** Ticks since {@link #grid} arrived. */
+        int age;
+    }
+
+    private final Page near = new Page(), far = new Page();
+    /** Cells per side of both pages' grids (the textures' height). */
+    private int size;
+    /** The textures' contents (RGBA per texel, rows along z), and whether they changed since the last upload. */
     private float[] texels = new float[0], layers = new float[0];
     private boolean dirty;
     /** Height of the cloud base and of the tropopause above sea level (m), set by the bridge each tick. */
@@ -99,11 +130,17 @@ final class ClientWeatherGrid {
     private int strokes;
 
     boolean present() {
-        return grid != null;
+        return near.grid != null;
+    }
+
+    boolean farPresent() {
+        return far.grid != null && far.grid.size == size;
     }
 
     void clear() {
-        grid = previous = null;
+        near.grid = near.previous = null;
+        far.grid = far.previous = null;
+        size = 0;
         texels = new float[0];
         layers = new float[0];
         dirty = false;
@@ -112,59 +149,98 @@ final class ClientWeatherGrid {
 
     void receive(WeatherGridPayload payload) {
         Grid g = new Grid(payload);
-        // the old grid fades out only if one is already on screen and the player did not move far
-        previous = grid != null && grid.cell == g.cell ? grid : null;
-        grid = g;
-        age = 0;
-        if (texels.length != g.size * g.size * 4) texels = new float[g.size * g.size * 4];
-        if (layers.length != g.size * g.size * 8) layers = new float[g.size * g.size * 8];
-        rebuild(0);
+        Page page = g.page == WeatherGridPayload.FAR ? far : near;
+        if (g.size != size) {
+            // a new size (the first grid): start both pages afresh
+            near.grid = near.previous = null;
+            far.grid = far.previous = null;
+            size = g.size;
+            texels = new float[2 * size * size * 4];
+            layers = new float[6 * size * size * 4];
+        }
+        // the old grid fades out only if one is already on screen at the same cell size
+        page.previous = page.grid != null && page.grid.cell == g.cell ? page.grid : null;
+        page.grid = g;
+        page.age = 0;
+        rebuild(page, 0);
     }
 
     int size() {
-        return grid == null ? 0 : grid.size;
+        return size;
     }
 
     float worldSize() {
-        return grid == null ? 0f : grid.worldSize();
+        return near.grid == null ? 0f : near.grid.worldSize();
     }
 
     float originX(double t) {
-        return grid == null ? 0f : (float) grid.originX(t);
+        return near.grid == null ? 0f : (float) near.grid.originX(t);
     }
 
     float originZ(double t) {
-        return grid == null ? 0f : (float) grid.originZ(t);
+        return near.grid == null ? 0f : (float) near.grid.originZ(t);
+    }
+
+    float farWorldSize() {
+        return farPresent() ? far.grid.worldSize() : 0f;
+    }
+
+    float farOriginX(double t) {
+        return far.grid == null ? 0f : (float) far.grid.originX(t);
+    }
+
+    float farOriginZ(double t) {
+        return far.grid == null ? 0f : (float) far.grid.originZ(t);
+    }
+
+    /**
+     * Whether block (x, z) lies inside the near grid at time t (ticks), at least {@code margin} of
+     * its width from every edge. The server centres each grid on the player; one the player has
+     * left (a teleport, until the next grid comes) would only smear its edge across the sky.
+     */
+    boolean covers(double x, double z, double t, double margin) {
+        Grid g = near.grid;
+        return g != null && g.covers(x, z, t, margin);
+    }
+
+    /** The same for the far grid. */
+    boolean farCovers(double x, double z, double t, double margin) {
+        Grid g = far.grid;
+        return g != null && g.covers(x, z, t, margin);
     }
 
     float metresPerBlock() {
-        return grid == null ? Float.NaN : grid.metresPerBlock;
+        Grid g = near.grid != null ? near.grid : far.grid;
+        return g == null ? Float.NaN : g.metresPerBlock;
     }
 
     /** How fast the weather moves (blocks per tick, x and z). */
     float[] drift() {
-        return grid == null ? new float[2] : new float[]{grid.driftX, grid.driftZ};
+        Grid g = near.grid != null ? near.grid : far.grid;
+        return g == null ? new float[2] : new float[]{g.driftX, g.driftZ};
     }
 
     int seaLevel() {
-        return grid == null ? Integer.MIN_VALUE : grid.seaLevel;
+        Grid g = near.grid != null ? near.grid : far.grid;
+        return g == null ? Integer.MIN_VALUE : g.seaLevel;
     }
 
-    /** R and G of the texture at block (x, z) at time t (ticks), 0 outside. */
+    /** R and G of the near grid's texture at block (x, z) at time t (ticks), 0 outside. */
     float[] here(double x, double z, double t) {
         float[] out = new float[2];
-        Grid g = grid;
-        if (g == null || texels.length < g.size * g.size * 4) return out;
+        Grid g = near.grid;
+        int n = size;
+        if (g == null || texels.length < 2 * n * n * 4) return out;
         double fx = (x - g.originX(t)) / g.cell - 0.5, fz = (z - g.originZ(t)) / g.cell - 0.5;
-        int n = g.size;
         int i0 = (int) Math.floor(fx), j0 = (int) Math.floor(fz);
         float ax = (float) (fx - i0), az = (float) (fz - j0);
         int i1 = Math.min(n - 1, Math.max(0, i0 + 1)), j1 = Math.min(n - 1, Math.max(0, j0 + 1));
         i0 = Math.min(n - 1, Math.max(0, i0));
         j0 = Math.min(n - 1, Math.max(0, j0));
+        int w = 2 * n;
         for (int c = 0; c < 2; c++) {
-            float a = texels[(j0 * n + i0) * 4 + c], b = texels[(j0 * n + i1) * 4 + c];
-            float d = texels[(j1 * n + i0) * 4 + c], e = texels[(j1 * n + i1) * 4 + c];
+            float a = texels[(j0 * w + i0) * 4 + c], b = texels[(j0 * w + i1) * 4 + c];
+            float d = texels[(j1 * w + i0) * 4 + c], e = texels[(j1 * w + i1) * 4 + c];
             float top = a + (b - a) * ax, bottom = d + (e - d) * ax;
             out[c] = top + (bottom - top) * az;
         }
@@ -175,7 +251,7 @@ final class ClientWeatherGrid {
         return texels;
     }
 
-    /** The cloud layers' texels: {@code 2 * size} wide, {@code size} high (see the class comment). */
+    /** The cloud layers' texels: {@code 6 * size} wide, {@code size} high (see the class comment). */
     float[] layers() {
         return layers;
     }
@@ -192,62 +268,82 @@ final class ClientWeatherGrid {
         if (Math.abs(base - baseMetres) < 25f && Math.abs(tropo - tropoMetres) < 100f) return;
         baseMetres = base;
         tropoMetres = tropo;
-        if (grid != null) rebuild(Math.min(1f, age / (float) BLEND_TICKS));
+        for (Page p : new Page[]{near, far}) {
+            if (p.grid != null) rebuild(p, Math.min(1f, p.age / (float) BLEND_TICKS));
+        }
     }
 
-    /** Once a tick: blends towards the newest grid and makes lightning. */
+    /** Once a tick: blends towards the newest grids and makes lightning. */
     void tick(long gameTime) {
-        if (grid == null) return;
-        if (previous != null) {
-            age++;
-            float w = Math.min(1f, age / (float) BLEND_TICKS);
-            rebuild(w);
-            if (w >= 1f) previous = null;
+        if (near.grid == null && far.grid == null) return;
+        for (Page p : new Page[]{near, far}) {
+            if (p.previous == null || p.grid == null) continue;
+            p.age++;
+            float w = Math.min(1f, p.age / (float) BLEND_TICKS);
+            rebuild(p, w);
+            if (w >= 1f) p.previous = null;
         }
         lightning(gameTime);
     }
 
     /**
-     * Fills the texels from the newest grid, mixed with the previous one (carried to where its
-     * weather is now) by {@code 1 - w}.
+     * Fills a page's texels from its newest grid, mixed with the previous one (carried to where
+     * its weather is now) by {@code 1 - w}.
      */
-    private void rebuild(float w) {
-        Grid g = grid;
+    private void rebuild(Page page, float w) {
+        Grid g = page.grid;
         int n = g.size;
-        double t = g.time + age;
+        if (n != size) return;
+        int p = page == far ? 1 : 0;
+        double t = g.time + page.age;
         double ox = g.originX(t), oz = g.originZ(t);
-        float[] ga = anvils(g), pa = previous != null && w < 1f ? anvils(previous) : null;
-        float[] px = new float[9];
+        Grid prev = page.previous;
+        float[] ga = anvils(g), pa = prev != null && w < 1f ? anvils(prev) : null;
+        float[] px = new float[FIELDS];
+        float[] v = new float[FIELDS];
         for (int j = 0; j < n; j++) {
             for (int i = 0; i < n; i++) {
                 int k = j * n + i;
-                float c = g.cloud[k], r = g.rain[k], th = g.thunder[k], tc = g.celsius[k];
-                float fo = g.form[k], mi = g.mid[k], hi = g.high[k], le = g.lens[k], an = ga[k];
+                v[0] = g.cloud[k];
+                v[1] = g.rain[k];
+                v[2] = g.thunder[k];
+                v[3] = g.celsius[k];
+                v[4] = g.form[k];
+                v[5] = g.mid[k];
+                v[6] = g.high[k];
+                v[7] = g.lens[k];
+                v[8] = ga[k];
+                v[9] = g.streets[k];
+                v[10] = g.open[k];
+                v[11] = g.waves[k];
+                v[12] = g.windU[k];
+                v[13] = g.windV[k];
                 if (pa != null) {
                     double x = ox + (i + 0.5) * g.cell, z = oz + (j + 0.5) * g.cell;
-                    if (sample(previous, pa, x, z, t, px)) {
-                        c = px[0] + (c - px[0]) * w;
-                        r = px[1] + (r - px[1]) * w;
-                        th = px[2] + (th - px[2]) * w;
-                        tc = px[3] + (tc - px[3]) * w;
-                        fo = px[4] + (fo - px[4]) * w;
-                        mi = px[5] + (mi - px[5]) * w;
-                        hi = px[6] + (hi - px[6]) * w;
-                        le = px[7] + (le - px[7]) * w;
-                        an = px[8] + (an - px[8]) * w;
+                    if (sample(prev, pa, x, z, t, px)) {
+                        for (int f = 0; f < FIELDS; f++) v[f] = px[f] + (v[f] - px[f]) * w;
                     }
                 }
-                int o = k * 4;
+                float c = v[0], r = v[1], th = v[2], fo = v[4];
+                int o = (j * 2 * n + p * n + i) * 4;
                 texels[o] = density(c, r, th);
                 texels[o + 1] = tops(c, r, th, fo);
                 texels[o + 2] = Math.min(1f, Math.max(r, 0.85f * th) * (c > 0.05f ? 1f : 0f));
-                texels[o + 3] = clamp01((tc + 40f) / 80f);
-                int lo = (j * 2 * n + i) * 4, ro = (j * 2 * n + n + i) * 4;
-                layers[lo] = fo;
-                layers[lo + 1] = mi;
-                layers[lo + 2] = hi;
-                layers[lo + 3] = le;
-                layers[ro] = an;
+                texels[o + 3] = clamp01((v[3] + 40f) / 80f);
+                int row = j * 6 * n, base = p * 3 * n;
+                int b0 = (row + base + i) * 4, b1 = (row + base + n + i) * 4, b2 = (row + base + 2 * n + i) * 4;
+                layers[b0] = fo;
+                layers[b0 + 1] = v[5];
+                layers[b0 + 2] = v[6];
+                layers[b0 + 3] = v[7];
+                layers[b1] = v[8];
+                layers[b1 + 1] = v[9];
+                layers[b1 + 2] = v[10];
+                layers[b1 + 3] = v[11];
+                layers[b2] = clamp01(0.5f + v[12] / 80f);
+                layers[b2 + 1] = clamp01(0.5f + v[13] / 80f);
+                layers[b2 + 2] = 0f;
+                layers[b2 + 3] = 0f;
             }
         }
         dirty = true;
@@ -312,6 +408,11 @@ final class ClientWeatherGrid {
         out[6] = bilerp(g.high, a, b, c, d, ax, az);
         out[7] = bilerp(g.lens, a, b, c, d, ax, az);
         out[8] = bilerp(anvil, a, b, c, d, ax, az);
+        out[9] = bilerp(g.streets, a, b, c, d, ax, az);
+        out[10] = bilerp(g.open, a, b, c, d, ax, az);
+        out[11] = bilerp(g.waves, a, b, c, d, ax, az);
+        out[12] = bilerp(g.windU, a, b, c, d, ax, az);
+        out[13] = bilerp(g.windV, a, b, c, d, ax, az);
         return true;
     }
 
@@ -325,7 +426,8 @@ final class ClientWeatherGrid {
     /** Lightning in the thunderstorms of the grid: now and then a flash in a cell, weighted by thunder² and area. */
     private void lightning(long gameTime) {
         if (gameTime - flashStart < 14) return;   // one flash at a time
-        Grid g = grid;
+        Grid g = near.grid;
+        if (g == null) return;
         float total = 0f;
         for (float th : g.thunder) if (th > 0.25f) total += th * th;
         // flashes per tick: about 2e-4 per km² of thunderstorm (a few a minute from one storm cell)

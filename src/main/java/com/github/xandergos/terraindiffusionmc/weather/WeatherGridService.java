@@ -19,8 +19,11 @@ import java.util.concurrent.Executors;
  * Sends the regional weather around each player who asked for it ({@link WeatherGridRequest}) as a
  * grid of {@link #SIZE}² cells ({@link WeatherGridPayload}), every {@link #EVERY} ticks, reaching
  * as far as the player sees (Distant Horizons included) and at least {@link #CLOUD_REACH_M} metres,
- * since clouds and storms stay in sight far beyond the drawn terrain. The grids are sampled on a worker thread
- * and sent from the server thread. Players who never asked (no shader pack) get nothing.
+ * since clouds and storms stay in sight far beyond the drawn terrain; and a coarse far grid as wide
+ * as the simulated weather ({@link WeatherSim#RADIUS_M} each way) every {@link #FAR_EVERY} ticks,
+ * for the weather on the horizon and on zoomed-out maps. A player who moved far (a teleport) gets
+ * both at once. The grids are sampled on a worker thread (which also steps the simulation) and sent
+ * from the server thread. Players who never asked (no shader pack) get nothing.
  */
 public final class WeatherGridService {
     private static final Logger LOG = LoggerFactory.getLogger(WeatherGridService.class);
@@ -38,6 +41,14 @@ public final class WeatherGridService {
     private static final Set<UUID> BUSY = ConcurrentHashMap.newKeySet();
     /** Players who asked since their last grid: sent at the next tick, not after up to EVERY ticks. */
     private static final Set<UUID> FRESH = ConcurrentHashMap.newKeySet();
+    /**
+     * Where each player's last grid was centred and how far it reached (blocks): a player who
+     * moved far from it (a teleport) gets a new grid at the next tick, not after up to EVERY ticks.
+     */
+    private static final Map<UUID, double[]> SENT = new ConcurrentHashMap<>();
+    /** The same for the far grid ({@link WeatherGridPayload#FAR}), sent every {@link #FAR_EVERY} ticks. */
+    private static final Map<UUID, double[]> SENT_FAR = new ConcurrentHashMap<>();
+    private static final int FAR_EVERY = 400;
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "Terrain Diffusion weather grid");
         t.setDaemon(true);
@@ -46,6 +57,11 @@ public final class WeatherGridService {
     });
 
     private WeatherGridService() {
+    }
+
+    /** Runs a job on the weather worker (the simulation's steps, in order with the grids). */
+    static void submit(Runnable job) {
+        WORKER.execute(job);
     }
 
     /** A request from a client (server thread). */
@@ -63,11 +79,15 @@ public final class WeatherGridService {
     public static void forget(UUID player) {
         RADIUS.remove(player);
         FRESH.remove(player);
+        SENT.remove(player);
+        SENT_FAR.remove(player);
     }
 
     public static void clear() {
         RADIUS.clear();
         FRESH.clear();
+        SENT.clear();
+        SENT_FAR.clear();
     }
 
     /** End of a server tick. */
@@ -80,23 +100,35 @@ public final class WeatherGridService {
         for (ServerPlayer p : level.players()) {
             UUID id = p.getUUID();
             Integer radius = RADIUS.get(id);
-            if (radius == null || !(due || FRESH.contains(id)) || BUSY.contains(id)) continue;
+            if (radius == null || BUSY.contains(id)) continue;
+            double px = p.getX(), pz = p.getZ();
+            double[] last = SENT.get(id), lastFar = SENT_FAR.get(id);
+            boolean moved = last != null && Math.max(Math.abs(px - last[0]), Math.abs(pz - last[1])) > 0.25 * last[2];
+            boolean fresh = FRESH.contains(id);
+            boolean near = due || moved || fresh;
+            boolean far = lastFar == null || fresh || tick % FAR_EVERY == 0
+                    || Math.max(Math.abs(px - lastFar[0]), Math.abs(pz - lastFar[1])) > 0.15 * lastFar[2];
+            if (!near && !far) continue;
             if (!ServerPlayNetworking.canSend(p, WeatherGridPayload.TYPE)) continue;
             FRESH.remove(id);
             BUSY.add(id);
-            double px = p.getX(), pz = p.getZ();
-            int reach = (int) Math.min(MAX_RADIUS, Math.max(radius,
-                    Math.ceil(CLOUD_REACH_M / WeatherService.metresPerBlock())));
+            double mpb = WeatherService.metresPerBlock();
+            int reach = (int) Math.min(MAX_RADIUS, Math.max(radius, Math.ceil(CLOUD_REACH_M / mpb)));
+            int farReach = (int) Math.ceil(WeatherSim.RADIUS_M / mpb);
+            if (near) SENT.put(id, new double[]{px, pz, reach});
+            if (far) SENT_FAR.put(id, new double[]{px, pz, farReach});
             float day = WeatherService.dayPhase(level);
             int sea = HeightConverter.seaLevel();
             WORKER.execute(() -> {
                 try {
-                    WeatherGridPayload grid = sample(px, pz, reach, tick, day, sea);
+                    WeatherGridPayload nearGrid = near ? sample(WeatherGridPayload.NEAR, px, pz, reach, tick, day, sea) : null;
+                    WeatherGridPayload farGrid = far ? sample(WeatherGridPayload.FAR, px, pz, farReach, tick, day, sea) : null;
                     server.execute(() -> {
                         BUSY.remove(id);
                         ServerPlayer now = server.getPlayerList().getPlayer(id);
                         if (now != null && RADIUS.containsKey(id) && now.level() == server.overworld()) {
-                            ServerPlayNetworking.send(now, grid);
+                            if (farGrid != null) ServerPlayNetworking.send(now, farGrid);
+                            if (nearGrid != null) ServerPlayNetworking.send(now, nearGrid);
                         }
                     });
                 } catch (Throwable t) {
@@ -108,7 +140,7 @@ public final class WeatherGridService {
     }
 
     /** The grid around block (x, z) reaching {@code radius} blocks each way. */
-    static WeatherGridPayload sample(double x, double z, int radius, long tick, float day, int seaLevel) {
+    static WeatherGridPayload sample(int page, double x, double z, int radius, long tick, float day, int seaLevel) {
         int cell = Math.max(16, (int) Math.ceil(2.0 * radius / SIZE / 16.0) * 16);
         int ox = Math.floorDiv((int) Math.floor(x), cell) * cell - SIZE / 2 * cell;
         int oz = Math.floorDiv((int) Math.floor(z), cell) * cell - SIZE / 2 * cell;
@@ -116,6 +148,7 @@ public final class WeatherGridService {
         byte[] cloud = new byte[n], rain = new byte[n], thunder = new byte[n], temp = new byte[n];
         byte[] windU = new byte[n], windV = new byte[n];
         byte[] form = new byte[n], mid = new byte[n], high = new byte[n], lens = new byte[n];
+        byte[] streets = new byte[n], open = new byte[n], waves = new byte[n];
         for (int j = 0; j < SIZE; j++) {
             double bz = oz + (j + 0.5) * cell;
             for (int i = 0; i < SIZE; i++) {
@@ -133,11 +166,14 @@ public final class WeatherGridService {
                 mid[k] = unit(s.mid());
                 high[k] = unit(s.high());
                 lens[k] = unit(s.lens());
+                streets[k] = unit(s.streets());
+                open[k] = unit(s.open());
+                waves[k] = unit(s.waves());
             }
         }
         float[] drift = WeatherService.driftBlocksPerTick(tick);
-        return new WeatherGridPayload(tick, ox, oz, cell, SIZE, (float) WeatherService.metresPerBlock(), seaLevel,
-                drift[0], drift[1], cloud, rain, thunder, temp, windU, windV, form, mid, high, lens);
+        return new WeatherGridPayload(page, tick, ox, oz, cell, SIZE, (float) WeatherService.metresPerBlock(), seaLevel,
+                drift[0], drift[1], cloud, rain, thunder, temp, windU, windV, form, mid, high, lens, streets, open, waves);
     }
 
     private static byte unit(float v) {

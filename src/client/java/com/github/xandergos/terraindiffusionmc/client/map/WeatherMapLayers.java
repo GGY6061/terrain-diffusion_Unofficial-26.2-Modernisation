@@ -9,13 +9,14 @@ import java.util.Locale;
 /**
  * The regional weather as layers on a map: a colour fill (temperature, or rain and snow) and wind
  * arrows, drawn into an image over a stretch of the world, and the weather at one place for a
- * readout under the mouse. Uses the same grid the shader packs get ({@link WeatherGridPayload}),
- * and knows nothing of any map mod: the JourneyMap plugin asks it for images.
+ * readout under the mouse. Uses the same grids the shader packs get ({@link WeatherGridPayload}):
+ * the fine one near the player, the coarse far one beyond it. Knows nothing of any map mod: the
+ * JourneyMap plugin asks it for images.
  */
 public final class WeatherMapLayers {
     /** Whether a map mod that can show the layers is installed and set up. */
     private static volatile boolean available;
-    private static volatile WeatherGridPayload grid;
+    private static volatile WeatherGridPayload grid, far;
     private static volatile Runnable listener = () -> { };
 
     private WeatherMapLayers() {
@@ -33,17 +34,19 @@ public final class WeatherMapLayers {
     }
 
     public static void receive(WeatherGridPayload payload) {
-        grid = payload;
+        if (payload.page() == WeatherGridPayload.FAR) far = payload;
+        else grid = payload;
         listener.run();
     }
 
     public static void clear() {
         grid = null;
+        far = null;
         listener.run();
     }
 
     public static boolean hasGrid() {
-        return grid != null;
+        return grid != null || far != null;
     }
 
     /** The weather at one place. Temperature in degC, wind in m/s (u towards east, v towards south), the rest 0..1. */
@@ -57,18 +60,19 @@ public final class WeatherMapLayers {
         }
     }
 
-    /** The grid's square (block x, z of the north-west corner, side in blocks) at game time t, or null. */
+    /** The square the grids cover (block x, z of the north-west corner, side in blocks) at game time t, or null. */
     public static double[] bounds(double t) {
-        WeatherGridPayload g = grid;
+        WeatherGridPayload g = far != null ? far : grid;
         if (g == null) return null;
         double dt = t - g.gameTime();
         return new double[]{g.originX() + g.driftX() * dt, g.originZ() + g.driftZ() * dt, (double) g.cellBlocks() * g.size()};
     }
 
-    /** The weather at block (x, z) at game time t; null outside the grid. */
+    /** The weather at block (x, z) at game time t: the near grid's where it reaches, else the far one's; null outside both. */
     public static Sample sample(double x, double z, double t) {
-        WeatherGridPayload g = grid;
-        return g == null ? null : sample(g, x, z, t);
+        WeatherGridPayload g = grid, f = far;
+        Sample s = g == null ? null : sample(g, x, z, t);
+        return s != null || f == null ? s : sample(f, x, z, t);
     }
 
     private static Sample sample(WeatherGridPayload g, double x, double z, double t) {
@@ -105,8 +109,7 @@ public final class WeatherMapLayers {
     public static int[] image(MapFill fill, boolean wind, double minX, double minZ, double maxX, double maxZ,
                               int width, int height, double t, float opacity, float arrowSpacing) {
         int[] px = new int[width * height];
-        WeatherGridPayload g = grid;
-        if (g == null) return px;
+        if (!hasGrid()) return px;
         double bx = (maxX - minX) / width, bz = (maxZ - minZ) / height;
         double[] box = bounds(t);
         double edge = box[2] * 0.03;
@@ -115,7 +118,7 @@ public final class WeatherMapLayers {
                 double z = minZ + (y + 0.5) * bz;
                 for (int x = 0; x < width; x++) {
                     double wx = minX + (x + 0.5) * bx;
-                    Sample s = sample(g, wx, z, t);
+                    Sample s = sample(wx, z, t);
                     if (s == null) continue;
                     double inset = Math.min(Math.min(wx - box[0], box[0] + box[2] - wx), Math.min(z - box[1], box[1] + box[2] - z));
                     float fade = (float) Math.max(0, Math.min(1, inset / edge));
@@ -124,11 +127,11 @@ public final class WeatherMapLayers {
                 }
             }
         }
-        if (wind && arrowSpacing >= 6f) arrows(g, px, width, height, minX, minZ, bx, bz, t, arrowSpacing);
+        if (wind && arrowSpacing >= 6f) arrows(px, width, height, minX, minZ, bx, bz, t, arrowSpacing);
         return px;
     }
 
-    private static void arrows(WeatherGridPayload g, int[] px, int width, int height, double minX, double minZ,
+    private static void arrows(int[] px, int width, int height, double minX, double minZ,
                                double bx, double bz, double t, float spacing) {
         // arrows on a lattice fixed to the world, so they do not crawl when the view moves
         double sx = spacing * bx, sz = spacing * bz;
@@ -137,7 +140,7 @@ public final class WeatherMapLayers {
         for (long j = j0; j <= j1; j++) {
             for (long i = i0; i <= i1; i++) {
                 double wx = (i + 0.5) * sx, wz = (j + 0.5) * sz;
-                Sample s = sample(g, wx, wz, t);
+                Sample s = sample(wx, wz, t);
                 if (s == null) continue;
                 float cx = (float) ((wx - minX) / bx), cy = (float) ((wz - minZ) / bz);
                 arrow(px, width, height, cx, cy, s.windU(), s.windV(), s.windSpeed(), spacing);
