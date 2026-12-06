@@ -8,7 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,13 +33,16 @@ import java.util.zip.ZipOutputStream;
  *       touched, and no part of Photon is shipped with the mod: the patch adds the mod's own
  *       include files and a few lines that call them, on the user's own copy.</li>
  * </ul>
- * A copy is rewritten when the original or the mod changes. Pure Java (no game classes), so it
+ * A copy is rewritten when the original changes, or the mod's shaders or patch do. Pure Java (no game classes), so it
  * also runs from the command line: {@code java -cp terrain-diffusion-mc.jar
  * com.github.xandergos.terraindiffusionmc.client.shader.ShaderPackInstaller <shaderpacks folder>
  * [metres per block] [sea level]}.
  */
 public final class ShaderPackInstaller {
-    /** Bumped whenever the patch or the bundled shaders change, so copies are rewritten. */
+    /**
+     * Bumped when the way copies are written changes. A change to the bundled shaders or to the
+     * patch's edits needs no bump: the marker also holds a fingerprint of them ({@link #stamp()}).
+     */
     static final String VERSION = "4";
     static final String STANDALONE_NAME = "Terrain Diffusion Weather (standalone).zip";
     static final String SUFFIX = " + TD Weather.zip";
@@ -234,11 +240,43 @@ public final class ShaderPackInstaller {
 
     // --- files ----------------------------------------------------------------------------------
 
+    private static volatile String stamp;
+
+    /**
+     * What a copy's marker must say to be current: {@link #VERSION} and a fingerprint of everything
+     * the mod writes into a pack (the bundled shader files and the patch's edits), so a copy made by
+     * any other build of the mod is rewritten.
+     */
+    static String stamp() throws IOException {
+        String s = stamp;
+        if (s != null) return s;
+        MessageDigest md;
+        try {
+            md = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        List<String> paths = new ArrayList<>(List.of(INCLUDE));
+        paths.addAll(List.of(PHOTON_GLUE));
+        paths.add("standalone/files.txt");
+        for (String f : list("standalone/files.txt")) paths.add("standalone/" + f);
+        for (String path : paths) {
+            md.update(path.getBytes(StandardCharsets.UTF_8));
+            md.update((byte) 0);
+            md.update(resource(path));
+            md.update((byte) 0);
+        }
+        md.update(photonPatches(1f, 63).toString().getBytes(StandardCharsets.UTF_8));
+        s = VERSION + "-" + HexFormat.of().formatHex(md.digest(), 0, 8);
+        stamp = s;
+        return s;
+    }
+
     /** Whether {@code out} was written by this version of the mod after {@code source} last changed. */
     private static boolean upToDate(Path out, Path source) throws IOException {
         if (!Files.isRegularFile(out)) return false;
         String marker = readMarker(out);
-        if (marker == null || !marker.startsWith("version " + VERSION + "\n")) return false;
+        if (marker == null || !marker.startsWith("version " + stamp() + "\n")) return false;
         return source == null || newest(source).compareTo(Files.getLastModifiedTime(out)) <= 0;
     }
 
@@ -260,8 +298,8 @@ public final class ShaderPackInstaller {
         return null;
     }
 
-    private static byte[] marker(String settings, List<String> applied, List<String> skipped) {
-        StringBuilder b = new StringBuilder("version " + VERSION + "\nsettings " + settings + "\n");
+    private static byte[] marker(String settings, List<String> applied, List<String> skipped) throws IOException {
+        StringBuilder b = new StringBuilder("version " + stamp() + "\nsettings " + settings + "\n");
         b.append("Written by the Terrain Diffusion mod for use on this computer only. Do not share it:\n");
         b.append("the shader pack's licence may not allow redistributing changed copies.\n");
         for (String a : applied) b.append("applied: ").append(a).append('\n');

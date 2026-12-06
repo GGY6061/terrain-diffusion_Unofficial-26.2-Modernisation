@@ -273,8 +273,8 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     vec4 tb = td_shape(vec3(qs.x / big + 0.5, 0.613, qs.y / big + 0.25));
     // how strongly the cell convects: patchy within the cell, so even a cell of full cover
     // grows as a cluster of towers of its own shape rather than filling its footprint
-    float patch = td_noise(vec3(qs / 4200.0, 2.71));
-    float strength = td_saturate(cover * 1.35 * (0.5 + 0.75 * patch));
+    float cluster = td_noise(vec3(qs / 4200.0, 2.71));
+    float strength = td_saturate(cover * 1.35 * (0.5 + 0.75 * cluster));
     // each turret's height: its updraught (a smooth random per turret) and the cell's cover
     float top1 = depth * td_saturate(mix(0.38, 1.0, tb.r) * mix(0.62, 1.0, strength) + 0.12 * storm);
     float top2 = top1 * mix(0.72, 1.06, tb.g);
