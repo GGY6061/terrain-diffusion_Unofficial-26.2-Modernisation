@@ -36,10 +36,26 @@ import java.util.PriorityQueue;
  * <h2>Determinism across the infinite world</h2>
  * The world is split into regions {@value #R} cells apart. Each region solves the drainage
  * on a window reaching {@value #H} cells beyond the area it is used for, so routing inside
- * that area is independent of where the window ends. Discharge of a cell is the bilinear
- * blend of the four nearest regions, so rivers whose basins are larger than a window change
- * width gradually rather than with a step at a region border. Every value is a pure function
- * of the world seed and the cell, whichever tile asks first.
+ * that area is independent of where the window ends. Before terrain version 4, discharge of a
+ * cell is the bilinear blend of the four nearest regions, so rivers whose basins are larger
+ * than a window change width gradually rather than with a step at a region border; but water
+ * from beyond a window (about 860 km across) is never counted.
+ *
+ * <p>Since terrain version 4 ({@link WorldTerrain#riverHierarchy()}) discharge comes from one
+ * flow field over the whole world instead. Each cell takes its receiver from the region that
+ * owns it (the one {@link #cell} weights most, whose window reaches at least 39 cells beyond
+ * it, so the receiver does not depend on where that window ends). A cell's discharge is its
+ * own runoff plus the discharge of every neighbour that drains into it, less the same lake and
+ * transmission losses a region applies, gathered upstream over as many regions as the basin
+ * covers, so a river carries the water of its whole basin up to {@value #MAX_RIVER_KM} km
+ * upstream. Water from further up is not counted, which keeps the work bounded. Where two
+ * owners' receivers disagree so that water would go round in a closed loop, the loop's lowest
+ * cell (by level, then row, then column) becomes an outlet, as a closed basin: the rule
+ * depends only on the loop's own cells.
+ *
+ * <p>Every value is a pure function of the world seed and the cell, whichever tile asks
+ * first: discharge worked out for one cell is kept and reused for another only where it
+ * counts the same water (its whole basin, which is shorter than the way left to the limit).
  */
 public final class HydroNetwork {
     /** Native pixels per coarse cell. */
@@ -54,7 +70,7 @@ public final class HydroNetwork {
     /**
      * Terrain version 4: downstream of a river, all the way to the sea or a closed basin, so a
      * river whose discharge dips below the threshold on its way (a lake's evaporation, a dry
-     * stretch, the blend between regions) does not stop and start again.
+     * stretch) does not stop and start again.
      */
     public static final int TRUNK = 32;
 
@@ -73,6 +89,24 @@ public final class HydroNetwork {
     public static float riverMinQ() {
         return WorldTerrain.riverHierarchy() ? RIVER_MIN_Q_V4 : RIVER_MIN_Q;
     }
+
+    /**
+     * Since terrain version 4: the longest way (km) along the drainage network whose water a
+     * cell's discharge counts. A river up to this long carries the water of its whole basin.
+     */
+    public static final int MAX_RIVER_KM = 4000;
+    /** Regions held at once, about 330 KB each. */
+    private static final int MAX_REGIONS = 64;
+    /** Blocks of the world-wide flow field held at once, about 25 KB each. */
+    private static final int MAX_BLOCKS = 512;
+    /** Loop cells recorded before the flow field is worked out afresh. */
+    private static final int MAX_LOOP_CELLS = 16384;
+    /** Block cell kind: a lake there may dry up entirely (aridity above {@link #ARID_BASIN_PHI}). */
+    private static final int HYPERARID = 64;
+    /** No cell (packed coordinates never used by a real cell). */
+    private static final long NO_CELL = Long.MIN_VALUE;
+    /** Longest upstream way of a cell whose discharge counts only part of its basin. */
+    private static final short PART_OF_BASIN = Short.MAX_VALUE;
     /** Filled depth (m) above which a cell counts as part of a lake/closed depression. */
     static final float LAKE_MIN_DEPTH = 3f;
     static final float FLOOD_EPS = 0.02f;
@@ -123,24 +157,54 @@ public final class HydroNetwork {
     private final CoarseSource source;
     private final float cellArea;
     private final long seed;
+    /** {@link #MAX_RIVER_KM} in steps from cell to cell. */
+    private final int maxSteps;
     /** The terrain version the regions held were solved for. */
     private int solvedFor = WorldTerrain.version();
     private final Map<Long, Region> regions = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Long, Region> e) {
-            return size() > 40;
+            return size() > MAX_REGIONS;
         }
     };
+    /**
+     * Guards {@link #blocks} and the discharge kept in them. Taken before the lock on this
+     * network (never the other way round), which is only held for moments, so
+     * {@link #peekClimate} never waits for discharge being worked out.
+     */
+    private final Object flowLock = new Object();
+    /** The terrain version the blocks held were made for. */
+    private int blocksFor = WorldTerrain.version();
+    /** The world-wide flow field, by the region owning each block. */
+    private final Map<Long, Block> blocks = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Block> e) {
+            return size() > MAX_BLOCKS;
+        }
+    };
+    /**
+     * Every cell found on a loop of receivers, with the loop's outlet: rare (none among 16,000
+     * cells tested). Dropped only together with the discharge worked out with them, which
+     * counts a loop's water once, at its outlet.
+     */
+    private final Map<Long, Long> loops = new java.util.HashMap<>();
 
     public HydroNetwork(CoarseSource source, long seed) {
         this.source = source;
         this.seed = seed;
         float cellM = CELL * WorldPipelineModelConfig.nativeResolution();
         this.cellArea = cellM * cellM;
+        this.maxSteps = (int) Math.floor(MAX_RIVER_KM * 1000.0 / cellM);
     }
 
-    public synchronized void clear() {
-        regions.clear();
+    public void clear() {
+        synchronized (this) {
+            regions.clear();
+        }
+        synchronized (flowLock) {
+            blocks.clear();
+            loops.clear();
+        }
     }
 
     // ------------------------------------------------------------------
@@ -171,10 +235,26 @@ public final class HydroNetwork {
             }
         }
         int k = best.index(ci, cj);
+        if (WorldTerrain.riverHierarchy()) return worldCell(ci, cj, best, k, lvl);
         int flags = best.flags[k] & ~RIVER;
         boolean trunk = (flags & TRUNK) != 0 && q >= 0.3f * riverMinQ();
         if ((q >= riverMinQ() || trunk) && (flags & SEA) == 0) flags |= RIVER;
         return new Cell(ci, cj, best.dir[k], q, lvl, best.p5[k], best.elev[k], best.temp[k], best.precip[k], flags);
+    }
+
+    /**
+     * A cell as terrain version 4 sees it: level blended between regions as before, lakes from
+     * the owning region, and receiver, discharge, trunk and closed basins from the world-wide
+     * flow field (so rivers are laid along the very receivers their water was gathered along).
+     * The outlet of a loop of receivers has no receiver, so no river leaves it.
+     */
+    private Cell worldCell(int ci, int cj, Region owner, int k, float lvl) {
+        Flow f = flow(ci, cj);
+        float q = f.q();
+        int flags = (owner.flags[k] & ~(RIVER | TRUNK | ENDORHEIC)) | (f.state() & (TRUNK | ENDORHEIC));
+        boolean trunk = (flags & TRUNK) != 0 && q >= 0.3f * RIVER_MIN_Q_V4;
+        if ((q >= RIVER_MIN_Q_V4 || trunk) && (flags & SEA) == 0) flags |= RIVER;
+        return new Cell(ci, cj, f.dir(), q, lvl, owner.p5[k], owner.elev[k], owner.temp[k], owner.precip[k], flags);
     }
 
     /**
@@ -207,6 +287,254 @@ public final class HydroNetwork {
         synchronized (this) {
             Region prev = regions.putIfAbsent(key, r);
             return prev != null ? prev : r;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // World-wide flow field (terrain version 4)
+    // ------------------------------------------------------------------
+
+    /**
+     * A cell on the world-wide flow field: discharge (m^3/s), TRUNK and ENDORHEIC bits, and
+     * receiver direction (-1 for the outlet of a loop).
+     */
+    private record Flow(float q, int state, int dir) {
+    }
+
+    private static long key(int ci, int cj) {
+        return ((long) ci << 32) ^ (cj & 0xffffffffL);
+    }
+
+    /**
+     * The region owning coarse row (or column) c: the one {@link #cell} weights most, ties to the
+     * lower, as its loop picks it. Region a owns rows a*R-15 to a*R+16.
+     */
+    private static int ownerOf(int c) {
+        int a0 = Math.floorDiv(c, R);
+        return (c - a0 * R) / (float) R > 0.5f ? a0 + 1 : a0;
+    }
+
+    /** The block holding cell (ci, cj), made from its owning region if not held. Under {@link #flowLock}. */
+    private Block block(int ci, int cj) {
+        int a = ownerOf(ci), b = ownerOf(cj);
+        long k = key(a, b);
+        Block blk = blocks.get(k);
+        if (blk == null) {
+            blk = new Block(a, b, region(a, b));
+            blocks.put(k, blk);
+        }
+        return blk;
+    }
+
+    /**
+     * Discharge and state of cell (ci, cj) on the world-wide flow field: its own runoff plus all
+     * the water that reaches it from up to {@link #MAX_RIVER_KM} km upstream, with every cell's
+     * losses on the way. Worked out up the drainage network, upstream cells first, keeping on an
+     * explicit stack the cells whose upstream is still being gathered. A cell's result is kept
+     * when it counts the whole basin above it, together with the longest way up that basin; it
+     * is reused only where that way fits in what is left of the limit, so it counts the same
+     * water as working it out again would, and the result never depends on which cell was asked
+     * first.
+     *
+     * <p>A loop of receivers shows when the cell asked for turns up again above itself: the cells
+     * on the stack are then the loop. Its outlet is recorded for every cell of the loop and kept
+     * as long as the discharge is, so a loop is opened the same way whether it is found or its
+     * cells' discharge is already known.
+     */
+    private Flow flow(int ci, int cj) {
+        synchronized (flowLock) {
+            if (blocksFor != WorldTerrain.version() || loops.size() > MAX_LOOP_CELLS) {
+                // another world, whose rivers are made differently (or very many loops seen: the
+                // loops are dropped together with all the discharge that depends on them)
+                blocks.clear();
+                loops.clear();
+                blocksFor = WorldTerrain.version();
+            }
+            long origin = key(ci, cj);
+            Block home = block(ci, cj);
+            int hm = home.at(ci, cj);
+            if (home.longest[hm] < 0) gather(ci, cj, home, hm);
+            return new Flow(home.q[hm], home.state[hm], isLoopOutlet(origin) ? -1 : home.dir[hm]);
+        }
+    }
+
+    /** Whether a cell is the outlet of a loop found so far. Under {@link #flowLock}. */
+    private boolean isLoopOutlet(long cell) {
+        if (loops.isEmpty()) return false;
+        Long o = loops.get(cell);
+        return o != null && o == cell;
+    }
+
+    /** Works out the discharge of cell (ci, cj) and keeps it in its block. Under {@link #flowLock}. */
+    private void gather(int ci, int cj, Block home, int hm) {
+        long origin = key(ci, cj), outlet = NO_CELL;
+        int n = maxSteps + 1;
+        // frame s: a cell s steps up from (ci, cj), draining into frame s - 1
+        Block[] fb = new Block[n];
+        int[] fi = new int[n], fj = new int[n], fm = new int[n], next = new int[n], longest = new int[n];
+        float[] in = new float[n];
+        boolean[] trunkIn = new boolean[n], whole = new boolean[n];
+        restart:
+        while (true) {
+            fb[0] = home;
+            fi[0] = ci;
+            fj[0] = cj;
+            fm[0] = hm;
+            next[0] = 0;
+            longest[0] = 0;
+            in[0] = 0f;
+            trunkIn[0] = false;
+            whole[0] = true;
+            int top = 1;
+            while (true) {
+                int s = top - 1;
+                if (next[s] < FLOW_DIRS.length) {
+                    // the next neighbour: gather its water if it drains into this cell
+                    int d = FLOW_DIRS[next[s]++];
+                    int ni = fi[s] + DI[d], nj = fj[s] + DJ[d];
+                    Block nb = fb[s].holds(ni, nj) ? fb[s] : block(ni, nj);
+                    int nm = nb.at(ni, nj), nd = nb.dir[nm];
+                    if (nd < 0 || ni + DI[nd] != fi[s] || nj + DJ[nd] != fj[s]) continue;
+                    long nk = key(ni, nj);
+                    if (nk == outlet || isLoopOutlet(nk)) continue;   // opens a loop: its water stops there
+                    if (s + 1 > maxSteps) {
+                        whole[s] = false;   // further up than the longest way counted
+                        continue;
+                    }
+                    if (nk == origin && outlet == NO_CELL) {
+                        // back where it started: the cells on the stack form a loop (a cell lies
+                        // on one loop at most, and once it is opened no other way leads back)
+                        outlet = lowest(fb, fi, fj, fm, top);
+                        for (int k = 0; k < top; k++) loops.put(key(fi[k], fj[k]), outlet);
+                        continue restart;
+                    }
+                    if (nb.longest[nm] >= 0 && nb.longest[nm] <= maxSteps - s - 1) {
+                        // its whole basin is known and lies within the limit from here
+                        in[s] += nb.q[nm];
+                        if ((nb.state[nm] & (TRUNK | ENDORHEIC)) == TRUNK) trunkIn[s] = true;
+                        longest[s] = Math.max(longest[s], nb.longest[nm] + 1);
+                        continue;
+                    }
+                    fb[top] = nb;
+                    fi[top] = ni;
+                    fj[top] = nj;
+                    fm[top] = nm;
+                    next[top] = 0;
+                    longest[top] = 0;
+                    in[top] = 0f;
+                    trunkIn[top] = false;
+                    whole[top] = true;
+                    top++;
+                    continue;
+                }
+
+                // everything upstream gathered: the cell's own water and losses, as Region.solve
+                // applies them since terrain version 3
+                Block b = fb[s];
+                int m = fm[s], kind = b.kind[m], state = 0;
+                float q;
+                if ((kind & SEA) != 0) {
+                    q = in[s];   // the sea takes what flows in
+                    if (trunkIn[s]) state |= TRUNK;
+                } else {
+                    float before = in[s] + b.runoff[m], qq = before;
+                    boolean closed = false;
+                    if ((kind & LAKE) != 0) {
+                        qq = Math.max((kind & HYPERARID) != 0 ? 0f : 0.3f * before, qq - b.lakeLoss[m]);
+                        closed = before > 0.05f && qq <= 0f;
+                    }
+                    qq *= b.keep[m];
+                    // a closed basin is endorheic all the way to its floor when nothing leaves it
+                    if ((kind & (LAKE | HYPERARID)) == (LAKE | HYPERARID) && qq <= 0.05f) closed = true;
+                    q = qq;
+                    if (closed) state |= ENDORHEIC;
+                    // once a river, a river all the way down
+                    if (trunkIn[s] || (!closed && q >= RIVER_MIN_Q_V4)) state |= TRUNK;
+                }
+                top--;
+                if (whole[s] || top == 0) {
+                    b.q[m] = q;
+                    b.longest[m] = whole[s] ? (short) longest[s] : PART_OF_BASIN;
+                    b.state[m] = (byte) state;
+                }
+                if (top == 0) return;
+                int p = top - 1;
+                in[p] += q;
+                if ((state & (TRUNK | ENDORHEIC)) == TRUNK) trunkIn[p] = true;
+                longest[p] = Math.max(longest[p], longest[s] + 1);
+                whole[p] &= whole[s];
+            }
+        }
+    }
+
+    /** The lowest of the first {@code count} cells on the stack (by level, then row, then column). */
+    private static long lowest(Block[] fb, int[] fi, int[] fj, int[] fm, int count) {
+        int best = 0;
+        for (int s = 1; s < count; s++) {
+            float l = fb[s].level[fm[s]], lb = fb[best].level[fm[best]];
+            if (l < lb || (l == lb && (fi[s] < fi[best] || (fi[s] == fi[best] && fj[s] < fj[best])))) best = s;
+        }
+        return key(fi[best], fj[best]);
+    }
+
+    /**
+     * The cells one region owns (32 x 32 about its centre) as the world-wide flow field sees
+     * them: the region's receivers and lakes, each cell's own runoff and losses, and the
+     * discharge worked out so far.
+     */
+    private final class Block {
+        /** First owned row and column. */
+        final int ci0, cj0;
+        final byte[] dir = new byte[R * R];
+        /** SEA, LAKE and HYPERARID. */
+        final byte[] kind = new byte[R * R];
+        /** Filled level (m) as the owner solved it: picks the outlet of a loop. */
+        final float[] level = new float[R * R];
+        /** Local runoff (m^3/s). */
+        final float[] runoff = new float[R * R];
+        /** Open-water evaporation (m^3/s) of a lake cell. */
+        final float[] lakeLoss = new float[R * R];
+        /** Share of the discharge left after transmission losses. */
+        final float[] keep = new float[R * R];
+        /** Discharge (m^3/s) worked out so far. */
+        final float[] q = new float[R * R];
+        /**
+         * Longest way up (steps) of a cell whose discharge counts its whole basin;
+         * {@link #PART_OF_BASIN} for one whose basin reaches beyond the limit; -1 until worked out.
+         */
+        final short[] longest = new short[R * R];
+        /** TRUNK and ENDORHEIC. */
+        final byte[] state = new byte[R * R];
+
+        Block(int a, int b, Region r) {
+            ci0 = a * R - R / 2 + 1;
+            cj0 = b * R - R / 2 + 1;
+            java.util.Arrays.fill(longest, (short) -1);
+            for (int x = 0; x < R; x++) {
+                for (int y = 0; y < R; y++) {
+                    int k = r.index(ci0 + x, cj0 + y), m = x * R + y;
+                    float t = r.temp[k], p = r.precip[k], pet = pet(t), phi = pet / Math.max(p, 1f);
+                    dir[m] = r.dir[k];
+                    kind[m] = (byte) ((r.flags[k] & (SEA | LAKE)) | (phi > ARID_BASIN_PHI ? HYPERARID : 0));
+                    level[m] = r.level[k];
+                    // the same water and losses as Region.solve applies
+                    runoff[m] = (float) (runoff(t, p) / 1000.0 * cellArea / YEAR_S);
+                    if ((r.flags[k] & LAKE) != 0) {
+                        float frac = Math.min(1f, 0.25f + (r.level[k] - r.p5[k]) / 200f);
+                        float loss = (float) (Math.max(0f, pet * 1.25f - p) / 1000.0 * cellArea * frac / YEAR_S);
+                        lakeLoss[m] = loss * (phi > ARID_BASIN_PHI ? 1f : 0.25f);
+                    }
+                    keep[m] = phi > 2f ? (float) Math.max(0.93, Math.exp(-0.02 * (phi - 2f))) : 1f;
+                }
+            }
+        }
+
+        boolean holds(int ci, int cj) {
+            return ci >= ci0 && cj >= cj0 && ci < ci0 + R && cj < cj0 + R;
+        }
+
+        int at(int ci, int cj) {
+            return (ci - ci0) * R + (cj - cj0);
         }
     }
 
