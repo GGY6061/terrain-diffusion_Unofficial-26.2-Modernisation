@@ -547,9 +547,10 @@ def _(b):
     # grass-stabilised dunes with sand blowouts and interdunal lakes
     dunes(b, "grass_dunes", 8, wavelength=72.0, block=SAND, coverage=0.7, top=GRASS)
     surface_pools(b, "interdune_lakes", 0.62, scale=0.03, bed=SAND)
-    patch(b, "sand_bluestem", PLANT["tall_grass"], 6, tries=48)
-    patch(b, "dry", PLANT["dry_grass"], 3, tries=32)
-    grass(b, 4, "short_grass", tries=40)
+    # on the live surface, so the grass also grows on the dunes heaped earlier in this step
+    patch(b, "sand_bluestem", PLANT["tall_grass"], 6, tries=48, hm="WORLD_SURFACE")
+    patch(b, "dry", PLANT["dry_grass"], 3, tries=32, hm="WORLD_SURFACE")
+    patch(b, "short_grass", PLANT["short_grass"], 4, tries=40, hm="WORLD_SURFACE")
     patch(b, "yucca", PLANT["bush"], 0.8, tries=12)
     trees(b, "sandsage", [("sagebrush", 1)], 1.5)
     patch(b, "flowers", fl("v_sandhills", ("golden_dandelion", 2), ("allium", 1), ("cornflower", 1)), 0.5, tries=16)

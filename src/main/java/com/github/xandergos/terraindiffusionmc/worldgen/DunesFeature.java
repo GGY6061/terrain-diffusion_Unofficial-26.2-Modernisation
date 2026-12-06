@@ -9,7 +9,11 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
@@ -38,6 +42,25 @@ public class DunesFeature extends Feature<DunesFeature.Config> {
     }
 
     private static final int EDGE_RADIUS = 16;
+
+    /** A plant with nothing to stand on or bump into: grass, flowers, dead bushes, saplings. */
+    private static boolean loose(WorldGenLevel level, BlockPos pos, BlockState s) {
+        return !s.isAir() && s.getFluidState().isEmpty() && s.getCollisionShape(level, pos).isEmpty()
+                && !s.is(BlockTags.LEAVES) && !s.is(BlockTags.LOGS);
+    }
+
+    /** Puts a lifted plant back on the dune's surface, if it can grow there. */
+    private static void replant(WorldGenLevel level, BlockPos pos, BlockState plant) {
+        if (!level.getBlockState(pos).isAir() || !plant.canSurvive(level, pos)) return;
+        if (plant.hasProperty(DoublePlantBlock.HALF)) {
+            BlockPos up = pos.above();
+            if (!level.getBlockState(up).isAir()) return;
+            level.setBlock(pos, plant.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.LOWER), 2);
+            level.setBlock(up, plant.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER), 2);
+        } else {
+            level.setBlock(pos, plant, 2);
+        }
+    }
 
     public DunesFeature() {
         super(Config.CODEC);
@@ -95,8 +118,21 @@ public class DunesFeature extends Feature<DunesFeature.Config> {
                 p.set(x, top, z);
                 BlockState ground = level.getBlockState(p);
                 if (!ground.isSolidRender()) continue;
+                // A plant may already stand here: the patches of a neighbouring chunk decorated
+                // earlier spill over the border. Lift it onto the dune rather than leave it at the
+                // bottom of a one-block pit through the sand.
                 p.set(x, top + 1, z);
-                if (!level.getBlockState(p).isAir()) continue;
+                BlockState plant = level.getBlockState(p);
+                if (!plant.isAir()) {
+                    if (!loose(level, p, plant)) continue;
+                    for (int k = 1; k <= 2; k++) {
+                        p.set(x, top + k, z);
+                        if (!loose(level, p, level.getBlockState(p))) break;
+                        level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+                    }
+                } else {
+                    plant = null;
+                }
                 int last = 0;
                 for (int k = 1; k <= add; k++) {
                     p.set(x, top + k, z);
@@ -108,6 +144,7 @@ public class DunesFeature extends Feature<DunesFeature.Config> {
                     p.set(x, top + last, z);
                     level.setBlock(p, cfg.top().get(), 2);
                 }
+                if (plant != null) replant(level, p.set(x, top + last + 1, z), plant);
                 placed = true;
             }
         }
