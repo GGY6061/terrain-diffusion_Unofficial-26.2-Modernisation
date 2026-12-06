@@ -129,6 +129,13 @@ public final class RiverRouter {
      * show as dry ground.
      */
     static final float SHORE_SHALLOWS_M = 8f;
+    /**
+     * How far (m) a river's water may stand above standing water beside it and still run into it
+     * (terrain version 4). A river passing higher up beside the water runs on past it; past this
+     * height, cutting the river down to the water's level where it came out again would carve a
+     * gorge.
+     */
+    static final float SHORE_RISE_M = 6f;
 
     /** A river course: a polyline with its hydraulic geometry at every vertex. */
     public static final class Reach {
@@ -2594,12 +2601,13 @@ public final class RiverRouter {
 
             /**
              * The body of standing water large enough to run into that comes nearest vertex k,
-             * within {@link #SHORE_CONTACT_M} of its channel's edge, into {@code body[k]} (0 for
-             * none); where the river runs into it into {@code (wi[k], wj[k])} (native pixel
-             * centre): the nearest point where the water is as deep as the river and, in a lake,
-             * {@link #SHORE_SHALLOWS_M}, so that its channel crosses the shallows at the shore,
-             * else the deepest point within reach; and whether the vertex already stands there
-             * into {@code wet[k]}.
+             * within {@link #SHORE_CONTACT_M} of its channel's edge, and stands no more than
+             * {@link #SHORE_RISE_M} below the river's water there (a river passing higher up beside
+             * it runs on), into {@code body[k]} (0 for none); where the river runs into it into
+             * {@code (wi[k], wj[k])} (native pixel centre): the nearest point where the water is as
+             * deep as the river and, in a lake, {@link #SHORE_SHALLOWS_M}, so that its channel
+             * crosses the shallows at the shore, else the deepest point within reach; and whether
+             * the vertex already stands there into {@code wet[k]}.
              */
             private boolean contact(Water w, int k, int[] body, float[] wi, float[] wj, boolean[] wet) {
                 FineGround fg = w.fg;
@@ -2607,13 +2615,13 @@ public final class RiverRouter {
                 float rad = (hw + SHORE_CONTACT_M) / RES, big = 1.5f * hw / RES;
                 // (a pond smaller than the river is just part of its way)
                 int minSize = Math.max(WATER_MIN_PIXELS, Math.round((float) Math.PI * big * big));
-                int bb = nearestWater(w, i, j, rad, minSize, 0, Float.MAX_VALUE, k, wi, wj);
+                int bb = nearestWater(w, i, j, rad, minSize, 0, Float.MAX_VALUE, lv[k] - SHORE_RISE_M, k, wi, wj);
                 body[k] = bb;
                 if (bb == 0) return false;
                 float level = w.level[bb - 1];
                 float deep = level > 0f ? level - Math.max(HydroNetwork.depth(q[k]), SHORE_SHALLOWS_M) : 0f;
                 float reach = rad + (2f * hw + 240f) / RES;
-                if (nearestWater(w, i, j, reach, minSize, bb, deep, k, wi, wj) == 0) {
+                if (nearestWater(w, i, j, reach, minSize, bb, deep, -Float.MAX_VALUE, k, wi, wj) == 0) {
                     // none so deep: the deepest within reach
                     int y0 = Math.max(0, (int) Math.floor(i - reach) - fg.i0), y1 = Math.min(fg.n - 1, (int) Math.floor(i + reach) - fg.i0);
                     int x0 = Math.max(0, (int) Math.floor(j - reach) - fg.j0), x1 = Math.min(fg.n - 1, (int) Math.floor(j + reach) - fg.j0);
@@ -2635,11 +2643,13 @@ public final class RiverRouter {
             }
 
             /**
-             * The body (of at least {@code minSize} pixels; only {@code only} unless 0) whose
-             * pixel centre lies nearest native (i, j) within {@code rad} pixels, among pixels whose
-             * ground is at most {@code below}; that centre into {@code (wi[k], wj[k])}. 0 if none.
+             * The body (of at least {@code minSize} pixels, its water standing at least at
+             * {@code lowest}; only {@code only} unless 0) whose pixel centre lies nearest native
+             * (i, j) within {@code rad} pixels, among pixels whose ground is at most {@code below};
+             * that centre into {@code (wi[k], wj[k])}. 0 if none.
              */
-            private int nearestWater(Water w, float i, float j, float rad, int minSize, int only, float below, int k, float[] wi, float[] wj) {
+            private int nearestWater(Water w, float i, float j, float rad, int minSize, int only, float below, float lowest,
+                                     int k, float[] wi, float[] wj) {
                 FineGround fg = w.fg;
                 int y0 = Math.max(0, (int) Math.floor(i - rad) - fg.i0), y1 = Math.min(fg.n - 1, (int) Math.floor(i + rad) - fg.i0);
                 int x0 = Math.max(0, (int) Math.floor(j - rad) - fg.j0), x1 = Math.min(fg.n - 1, (int) Math.floor(j + rad) - fg.j0);
@@ -2648,7 +2658,7 @@ public final class RiverRouter {
                 for (int y = y0; y <= y1; y++) {
                     for (int x = x0; x <= x1; x++) {
                         int p = y * fg.n + x, b = w.body[p];
-                        if (b == 0 || w.size[b - 1] < minSize || only != 0 && b != only || fg.g[p] > below) continue;
+                        if (b == 0 || w.size[b - 1] < minSize || only != 0 && b != only || fg.g[p] > below || w.level[b - 1] < lowest) continue;
                         float dy = fg.i0 + y + 0.5f - i, dx = fg.j0 + x + 0.5f - j, d2 = dy * dy + dx * dx;
                         if (d2 < best) {
                             best = d2;
