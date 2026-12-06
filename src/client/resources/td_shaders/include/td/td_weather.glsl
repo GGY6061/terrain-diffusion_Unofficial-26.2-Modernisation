@@ -601,7 +601,7 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, float presence, ve
         float g = td_column(dm, z, vec2(0.0), 0.92 * R, ts, min(0.45 * R, 0.6 * ts), R);
         for (int t = 0; t < 4; t++) {
             if (t >= nt) break;
-            vec4 th = td_hash4(vec3(cell, float(salt * 16 + 5 + t)));
+            vec4 th = fract(hh.wzyx * (17.31 + 11.13 * float(t)) + lo.xyzx * (3.71 + 5.37 * float(t)));
             float lead = t == 0 ? 1.0 : 0.0;
             vec2 c = (th.xy - 0.5) * (R * mix(1.15, 0.35, lead));
             float rk = R * mix(mix(0.26, 0.5, th.z), mix(0.45, 0.62, th.z), lead);
@@ -630,8 +630,9 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     vec2 qs = q - up * (z * mix(0.1, 0.28, tower));
     // where the clouds cluster and where the sky stays clear (and a gentle warp, so the grids
     // the clouds sit on never show)
-    float n1 = td_noise2(qs / 26000.0, 11), n2 = td_noise2(qs / 9000.0, 12);
-    qs += (vec2(n1, n2) - 0.5) * 2400.0;
+    vec2 nn = td_noise2x2(qs / 13000.0, 11);
+    float n1 = nn.x, n2 = nn.y;
+    qs += (nn - 0.5) * 2400.0;
     float meso = n1 * 0.6 + n2 * 0.4;
     float swing = (1.0 - 0.6 * td_lstep(0.7, 1.0, cover)) * (1.0 - 0.7 * storm) * (1.0 - 0.6 * td_saturate(org.z + org.w));
     float cl = cover * (1.0 + swing * (smoothstep(0.15, 0.85, meso) * 1.5 - 0.75)) * org.x;
@@ -785,9 +786,9 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
     // the grid's cells are read a little off the point, by a smooth offset that changes with
     // height: cloud fields get ragged, lobed edges and walls that bulge and lean instead of
     // following the cells' outlines straight up
-    vec2 qw = (p.xz - uCloudDriftXZ) * mpb / 5200.0;
-    float hw = hm / 3400.0;
-    vec2 off = td_noise3x2(vec3(qw, hw + 0.37)) - 0.5;
+    // (a 2D noise sliding sideways with height: the walls lean one way, then another)
+    vec2 qw = (p.xz - uCloudDriftXZ) * mpb / 5200.0 + vec2(0.37, -0.61) * (hm / 3400.0);
+    vec2 off = td_noise2x2(qw, 9) - 0.5;
     vec2 xzw = p.xz + off * (2600.0 / mpb);
     w = td_sample(xzw);
     l = td_layers(xzw);
