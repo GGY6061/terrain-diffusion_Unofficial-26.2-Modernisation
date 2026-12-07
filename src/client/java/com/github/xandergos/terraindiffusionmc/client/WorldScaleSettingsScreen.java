@@ -4,6 +4,8 @@ import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig
 import com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles;
 import com.github.xandergos.terraindiffusionmc.world.ContinentSize;
 import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
+import com.github.xandergos.terraindiffusionmc.weather.Season;
+import com.github.xandergos.terraindiffusionmc.world.WorldCalendar;
 import com.github.xandergos.terraindiffusionmc.world.WorldRivers;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleSelectionState;
@@ -37,7 +39,7 @@ import java.util.Set;
 
 /**
  * World creation settings for Terrain Diffusion: the terrain scale, rivers on or off, the
- * continent size and switches for the azonal and geological biomes.
+ * continent size, the start month of the calendar and switches for the azonal and geological biomes.
  *
  * <p>Scales 1 to 6 only swap the overworld dimension type (its height). Scales 7 and 8 lower
  * the sea level to fit 10 km of relief under the Y 2031 limit, so they also swap the
@@ -55,8 +57,8 @@ public final class WorldScaleSettingsScreen extends Screen {
     private static final int BUTTON_WIDTH = 100;
 
     private static final int RIVERS_GAP = 8;
-    /** The continent size button spans both columns of the biome switches below it. */
-    private static final int CONTINENTS_WIDTH = 2 * TOGGLE_WIDTH + 8;
+    private static final java.util.List<Integer> MONTHS =
+            java.util.stream.IntStream.range(0, 12).boxed().toList();
 
     private static final Component SCALE_HELP = Component.literal("World scale: 1-6, or 7 and 8 (taller, experimental)");
     private static final Component LABEL_TEXT = Component.literal("World Scale");
@@ -72,6 +74,7 @@ public final class WorldScaleSettingsScreen extends Screen {
     private final Set<TDBiome> disabled;
     private boolean rivers;
     private ContinentSize continents;
+    private int startMonth;
     private EditBox scaleTextField;
     private StringWidget infoTextWidget;
 
@@ -82,6 +85,7 @@ public final class WorldScaleSettingsScreen extends Screen {
         this.disabled.addAll(AzonalBiomeToggles.getPendingOrEmpty());
         this.rivers = WorldRivers.pendingOrDefault();
         this.continents = ContinentSize.pendingOrDefault();
+        this.startMonth = WorldCalendar.pendingStartMonthOrDefault();
     }
 
     @Override
@@ -93,7 +97,8 @@ public final class WorldScaleSettingsScreen extends Screen {
         addCenteredText(this.title, centerX, Math.max(6, top - 18), 0xFFFFFF);
         addCenteredText(SCALE_HELP, centerX, top, 0xAAAAAA);
 
-        // the scale and the rivers switch share a row; the continent size has the next one
+        // the scale and the rivers switch share a row; the continent size and the start month the next one,
+        // in the columns of the biome switches below
         int rowLeft = centerX - (TEXT_FIELD_WIDTH + RIVERS_GAP + TOGGLE_WIDTH) / 2;
         scaleTextField = new EditBox(this.font, rowLeft, top + 12, TEXT_FIELD_WIDTH, ROW_HEIGHT, LABEL_TEXT);
         scaleTextField.setValue(String.valueOf(WorldScaleSelectionState.getPendingScaleOrDefault()));
@@ -116,10 +121,19 @@ public final class WorldScaleSettingsScreen extends Screen {
                 .withValues(ContinentSize.values())
                 .withTooltip(c -> Tooltip.create(
                         Component.translatable(MOD_ID + ".world_settings.continents." + c.id + ".tooltip")))
-                .create(centerX - CONTINENTS_WIDTH / 2, top + 34, CONTINENTS_WIDTH, ROW_HEIGHT,
+                .create(centerX - TOGGLE_WIDTH - 4, top + 34, TOGGLE_WIDTH, ROW_HEIGHT,
                         Component.translatable(MOD_ID + ".world_settings.continents"),
                         (button, c) -> continents = c);
         this.addRenderableWidget(continentsButton);
+
+        CycleButton<Integer> monthButton = CycleButton
+                .builder((Integer m) -> Component.translatable(MOD_ID + ".month." + Season.monthName(m)), startMonth)
+                .withValues(MONTHS)
+                .withTooltip(m -> Tooltip.create(Component.translatable(MOD_ID + ".world_settings.start_month.tooltip")))
+                .create(centerX + 4, top + 34, TOGGLE_WIDTH, ROW_HEIGHT,
+                        Component.translatable(MOD_ID + ".world_settings.start_month"),
+                        (button, m) -> startMonth = m);
+        this.addRenderableWidget(monthButton);
 
         addCenteredText(BIOMES_HEADER, centerX, top + 70, 0xFFFFFF);
         int rowY = top + 82;
@@ -216,6 +230,7 @@ public final class WorldScaleSettingsScreen extends Screen {
         AzonalBiomeToggles.setPending(disabled);
         WorldRivers.setPending(rivers);
         ContinentSize.setPending(continents);
+        WorldCalendar.setPendingStartMonth(startMonth);
         onClose();
     }
 

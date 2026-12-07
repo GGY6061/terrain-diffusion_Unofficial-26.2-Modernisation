@@ -36,7 +36,10 @@ public final class WorldScaleSettingsState extends SavedData {
             Codec.INT.optionalFieldOf("strata_version", WorldStrata.CLASSIC).forGetter(WorldScaleSettingsState::getStrataVersion),
             // and the continents they were made with (the option did not exist: the original ones)
             Codec.STRING.optionalFieldOf("continent_size", ContinentSize.DEFAULT.id)
-                    .forGetter(WorldScaleSettingsState::getContinentSizeId)
+                    .forGetter(WorldScaleSettingsState::getContinentSizeId),
+            // and the calendar of the clock (1 January on day 0): the option did not exist
+            Codec.LONG.optionalFieldOf("calendar_offset_days", 0L)
+                    .forGetter(WorldScaleSettingsState::getCalendarOffsetDays)
     ).apply(instance, WorldScaleSettingsState::new));
 
     private int scale;
@@ -49,10 +52,12 @@ public final class WorldScaleSettingsState extends SavedData {
     /** The saved id as read, so an id this version does not know (a newer preset) is written back unchanged. */
     private String continentSizeId;
     private ContinentSize continentSize;
+    /** Days added to the clock's day count for the calendar (see {@code Season}): the start month and /td-date. */
+    private long calendarOffsetDays;
 
     private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale, List<String> disabledBiomes,
                                     boolean rivers, int terrainVersion, int decorVersion, int strataVersion,
-                                    String continentSize) {
+                                    String continentSize, long calendarOffsetDays) {
         this.scale = WorldScaleManager.clampScale(configuredScale);
         this.explicitScale = hasExplicitScale;
         this.disabledBiomes = new ArrayList<>(disabledBiomes);
@@ -62,6 +67,7 @@ public final class WorldScaleSettingsState extends SavedData {
         this.strataVersion = strataVersion;
         this.continentSizeId = continentSize;
         this.continentSize = ContinentSize.byId(continentSize);
+        this.calendarOffsetDays = calendarOffsetDays;
     }
 
     /**
@@ -69,7 +75,7 @@ public final class WorldScaleSettingsState extends SavedData {
      */
     public static WorldScaleSettingsState createDefault() {
         return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false, List.of(), true, WorldTerrain.BILINEAR,
-                WorldDecor.CLASSIC, WorldStrata.CLASSIC, ContinentSize.DEFAULT.id);
+                WorldDecor.CLASSIC, WorldStrata.CLASSIC, ContinentSize.DEFAULT.id, 0L);
     }
 
     /**
@@ -180,6 +186,17 @@ public final class WorldScaleSettingsState extends SavedData {
     public void setContinentSize(ContinentSize size) {
         this.continentSize = size;
         this.continentSizeId = size.id;
+        setDirty();
+    }
+
+    /** Days the calendar is ahead of the clock's day count (0: day 0 of the clock is 1 January, Year 1). */
+    public long getCalendarOffsetDays() {
+        return calendarOffsetDays;
+    }
+
+    /** Stores this world's calendar offset and marks the state dirty. */
+    public void setCalendarOffsetDays(long days) {
+        this.calendarOffsetDays = days;
         setDirty();
     }
 }

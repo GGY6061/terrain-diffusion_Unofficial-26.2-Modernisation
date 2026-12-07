@@ -59,6 +59,9 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         ClientWeather.setClientThread(Thread.currentThread());
         ClientPlayNetworking.registerGlobalReceiver(WeatherPayload.TYPE, (payload, context) -> ClientWeather.receive(payload));
         WeatherClientNet.init();
+        // the world's calendar offset (start month, /td-date): the calendar, sun and seasons follow it
+        ClientPlayNetworking.registerGlobalReceiver(com.github.xandergos.terraindiffusionmc.weather.CalendarPayload.TYPE,
+                (payload, context) -> com.github.xandergos.terraindiffusionmc.weather.Season.setOffsetDays(payload.offsetDays()));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level != null && !client.isPaused()) ClientWeather.tick(client.level.getOverworldClockTime());
             WindSoundHandler.tick(client);   // the wind heard where the player stands
@@ -66,6 +69,8 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientWeather.reset();
             WindSoundHandler.reset();
+            // a remote server's calendar is not the next one's; the integrated server resets its own when it stops
+            if (!client.hasSingleplayerServer()) com.github.xandergos.terraindiffusionmc.weather.Season.setOffsetDays(0L);
         });
         // the weather to shader packs (Iris, Distant Horizons, Photon)
         WeatherShaderBridge.init();

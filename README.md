@@ -142,7 +142,7 @@ an NVIDIA GPU on Windows and prefer CUDA (it may be faster). Jars are named
    Old config files have `inference.offload_models=true`, which can make the DirectML build fail.
 5. Launch Minecraft online at least once, so the models (about 2.3 GB) can be downloaded.
 6. Create a world and choose the **Terrain Diffusion** world type. Click **Customize** to open **Terrain Settings**
-   (world scale, rivers, continent size, azonal biomes; see [World creation options](#world-creation-options)).
+   (world scale, rivers, continent size, start month, azonal biomes; see [World creation options](#world-creation-options)).
 7. The mod looks for a land spawn near the world origin. If the area around (0, 0) is all ocean this can take a moment.
    Use `/td-explore` to scout the world.
 
@@ -337,6 +337,7 @@ use other settings there, create the world in singleplayer and copy it to the se
 | **World Scale** (1-8) | Metres per block = 30 / scale; the screen shows the resulting metres per block, sea level and height range | 2 |
 | **Rivers & lakes** *(fork)* | Off: no rivers, river water or current, no lakes and no riverside forest strips; only the sea | On |
 | **Continents** *(fork)* | How large the land masses are: Archipelago (smaller islands and land masses), Default (the original Terrain Diffusion terrain), Continental (larger land, broader climate zones), Supercontinent (very large land, very broad climate zones) or Earth (about 29% land in separate continents 5,000-10,000 km across, with open ocean between them and only the odd pair joined by an isthmus) | Default |
+| **Start month** *(fork)* | The month of the world's first day, so a world can start in summer. Seasons (temperature, rain, snow) follow the calendar. Unlike the other options it can be changed later with `/td-date month` | January |
 | **Azonal & geological biomes** *(fork)*, one switch each (listed below) | Off: land that would get that biome gets the surrounding climate biome instead (also in the explorer) | All on |
 
 The azonal and geological biomes with a switch: Geothermal Fields, Basalt/Ash Plains, Lava Tubes, Riparian Forest,
@@ -384,6 +385,7 @@ Key binds (unbound by default): **Show/hide weather display**, **Open Terrain Di
 |---|---|
 | `/td-explore` | Prints a link to the terrain explorer in your browser |
 | `/td-weather` *(fork)* | Reports the weather where it is run: date, temperature (and how far from the annual mean, with the season's part), humidity, chance of rain and thunder, cloud cover, local wind speed, direction and gustiness, and the regional wind. Works only in a Terrain Diffusion overworld with `weather.regional=true` |
+| `/td-date` *(fork)* | Shows today's date. `/td-date month <january..december>` makes today the 1st of that month, `/td-date set <day> <month>` makes today that date (same year; operators only). Only the calendar moves: the time of day and the vanilla clock (and so local difficulty) stay as they are. Saved with the world |
 | `/weather ...` | Vanilla command; overrides the regional weather everywhere for its duration |
 
 ### Configuration file

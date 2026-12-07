@@ -92,6 +92,11 @@ public class TerrainDiffusionMc implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(WeatherGridRequest.TYPE, WeatherGridRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(WeatherGridRequest.TYPE,
                 (payload, context) -> WeatherGridService.request(context.player(), payload.radiusBlocks()));
+        // the world's calendar (start month, /td-date) to each player as they join
+        PayloadTypeRegistry.clientboundPlay().register(com.github.xandergos.terraindiffusionmc.weather.CalendarPayload.TYPE,
+                com.github.xandergos.terraindiffusionmc.weather.CalendarPayload.CODEC);
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                com.github.xandergos.terraindiffusionmc.world.WorldCalendar.sendTo(handler.getPlayer()));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> WeatherGridService.forget(handler.getPlayer().getUUID()));
         WeatherSounds.register();
 
@@ -123,6 +128,7 @@ public class TerrainDiffusionMc implements ModInitializer {
         {
                 dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore));
                 dispatcher.register(literal("td-weather").executes(TerrainDiffusionMc::executeWeather));
+                com.github.xandergos.terraindiffusionmc.world.WorldCalendar.registerCommands(dispatcher);
         });
         com.github.xandergos.terraindiffusionmc.weather.WeatherBootstrap.init();
     }
