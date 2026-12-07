@@ -1578,7 +1578,9 @@ public final class RiverRouter {
         /**
          * Terrain version 3: lays the polylines on the finished ground (valley floors, levels a
          * little below the ground), smooths their bends and makes their reaches, with deltas.
-         * Tributaries end on the stream they join once that stream's levels are settled.
+         * Tributaries end on the stream they join once that stream's levels are settled. Since
+         * terrain version 4 a tributary ends where it first reaches its river, and the river is
+         * lowered there if it would stand above the tributary's mouth ({@link Poly#lowerFor}).
          */
         void layOnGround(List<Poly> polys, List<Lake> lakes, List<Reach> out) {
             for (Poly p : polys) p.bendIn();
@@ -1589,6 +1591,14 @@ public final class RiverRouter {
                 for (Poly p : polys) if (p.joins >= 0) p.endAtRiver(polys.get(p.joins));
             }
             for (Poly p : polys) p.groundLevels(lakes);
+            if (WorldTerrain.riverHierarchy()) {
+                // tributaries before the rivers they join (a river comes before its tributaries),
+                // so a river lowered for its tributary lowers the river it joins in turn
+                for (int i = polys.size() - 1; i >= 0; i--) {
+                    Poly p = polys.get(i);
+                    if (p.joins >= 0) polys.get(p.joins).lowerFor(p, lakes);
+                }
+            }
             for (Poly p : polys) {
                 if (p.joins < 0) continue;
                 p.snapTo(polys.get(p.joins));
@@ -2149,6 +2159,52 @@ public final class RiverRouter {
                     interiorEnd = Math.min(interiorEnd, k);
                     return;
                 }
+            }
+
+            /**
+             * Terrain version 4: lowers this river where tributary t ends on it to no higher than
+             * t's level there, so no tributary meets its river below the river's surface (a wall
+             * of water at its mouth). {@link #endAtRiver} ends t where it first reaches the river,
+             * which may be above a steep stretch or a fall that the router's meeting point lay
+             * below. The river is lowered from a little above t's mouth (t's half width and 15 m)
+             * on down to where it falls to that level anyway, so its fall moves up to the
+             * confluence. It is never lowered below a lake on its way or below the crossing it
+             * leaves the cell by (which the cell beside works out alike); there t may still meet it
+             * below its surface.
+             */
+            void lowerFor(Poly t, List<Lake> lakes) {
+                float er = t.r[t.n - 1], ec = t.c[t.n - 1], level = t.lv[t.n - 1];
+                float[] along = new float[n];
+                for (int k = 1; k < n; k++) along[k] = along[k - 1] + (float) Math.hypot(r[k] - r[k - 1], c[k] - c[k - 1]);
+                // where t ends on this river: the nearest point of its centre line (samples along it)
+                float best = Float.MAX_VALUE, at = 0f;
+                for (int k = 0; k + 1 < n; k++) {
+                    float ar = r[k], ac = c[k], dr = r[k + 1] - ar, dc = c[k + 1] - ac;
+                    float l2 = dr * dr + dc * dc;
+                    float u = l2 > 0f ? Math.max(0f, Math.min(1f, ((er - ar) * dr + (ec - ac) * dc) / l2)) : 0f;
+                    float pr = ar + u * dr - er, pc = ac + u * dc - ec;
+                    float d = pr * pr + pc * pc;
+                    if (d < best) {
+                        best = d;
+                        at = along[k] + u * (along[k + 1] - along[k]);
+                    }
+                }
+                // from the last vertex at or above the mouth's upstream edge, so the river beside
+                // all of the mouth stands no higher than t
+                float above = at - (halfWidthM(t.q[t.n - 1]) + 15f) / SAMPLE_M;
+                int from = interiorStart;
+                while (from + 1 < n && along[from + 1] <= above) from++;
+                // not below a lake on its way nor the crossing it leaves by
+                float low = level;
+                for (int k = from; k < n && lv[k] > low; k++) {
+                    if (fix[k]) {
+                        low = lv[k];
+                        break;
+                    }
+                    float ii = ni(k), jj = nj(k);
+                    for (Lake lk : lakes) if (lk.level > low && lk.covers(ii, jj)) low = lk.level;
+                }
+                for (int k = from; k < n; k++) lv[k] = Math.min(lv[k], low);
             }
 
             // ---------------- terrain version 3: on the finished ground ----------------
