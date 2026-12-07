@@ -681,6 +681,11 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, vec4 pf, vec3 pg, 
         // searched (1.3 R, el times along sdir)
         float R0 = min(mix(radii.x, radii.y, lo.z * lo.z) * s * sqrt(member) * grow, 0.56 * s / el);
         float R = min(R0 * (1.0 + spread), 0.56 * s / el);
+        // where the point is: metres from the middle, the cloud stretched along sdir, its sides
+        // bulging out and drawing in (and out of its reach at its largest: nothing more to work out)
+        float along = dot(d, wr);
+        vec2 dm = (d - wr * (along * (1.0 - 1.0 / el))) * (s / bulge);
+        if (dot(dm, dm) > 1.69 * R * R) continue;
         // its height: from the depth convection reaches, no taller than its width and build allow
         // (only big clouds tower; storms are as tall as the air lets them); and no wider than
         // about 2.7 times its height (1.3 R: a shallow layer makes more, smaller clouds, not broad
@@ -703,10 +708,6 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, vec4 pf, vec3 pg, 
         if (z > top + min(0.25 * R, 0.3 * top)) continue;
         // (a wide one is a mound of domes, not one flat lens)
         float wide_k = smoothstep(0.9, 1.3, R / top);
-        // where the point is: metres from the middle, the cloud stretched along sdir, its sides
-        // bulging out and drawing in
-        float along = dot(d, wr);
-        vec2 dm = (d - wr * (along * (1.0 - 1.0 / el))) * (s / bulge);
         if (dot(dm, dm) > 1.69 * R * R) continue;
         // how tall it is for its width: 0 a squat heap .. 1 a tower
         float tower_k = smoothstep(0.55, 1.3, top / (1.6 * R));
