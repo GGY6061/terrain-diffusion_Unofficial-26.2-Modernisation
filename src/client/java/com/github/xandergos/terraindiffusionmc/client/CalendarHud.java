@@ -19,12 +19,26 @@ import com.github.xandergos.terraindiffusionmc.weather.Season;
  */
 public final class CalendarHud implements HudElement {
     private static final int PAD = 2, WHITE = 0xFFFFFFFF;
+    /** How long the calendar waits for a remote server's offset (a server without the mod never sends one). */
+    private static final long OFFSET_WAIT_MS = 3000;
+    /** 0 once the offset is known; otherwise when the wait for it began. */
+    private static volatile long awaitingSince;
+
+    /** On joining a remote server: hide the calendar until its offset arrives (or the wait runs out). */
+    static void awaitOffset() { awaitingSince = Math.max(1L, System.currentTimeMillis()); }
+    /** The server's calendar offset has been received (or is shared with the integrated server). */
+    static void markOffsetKnown() { awaitingSince = 0L; }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (!ClientSettings.calendar() || level == null || mc.player == null || mc.gui.hud.isHidden()) return;
+        long since = awaitingSince;
+        if (since != 0L) {   // not 1 January for a moment on a world that starts in July
+            if (System.currentTimeMillis() - since < OFFSET_WAIT_MS) return;
+            awaitingSince = 0L;
+        }
         String text = Season.format(Season.dayIndex(level.getOverworldClockTime()));
 
         Font font = mc.font;

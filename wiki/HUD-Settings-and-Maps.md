@@ -58,14 +58,22 @@ Beaufort numbers start at these speeds (m/s): 1 at 0.5, 2 at 1.5, 3 at 3.3, 4 at
 
 A small date in a top corner, for example **14 Mar, Year 1**.
 
-- Day 0 of the world is **1 January of Year 1**. Every game day counts, sleeping through the night included.
+- Day 0 of the world is the **1st of its start month, Year 1**. The start month is chosen on the world-creation screen (**Terrain Settings**, **Start month**, January by default). Worlds made before the option, and new worlds on a dedicated server, start in January. Every game day counts, sleeping through the night included.
 - A year has **365 days**, months have their usual lengths, and there are no leap years.
 - The date changes at 06:00 on the game clock (every 24,000 ticks of the overworld clock).
 - It is shown in **every world**, whatever the world type, unless switched off. It is hidden with F1.
 - It sits top left (default) or top right. When the weather display is in the same top corner, the calendar goes just below it.
 - It uses the weather display's **Size** and **Backdrop** settings too.
 
-The calendar only counts days: on this branch the seasons do not change the weather (see [[Weather and Climate]]).
+### Changing the date: `/td-date`
+
+- `/td-date` shows today's date (anyone can use it).
+- `/td-date month <month>` makes today the 1st of that month; `/td-date set <day> <month>` makes today that date. Operators only (permission level 2).
+- Months are written `january`..`december`, `jan`..`dec` or `1`..`12`; full names tab-complete. A day past the end of the month (31 April) is refused.
+- The date stays in the **current year**, so an earlier month moves the calendar **back** (in December, `/td-date month january` goes back 334 days to 1 January of the same year). The command says how many days the date moved. Going back can put the world's first day before 1 January of Year 1; that only shows if the vanilla clock is later set back past it with `/time set`, as **Year 0** (or earlier).
+- Only the calendar moves. The time of day and the vanilla world clock stay as they are, so local difficulty and other vanilla day counts are not affected. The new date is saved with the world and sent to every player; the seasons follow it.
+
+The seasons (temperature, rain, snow) follow this calendar, so the start month and `/td-date` change them too (see [[Weather and Climate]]).
 
 ## The settings screen
 

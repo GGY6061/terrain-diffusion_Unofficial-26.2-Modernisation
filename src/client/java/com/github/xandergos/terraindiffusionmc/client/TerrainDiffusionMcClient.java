@@ -61,7 +61,21 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         WeatherClientNet.init();
         // the world's calendar offset (start month, /td-date): the calendar, sun and seasons follow it
         ClientPlayNetworking.registerGlobalReceiver(com.github.xandergos.terraindiffusionmc.weather.CalendarPayload.TYPE,
-                (payload, context) -> com.github.xandergos.terraindiffusionmc.weather.Season.setOffsetDays(payload.offsetDays()));
+                (payload, context) -> {
+                    com.github.xandergos.terraindiffusionmc.weather.Season.setOffsetDays(payload.offsetDays());
+                    CalendarHud.markOffsetKnown();
+                });
+        // a remote server's calendar starts from 0 until its offset arrives (the HUD waits for it); with the
+        // integrated server the offset is already set (one JVM), and nothing here touches it while that server
+        // stops: it resets its own at SERVER_STOPPED
+        ClientPlayConnectionEvents.INIT.register((handler, client) -> {
+            if (client.hasSingleplayerServer()) {
+                CalendarHud.markOffsetKnown();
+            } else {
+                com.github.xandergos.terraindiffusionmc.weather.Season.setOffsetDays(0L);
+                CalendarHud.awaitOffset();
+            }
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level != null && !client.isPaused()) ClientWeather.tick(client.level.getOverworldClockTime());
             WindSoundHandler.tick(client);   // the wind heard where the player stands
@@ -69,8 +83,6 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientWeather.reset();
             WindSoundHandler.reset();
-            // a remote server's calendar is not the next one's; the integrated server resets its own when it stops
-            if (!client.hasSingleplayerServer()) com.github.xandergos.terraindiffusionmc.weather.Season.setOffsetDays(0L);
         });
         // the weather to shader packs (Iris, Distant Horizons, Photon)
         WeatherShaderBridge.init();

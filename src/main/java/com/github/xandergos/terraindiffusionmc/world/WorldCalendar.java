@@ -94,17 +94,25 @@ public final class WorldCalendar {
     /**
      * Moves the calendar so that today becomes day {@code dayOfMonth} of {@code month} in the current year; the clock
      * and the time of day stay as they are. Saved with the world and sent to all players.
+     *
+     * <p>Always the current year, so an earlier month moves the date back. The offset can then be negative (the clock's
+     * first day falls before 1 January of Year 1); only a later vanilla {@code /time set} back past that point shows
+     * it, as Year 0 or earlier. Accepted: moving the date into the next year instead would make the command behave
+     * differently by world, and the seasons do not mind.
+     *
+     * @return how many days the calendar moved (negative: back)
      */
-    public static void setDate(MinecraftServer server, int month, int dayOfMonth) {
+    public static long setDate(MinecraftServer server, int month, int dayOfMonth) {
         ServerLevel overworld = server.overworld();
         WorldScaleSettingsState state = overworld.getDataStorage().computeIfAbsent(WorldScaleSettingsState.TYPE);
         long clock = overworld.getOverworldClockTime();
-        long offset = Season.offsetForDate(clock, state.getCalendarOffsetDays(),
-                Season.monthStartDoy(month) + dayOfMonth - 1);
+        long before = state.getCalendarOffsetDays();
+        long offset = Season.offsetForDate(clock, before, Season.monthStartDoy(month) + dayOfMonth - 1);
         state.setCalendarOffsetDays(offset);
         apply(offset);
         sendToAll(server);
         LOGGER.info("Terrain Diffusion: calendar set to {} (offset {} days)", Season.format(Season.dayIndex(clock)), offset);
+        return offset - before;
     }
 
     // ---- /td-date ----
@@ -114,7 +122,8 @@ public final class WorldCalendar {
 
     /**
      * {@code /td-date}: today's date. {@code /td-date month <month>}: today becomes the 1st of that month.
-     * {@code /td-date set <day> <month>}: today becomes that date. Both keep the year and the time of day (level 2).
+     * {@code /td-date set <day> <month>}: today becomes that date. Both keep the year (so an earlier month moves the date
+     * back) and the time of day (level 2).
      */
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(literal("td-date")
@@ -149,10 +158,13 @@ public final class WorldCalendar {
                     + Season.monthName(month).substring(1) + " has " + Season.monthLength(month) + " days"));
             return 0;
         }
-        setDate(src.getServer(), month, day);
+        long moved = setDate(src.getServer(), month, day);
         String date = today(src);
-        src.sendSuccess(() -> Component.literal("The date is now " + date
-                + " (the time of day and the world clock are unchanged)"), true);
+        String how = moved == 0 ? "unchanged"
+                : moved > 0 ? "moved forward " + moved + (moved == 1 ? " day" : " days")
+                : "moved back " + (-moved) + (moved == -1 ? " day" : " days");
+        src.sendSuccess(() -> Component.literal("The date is now " + date + " (" + how
+                + "; the time of day and the world clock are unchanged)"), true);
         return 1;
     }
 }

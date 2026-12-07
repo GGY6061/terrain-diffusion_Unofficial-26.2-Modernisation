@@ -88,7 +88,7 @@
   "terrain-diffusion-mc.settings.page.map": "Map (JourneyMap)...",
   "terrain-diffusion-mc.settings.page.map.tooltip": "The weather on the JourneyMap map: temperature or precipitation in colour, and the wind.",
   "terrain-diffusion-mc.settings.calendar": "Calendar",
-  "terrain-diffusion-mc.settings.calendar.tooltip": "Day, month and year of the world (the first day is 1 January of Year 1; a year has 365 game days). Below the weather display when both are in the same corner. Hidden with F1.",
+  "terrain-diffusion-mc.settings.calendar.tooltip": "Day, month and year of the world (the world's first day is the 1st of its start month, Year 1, chosen when the world is created and changed with /td-date; a year has 365 game days). Below the weather display when both are in the same corner. Hidden with F1.",
   "terrain-diffusion-mc.settings.calendar_position": "Position",
   "terrain-diffusion-mc.settings.section.clouds": "Clouds",
   "terrain-diffusion-mc.settings.section.packs": "Packs",
