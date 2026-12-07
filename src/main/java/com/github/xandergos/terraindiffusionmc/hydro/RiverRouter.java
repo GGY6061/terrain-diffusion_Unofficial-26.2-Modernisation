@@ -2674,7 +2674,10 @@ public final class RiverRouter {
             /**
              * Terrain version 4: a tributary ending on a stretch of its river that was cut out
              * where the river runs through standing water goes on along that river's way into the
-             * water, rather than ending where the river no longer is.
+             * water, rather than ending where the river no longer is. A tributary joining a river
+             * that ended in the water below where that river's way last meets it (on the lower
+             * course left out after the river ended) goes on along that lower course to its end
+             * instead, where the river joined its own river.
              */
             private void followIntoWater(Poly o) {
                 WaterCut oc = o.cut;
@@ -2697,12 +2700,15 @@ public final class RiverRouter {
                 if (b == 0) return;
                 int m = seg + 1;
                 while (m < oc.n - 1 && oc.body[m] != b) m++;
+                // (joining below the last vertex meeting the water, the scan runs on to the river's
+                // end, which does not meet it: no point into the water was found there to run on to)
+                boolean meets = oc.body[m] == b;
                 float l = lv[n - 1], qq = q[n - 1];
                 for (int k = seg + 1; k <= m; k++) {
                     l = Math.min(l, oc.lv[k]);
                     add(oc.r[k], oc.c[k], l, qq, false);
                 }
-                if (!oc.wet[m]) add(oc.wi[m] / LC - grid.ci * CL, oc.wj[m] / LC - grid.cj * CL, l, qq, false);
+                if (meets && !oc.wet[m]) add(oc.wi[m] / LC - grid.ci * CL, oc.wj[m] / LC - grid.cj * CL, l, qq, false);
                 interiorEnd = n - 1;
             }
 
