@@ -20,6 +20,9 @@ What Terrain Diffusion (unofficial 26.2 modernisation) needs, which other mods i
 | **Fabric Loader** | 0.19.3 or newer |
 | **Fabric API** | 0.152.2+26.2 or newer for 26.2, **required** |
 | **Java** | **25** or newer (Minecraft 26.x requires it) |
+| RAM | about 2.5 GB for the models on top of Minecraft's usual needs |
+| VRAM | about 1.5 to 2.5 GB on GPU builds (see `inference.offload_models` on [[HUD Settings and Maps]]) |
+| Disk / network | the models (about 2.3 GB) are downloaded on the first launch, so start the game online at least once |
 
 The builds of the official mod (for Minecraft 1.21.x) do not run on 26.2, and this fork does not run on 1.21.x.
 
@@ -56,6 +59,7 @@ Many things that usually take a separate mod each come with this fork:
 | Shader weather | Photon's sky drawing the local weather and its clouds (patched automatically) | [[Shaders and Photon]] |
 | Map weather overlay | Temperature, rain/snow and wind layers on the JourneyMap map | [[HUD Settings and Maps]] |
 | Denser, natural forests | Tree density recalibrated per biome (closed forests have 80-93 % canopy) | [[Trees and Vegetation]] |
+| Ground clutter / decoration | Pebbles, rocks, boulders, sticks, pinecones, shells, driftwood and bones on the ground and on river beds (new chunks only) | [[Ground Decorations]] |
 
 If you already use a mod for one of these, expect the two to overlap or disagree (two weather HUDs, two weather systems, two sets of wind sounds). The mod's own versions can each be switched off: the weather display, calendar and wind sounds in the settings screen, regional weather with `weather.regional=false` in `config/terrain-diffusion-mc.properties`, ground decorations with `worldgen.ground_decorations=false`, and rivers and the azonal biomes when creating the world.
 
