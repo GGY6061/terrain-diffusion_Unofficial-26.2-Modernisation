@@ -159,6 +159,12 @@ public final class ClientWeather {
      * and from the wet film into the soil below (so wet ground dries even on a still, humid night).
      */
     private static final float SOAK_MM_H = 1.0f, FILM_SOAK_MM_H = 0.15f;
+    /**
+     * Shown rain level ({@link #shownRain}) from which rain wets the ground: the rain is drawn with
+     * this much opacity and more, below it hardly at all (0.1 of the level is a rain level of
+     * about 0.24, against the threshold of rain {@link #VISIBLE}).
+     */
+    private static final float WET_SHOWN = 0.1f;
 
     /**
      * Steps the water on the ground by one tick: rain (as mm per game hour, 8·rain² as in
@@ -178,7 +184,10 @@ public final class ClientWeather {
         }
         float h = HOURS_PER_TICK;
         boolean snow = legacyPrecipType() == Thermo.SNOW;
-        float r = raining() && !snow ? rain : 0f;
+        // only rain that can be seen wets the ground: the first tenth of the shown rain level (just
+        // above the threshold of rain, at the tail of a shower or under an overcast's drizzle) is
+        // drawn too faintly to see, and there the ground dries as after the rain
+        float r = shown(rain) >= WET_SHOWN && !snow ? rain : 0f;
         if (r > 0f) {
             float mmH = 8f * r * r;
             // even a drizzle wets surfaces within a few game minutes; what they do not hold runs into the hollows
