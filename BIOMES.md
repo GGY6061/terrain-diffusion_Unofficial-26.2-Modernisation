@@ -293,7 +293,7 @@ Four Java features in `worldgen/` cover what vanilla features can't do:
 | Feature | Used for |
 |---|---|
 | `terrain-diffusion-mc:surface_pools` | Bog pools, marsh open water, flood sheets, thermokarst ponds, hot springs, brine sheets and tidal or backwater creeks (`ridged`). It only places water where the blocks around and below are solid, so pools never leak. |
-| `terrain-diffusion-mc:dunes` | Transverse dunes with a long windward slope, a steep slip face, sinuous crests and slowly drifting wind direction. They fade out at the biome edge. An optional `top` block caps them, as in the grass-stabilised sandhills. |
+| `terrain-diffusion-mc:dunes` | Transverse dunes with a long windward slope, a steeper slip face, sinuous crests and a crest direction that wanders slowly across the world. They fade out at the biome edge and towards the sea, rivers and lakes. An optional `top` block caps them, as in the grass-stabilised sandhills; an optional `lakes` (threshold and scale of the biome's `surface_pools`) keeps them clear of its interdune pools. |
 | `terrain-diffusion-mc:channels` | `slot_canyon`: narrow, deep, swaying slots with banded sandstone walls. `lava_tube`: buried basalt tubes with skylight collapses and rare lava. |
 | `terrain-diffusion-mc:ice_shelf` | A floating shelf with a sheer front, snow cover, crevasses and blue basal ice. |
 

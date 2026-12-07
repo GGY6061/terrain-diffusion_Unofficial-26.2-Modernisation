@@ -545,7 +545,7 @@ def _(b):
 @veg("sandhills_prairie")
 def _(b):
     # grass-stabilised dunes with sand blowouts and interdunal lakes
-    dunes(b, "grass_dunes", 8, wavelength=72.0, block=SAND, coverage=0.7, top=GRASS)
+    dunes(b, "grass_dunes", 8, wavelength=72.0, block=SAND, coverage=0.7, top=GRASS, lakes=(0.62, 0.03))
     surface_pools(b, "interdune_lakes", 0.62, scale=0.03, bed=SAND)
     # on the live surface, so the grass also grows on the dunes heaped earlier in this step
     patch(b, "sand_bluestem", PLANT["tall_grass"], 6, tries=48, hm="WORLD_SURFACE")
