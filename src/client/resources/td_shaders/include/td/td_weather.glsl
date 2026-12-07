@@ -1746,6 +1746,10 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
     float hit_t = 0.0;
     float lit_od = -1.0, lit_occ = 0.0;     // the light of the last lit sample
     float occ_at = -1e9;                    // (and where its skylight occlusion was reckoned)
+    // (once little of what lies behind still shows, the rest of the cloud along the ray is taken
+    // to send what the last sample sent: the deep inside costs no more light marches)
+    vec3 last_s = vec3(0.0);
+    bool lit_any = false;
     float eye_m = td_alt(origin.y);
     int max_iter = min(steps * 3, 400);
     {
@@ -1753,7 +1757,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
         t += dither * max(c0, fine_min);
     }
     for (int i = 0; i < 400; i++) {
-        if (i >= max_iter || t >= t1 || r.transmittance < 0.01) break;
+        if (i >= max_iter || t >= t1 || r.transmittance < 0.035) break;
         float coarse = max(2.0 * sqrt(span_t * max(t - t0, fine_min)) / float(steps), fine_min);
         float fine_dt = min(coarse, max(t * 0.0075, 1.6 * fine_min));
         float ta = t;
@@ -1936,6 +1940,12 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
 
         r.ambient += r.transmittance * (1.0 - step_t) * sky_t * TD_ISO;
         td_add(r, weight, weighted, s * (1.0 - step_t), step_t, ta);
+        last_s = s;
+        lit_any = true;
+    }
+    if (lit_any && r.transmittance < 0.035) {
+        r.scattering += r.transmittance * last_s;
+        r.transmittance = 0.0;
     }
     // layers the main march did not reach (it ended, or saw them first behind everything)
     if (!mid_done && !high_done && th < m0) {
