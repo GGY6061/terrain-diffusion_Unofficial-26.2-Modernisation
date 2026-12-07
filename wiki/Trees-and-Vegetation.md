@@ -341,7 +341,7 @@ Monterey cypress: a wind-sculpted flat top.
 Wind-flattened dwarf conifer mats.
 
 - **Blocks:** spruce log trunk, spruce leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 2
 - **Grows in** (attempts per chunk): Subalpine Forest (1); Alpine Tundra (0.22)
 
@@ -820,7 +820,7 @@ Carandá / buriti fan palm (old worlds; see [Palms and cypresses](#palms-and-cyp
 - **Blocks:** jungle log trunk, jungle leaves
 - **Trunk:** straight, 1 block thick, 8-13 blocks
 - **Crown:** flat-topped crown, radius 2
-- **Grows in** (attempts per chunk): Desert Palm Oasis (4); Palm Grassland (Palmares) (3); Flooded Savanna (Pantanal) (2.4); Deepwater Swamp (1, new worlds); Bottomland Hardwood Forest (1, new worlds); Murundu Mound Savanna (0.5); Flooded Grassland (Pampas) (0.05)
+- **Grows in** (attempts per chunk): Desert Palm Oasis (4); Palm Grassland (Palmares) (3); Flooded Savanna (Pantanal) (2.4); Deepwater Swamp (1, cabbage palms); Bottomland Hardwood Forest (1, cabbage palms); Murundu Mound Savanna (0.5); Flooded Grassland (Pampas) (0.05)
 
 #### Nipa palm
 
@@ -847,7 +847,7 @@ Scrub oak.
 Chamise.
 
 - **Blocks:** dark oak log trunk, dark oak leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 1
 - **Grows in** (attempts per chunk): Interior (Chamise) Chaparral (11); Coastal Sage Scrub (2.7); Desert Chaparral (2); Mediterranean Woodland (Maquis) (1.2); Joshua Tree Woodland (1.2); Montane Chaparral (1)
 
@@ -865,7 +865,7 @@ Manzanita, with red bark (stripped mangrove log).
 Ceanothus, with flowering azalea leaves.
 
 - **Blocks:** oak log trunk, flowering azalea leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 2
 - **Grows in** (attempts per chunk): Maritime Chaparral (3.5); Interior (Chamise) Chaparral (2.8); Montane Chaparral (2); Kwongan Sandplain Heath (1.7); Montane Conifer Forest (0.5); Blue Oak Woodland (0.25)
 
@@ -874,7 +874,7 @@ Ceanothus, with flowering azalea leaves.
 Protea (also used for banksias, renosterbos and wattles).
 
 - **Blocks:** oak log trunk, oak leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 1
 - **Grows in** (attempts per chunk): Fynbos (10); Kwongan Sandplain Heath (8.6); Eucalypt Forest (2.1, understory); Renosterveld (1.5); Grassy Gum Woodland (1); Montane Savanna (0.25)
 
@@ -892,7 +892,7 @@ Thorn shrub.
 Jungle shrub.
 
 - **Blocks:** jungle log trunk, jungle leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 2
 - **Grows in** (attempts per chunk): Tropical Moist Forest (True Jungle) (5.6, understory); Tropical Dry (Monsoon) Forest (2, understory); Kerangas (Heath Forest) (2, understory); Wooded Savanna (0.5)
 
@@ -928,7 +928,7 @@ Hazel, a multi-stemmed understory shrub (also serviceberry).
 Willow shrub.
 
 - **Blocks:** oak log trunk, oak leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 1
 - **Grows in** (attempts per chunk): Low Arctic Tundra (Shrub Tundra) (6); Riparian Forest (3); Avalanche Track (3); Alder Carr (2); Forest-Tundra (Ecotone) (1.2); Silver Birch Forest (0.75, understory); Quaking Aspen Grove (0.75, understory); Aspen Parkland (0.67); Fen (0.6); Lichen Woodland (Open Taiga) (0.5); Tussock Sedge Meadow (0.5); Tussock Tundra (0.5); Wet Meadow (0.38); Prairie Potholes (0.14); Freshwater Marsh (0.13); High Arctic Tundra (0.1); Reed Bed (0.1)
 
@@ -937,7 +937,7 @@ Willow shrub.
 Dwarf birch.
 
 - **Blocks:** birch log trunk, birch leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 1
 - **Grows in** (attempts per chunk): Low Arctic Tundra (Shrub Tundra) (8); Palsa Mire (2); Forest-Tundra (Ecotone) (1.8); Black Spruce Muskeg (1.5); Lichen Woodland (Open Taiga) (1); Avalanche Track (1); Tussock Tundra (1)
 
@@ -946,7 +946,7 @@ Dwarf birch.
 Juniper shrub (also gorse on sea cliffs).
 
 - **Blocks:** spruce log trunk, spruce leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 1
 - **Grows in** (attempts per chunk): Juniper Sand Heath (1.1); Larch-Stone Pine Forest (0.83, understory); Cold Steppe (0.17); Heathland / Moorland (0.17); Alpine Tundra (0.11); Sea Cliffs (0.1); White Chalk Cliffs (0.1)
 
@@ -955,7 +955,7 @@ Juniper shrub (also gorse on sea cliffs).
 Saw palmetto, a fan-leaved ground palm.
 
 - **Blocks:** jungle log trunk, jungle leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** flat-topped crown, radius 1
 - **Grows in** (attempts per chunk): Longleaf Pine Flatwoods (3, understory)
 
@@ -964,7 +964,7 @@ Saw palmetto, a fan-leaved ground palm.
 Sagebrush, silver-grey through the biome's foliage tint.
 
 - **Blocks:** oak log trunk, oak leaves
-- **Trunk:** straight, 1 block thick, 1 blocks
+- **Trunk:** straight, 1 block thick, 1 block
 - **Crown:** low bush, radius 1
 - **Grows in** (attempts per chunk): Shrub-Steppe (7.7); Coastal Sage Scrub (6.7); Renosterveld (4.5); Maritime Succulent Scrub (3); Basalt Scabland (3); Maritime Chaparral (2.3); Pinyon-Juniper Woodland (2); Sandhills Prairie (1.5); Mediterranean Woodland (Maquis) (0.6); Joshua Tree Woodland (0.6); Slot Canyons (0.5); Bristlecone Pine Woodland (0.5); Alluvial Fan (0.48); Cold Steppe (0.17)
 
@@ -987,13 +987,14 @@ out). They obey the same site rules as other trees (soil, no river channels, no 
 
 > **New worlds only.** These shapes belong to *decor version 1*, which is stored per world as `decor_version`.
 > Worlds created before it keep the old shapes listed in the catalogue above (coconut palm, date palm, fan palm,
-> bald cypress) in chunks generated later, and get none of the new placements (beach palms, riverside date palms,
-> Mediterranean cypresses, cabbage palms).
+> bald cypress) in chunks generated later, and get none of the new beach palms, riverside date palms or
+> Mediterranean cypresses. The cabbage palms of the Deepwater Swamp and Bottomland Hardwood Forest are fan palms,
+> so in older worlds they still appear there, in the old fan-palm shape.
 
 | Tree | Style | Blocks | Trunk height | Where |
 |---|---|---|---|---|
 | Coconut palm | coconut, leaning 2.5 | jungle log and jungle wood, jungle leaves, cocoa pods | 9-14 | Tropical Moist Forest (replaces the old coconut palm) |
-| Beach coconut palm | coconut, leaning 4 | jungle log and jungle wood, jungle leaves, cocoa pods | 8-13 | Sandy Beach and Coastal Dune Field, only within 48 blocks of a tropical biome (1.5 attempts per chunk) |
+| Beach coconut palm | coconut, leaning 4 | jungle log and jungle wood, jungle leaves, cocoa pods | 8-13 | Sandy Beach and Coastal Dune Field, only within about 48 blocks of a tropical biome: tropical rainforest, monsoon forest, mangrove forest, coral reef, tropical sea or one of their variants (1.5 attempts per chunk) |
 | Date palm | date, leaning 1 | jungle log and jungle wood, jungle leaves, cocoa pods | 6-10 | Desert Palm Oasis, Subtropical (Hot) Desert (replaces the old date palm) |
 | Riverside date palm | date, leaning 1 | jungle log and jungle wood, jungle leaves, cocoa pods | 6-10 | Subtropical (Hot) Desert, Coastal Desert, Hamada, Lomas: only within 5 blocks of water (3 attempts per chunk) |
 | Fan palm (cabbage palm, carandá) | fan, leaning 0.6 | jungle log and jungle wood, jungle leaves | 7-12 | Flooded Savanna, Palm Grassland, Desert Palm Oasis, Murundu Mound Savanna, Flooded Grassland; new: cabbage palms in Deepwater Swamp and Bottomland Hardwood Forest (1 attempt per chunk) |
@@ -1017,7 +1018,7 @@ sideways offset in blocks at the top).
 **Bald cypress.** A trunk flaring into a **buttressed base** of wood two blocks high (three in water 2 or more deep),
 2-5 **knees** standing 2-4 blocks from the trunk and rising one or two blocks out of the water or mud (none in water
 over 3 deep), a flat-topped open crown of 3-5 spreading limbs ending in pads of foliage, and pale hanging moss under
-the crown (12% of the lowest leaves, 1-3 blocks long). It may root in water up to 3 blocks deep; the
+the crown (from 12% of the leaves with open air beneath them, 1-3 blocks long). It may root in water up to 3 blocks deep; the
 trunk grows taller by the depth of the water.
 
 **Mediterranean (pencil) cypress.** A dense, narrow dark-green flame: one block wide at the foot and the tip, a plus
@@ -1225,7 +1226,7 @@ Every biome with flowers has its own mix. Shares are by weight within the mix.
 ## Tree density per biome
 
 Every tree and shrub placement of every biome, in attempts per chunk (see [Attempts, not trunks](#attempts-not-trunks)).
-Groups marked *new worlds only* are the palms and cypresses of decor version 1. Biomes not listed with trees have
+Groups marked *new worlds only* are the palms and cypresses of decor version 1 (worlds created before it do not get them). Biomes not listed with trees have
 none (ice, seas, beaches without palms, bare rock and most tundra).
 
 ### Mediterranean & Shrublands
@@ -1398,14 +1399,14 @@ none (ice, seas, beaches without palms, bare rock and most tundra).
 | Peat Bog | stunted | 1 per 2 chunks | [Stunted spruce](#stunted-spruce) 67%, [Twisted pine](#twisted-pine) 33% |
 | Freshwater Marsh | willows | 1 per 5 chunks | [Willow shrub](#willow-shrub) 67%, [Willow](#willow) 33% |
 | Deepwater Swamp | cypress (in water up to 3 deep) | 18 | [Bald cypress](#bald-cypress) 71%, [Willow](#willow) 14%, [Live oak](#live-oak) 14% |
-|  | cabbage palms (new worlds only) | 1 | [Fan palm](#fan-palm) |
+|  | cabbage palms (added with decor version 1; old fan-palm shape in older worlds) | 1 | [Fan palm](#fan-palm) |
 | Fen | carr | 1 | [Willow shrub](#willow-shrub) 60%, [Alder](#alder) 20%, [Birch](#birch) 20% |
 | Nipa Palm Swamp *(variant of Mangrove Forest)* | nipa (in water up to 3 deep) | 14 | [Nipa palm](#nipa-palm) 80%, [Mangrove (vanilla)](#mangroves) 20% |
 | String Bog (Aapa Mire) *(variant of Peat Bog)* | pines | 1 per 2 chunks | [Twisted pine](#twisted-pine) 50%, [Stunted spruce](#stunted-spruce) 50% |
 | Reed Bed *(variant of Freshwater Marsh)* | willows | 1 per 10 chunks | [Willow shrub](#willow-shrub) |
 | Bottomland Hardwood Forest *(variant of Deepwater Swamp)* | canopy | 22 | [Big oak](#big-oak) 33%, [Maple](#maple) 22%, [Live oak](#live-oak) 11%, [Cottonwood](#cottonwood) 11%, [Bald cypress](#bald-cypress) 11%, [Willow](#willow) 11% |
 |  | understory | 2 | [Laurel shrub](#laurel-shrub) 50%, [Hazel](#hazel) 50% |
-|  | cabbage palms (new worlds only) | 1 | [Fan palm](#fan-palm) |
+|  | cabbage palms (added with decor version 1; old fan-palm shape in older worlds) | 1 | [Fan palm](#fan-palm) |
 | Alder Carr *(variant of Fen)* | alders | 16 | [Alder](#alder) 67%, [Birch](#birch) 22%, [Willow](#willow) 11% |
 |  | willows | 2 | [Willow shrub](#willow-shrub) |
 

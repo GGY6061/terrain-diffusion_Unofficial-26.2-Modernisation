@@ -97,7 +97,7 @@ Each point goes through these steps in order. The first one that applies decides
 | 6. Timberline belt | Tw 10-12.5 °C | forest-tundra, subalpine belt, cold steppe |
 | 7. Open taiga | cool continental summers | Lichen Woodland |
 | 8. Zonal climate | aridity band, then temperature | everything else |
-| 9. Regional variant | patch noise + site bias | replaces the biome with its variant |
+| 9. Regional variant | variant noise + site bias (see [section 3](#3-regional-variants)) | replaces the biome with its variant |
 | 10. Clean-up | specks of 4 or fewer pixels | absorbed into the surrounding biome |
 
 ### Step 1: sea
@@ -151,7 +151,7 @@ Azonal biomes depend on the ground more than on the climate. Each has its own co
 | Inselbergs | a dome more than 70 m above its surroundings, slope > 0.22, T > 11 °C, A < 1.8, relief < 260 m, granite or sandstone province (or detail noise) |
 | Karst (Stone Forests) | limestone province, A > 1.1, T > 9 °C, Tw > 16 °C, below 2400 m, relief < 220 m, on rises or slopes |
 | Wetlands | flat low ground (see below) |
-| Riparian Forest (second rule) | deep valley bottoms in dry country: A 0.3-1.1, T > 4 °C, more than 25 m below the surroundings, slope < 0.08, relief > 35 m |
+| Riparian Forest (second rule) | deep valley bottoms in dry country: A 0.3-1.1, T > 4 °C, more than 25 m below the surroundings (and more than 4 m below the nearby ground), slope < 0.08, relief > 35 m |
 
 **Wetlands** form only on flat low ground: relief under 20 m, slope under 0.06, not raised above the surroundings, and Tw ≥ 10 °C. A wetness score must also be over 0.65. The score is
 
@@ -321,7 +321,7 @@ The "Favoured where" column of the [[Biome Catalogue]] gives the site each varia
 The **Azonal & geological** group has ten biomes that come from landforms rather than climate. Each can be switched off when you create a world:
 
 1. On the **World** tab, select the Terrain Diffusion world type and click **Customize** to open **Terrain Settings**.
-2. Untick any of: **Geothermal Fields, Basalt/Ash Plains, Lava Tubes, Riparian Forest, Alluvial Fan, Badlands, Slot Canyons, Karst, Salt Flats, Inselbergs**.
+2. Under **Azonal & geological biomes**, set any of these buttons to **Off**: **Geothermal Fields, Basalt / Ash Plains, Lava Tubes, Riparian Forest, Alluvial Fan, Badlands, Slot Canyons, Karst (Stone Forests), Salt Flats (Playa), Inselbergs (Monadnocks)**.
 
 All ten are on by default. The choice is saved in the world and cannot be changed later.
 

@@ -99,7 +99,7 @@ In **Mod Menu → Terrain Diffusion → Clouds & Shader Packs** (or with the set
 
 With a pack that reads the weather:
 
-- **Every cloud type** from the weather at every point: fair-weather cumulus, towering congestus and cumulonimbus with anvils and overshooting tops, stratocumulus, stratus and nimbostratus, altocumulus and altostratus, cirrus and cirrostratus, and lenticular (wave) clouds over mountains in strong wind. How each type forms is on [[Weather and Climate#clouds]].
+- **Every cloud type** from the weather at every point: fair-weather cumulus, towering congestus and cumulonimbus with anvils and overshooting tops, stratocumulus, stratus and nimbostratus, altocumulus and altostratus, cirrus and cirrostratus, and lenticular (wave) clouds over mountains in strong wind. How each type forms is on [Weather and Climate: Clouds](Weather-and-Climate#clouds).
 - **Organised cloud**: cloud streets, open cells and lee-wave bands from the weather simulation.
 - **Storm cells** with anvils spread downwind from the storm tops, **shelf clouds** along the gust front, **rain shafts** and virga.
 - **Light**: clouds are raymarched with light scattering (a bright rim when you look towards the sun, dark thick bases under deep cloud) and shade each other.
@@ -158,7 +158,7 @@ Each change is applied only if the exact spot it expects is found in Photon (onc
 | 7 | Sky light is dimmer under thick cloud and storms | `program/d0_sky_map.vsh` |
 | 8 | Photon's temperature, humidity and wind follow the weather where you stand | `include/weather/core.glsl` |
 | 9 | Plants and leaves sway with the wind speed plus gusts, in the terrain and shadow passes alike | `include/vertex/displacement.glsl` |
-| 10 | Clouds are drawn out to the edge of the drawn world (Photon's own limit is 20 km) | `include/sky/clouds/cumulus.glsl` |
+| 10 | Clouds are drawn out to the edge of the drawn world | `include/sky/clouds/cumulus.glsl` |
 | 11 | Photon's **cloud scale** and **sea level** default to the world's (metres per block, kept between 1 and 60; the world's sea level). Both remain options in Photon's menu. | `settings.glsl` |
 
 Change 8 in numbers: while the regional weather runs, Photon's temperature is `(°C + 5) / 40` (0 at -5 °C, 1 at 35 °C), its humidity the relative humidity where you stand, and its wind the mean wind speed divided by 14 m/s (full at 14 m/s and above).
@@ -175,7 +175,7 @@ In the patched Photon, puddles no longer follow Iris' wetness (which follows the
 - Only where the rain reaches: open to the sky and away from torches (Photon's own test); not on leaves.
 - Snow does not wet the ground; frozen puddles are not shown (they fade out between about +1 °C and -1 °C).
 
-How fast the ground dries in different weather is on [[Weather and Climate#wet-ground-and-puddles]].
+How fast the ground dries in different weather is on [Weather and Climate: Wet ground and puddles](Weather-and-Climate#wet-ground-and-puddles).
 
 ## Distant Horizons
 

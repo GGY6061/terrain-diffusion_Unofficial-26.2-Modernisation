@@ -173,9 +173,10 @@ of the chunk:
   under the middle of the chunk, from 2 to 26 blocks down, so stones match the cliffs nearby
 - otherwise, or where that gives nothing usable, the biome's own rock palette (the rock of its steep slopes)
 
-**Moss.** In wet forests a share of rocks and boulders on land (not pebbles, not under water) turn into mossy
-stones: 60% in the perhumid, boreal, Valdivian and cloud rainforests, 50% in the redwood rainforest, 40% in the
-tropical rainforest, down to 5% in eucalypt forest (column "Mossy").
+**Moss.** In wet forests and mires a share of rocks and boulders on dry ground (land, shores and river bars; not
+pebbles, not under water) turn into mossy stones: 60% in the perhumid, boreal, Valdivian and cloud rainforests,
+50% in the redwood rainforest, 40% in the tropical rainforest, 30% in fens and peat bogs, down to 5% in eucalypt
+forest (column "Mossy").
 
 **Sticks** take the woods of the biome's own trees, in proportion to how many of each the biome plants (woods
 under a tenth of the main one are left out). The bark decides the wood: eucalypts give birch sticks, redwoods and
