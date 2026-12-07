@@ -60,7 +60,8 @@
       "terrain-diffusion-mc:montane_conifer_forest/flowers"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:montane_conifer_forest/ground_decor"
     ]
   ],
   "has_precipitation": true,

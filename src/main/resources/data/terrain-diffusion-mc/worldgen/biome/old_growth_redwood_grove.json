@@ -60,7 +60,8 @@
       "terrain-diffusion-mc:old_growth_redwood_grove/mushrooms"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:old_growth_redwood_grove/ground_decor"
     ]
   ],
   "has_precipitation": true,

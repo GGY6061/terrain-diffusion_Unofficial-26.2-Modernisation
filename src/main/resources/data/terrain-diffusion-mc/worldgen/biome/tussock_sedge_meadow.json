@@ -58,7 +58,8 @@
       "terrain-diffusion-mc:tussock_sedge_meadow/willows"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:tussock_sedge_meadow/ground_decor"
     ]
   ],
   "has_precipitation": true,

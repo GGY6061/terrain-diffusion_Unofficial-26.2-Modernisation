@@ -59,7 +59,8 @@
       "terrain-diffusion-mc:black_spruce_muskeg/pitcher_plants"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:black_spruce_muskeg/ground_decor"
     ]
   ],
   "has_precipitation": true,

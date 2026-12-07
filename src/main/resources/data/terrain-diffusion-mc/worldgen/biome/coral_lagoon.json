@@ -69,7 +69,8 @@
       "terrain-diffusion-mc:coral_lagoon/turtle_grass"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:coral_lagoon/ground_decor"
     ]
   ],
   "has_precipitation": true,

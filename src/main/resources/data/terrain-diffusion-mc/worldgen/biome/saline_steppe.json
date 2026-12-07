@@ -51,7 +51,8 @@
       "terrain-diffusion-mc:saline_steppe/tamarisk"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:saline_steppe/ground_decor"
     ]
   ],
   "has_precipitation": true,

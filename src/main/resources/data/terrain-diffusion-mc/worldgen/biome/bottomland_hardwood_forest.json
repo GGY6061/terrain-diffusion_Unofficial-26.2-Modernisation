@@ -68,7 +68,8 @@
       "terrain-diffusion-mc:bottomland_hardwood_forest/mushrooms"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/ground_decor"
     ]
   ],
   "has_precipitation": true,

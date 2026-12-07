@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:subtropical_evergreen_forest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 4.7,
+    "pinecones": 0.293,
+    "moss": 0.3,
+    "rock_materials": [
+      "andesite",
+      "calcite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "oak",
+      "oak",
+      "oak"
+    ]
+  }
+}

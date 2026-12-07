@@ -170,6 +170,7 @@ BELOW_TRUNK = {"type": "minecraft:rule_based_state_provider", "rules": [
 # ---------------------------------------------------------------------------
 
 TREES: dict[str, str] = {}     # name -> placed feature id (with soil check)
+TREE_BLOCKS: dict[str, tuple[str, str]] = {}   # name -> (trunk block, leaf block), for ground decorations
 
 
 def tree(name, trunk, leaf, trunk_placer, foliage_placer, size=None, decorators=(), ignore_vines=True,
@@ -186,6 +187,7 @@ def tree(name, trunk, leaf, trunk_placer, foliage_placer, size=None, decorators=
     }
     if root_placer:
         cfg["root_placer"] = root_placer
+    TREE_BLOCKS[name] = (trunk["Name"], leaf["Name"])
     cf = REG.cf("tree/" + name, "tree", cfg)
     # without a soil check (mangroves rooting in water) a stem must at least never stand on a
     # crown or trunk, or a tree placed on a leaf-seeing heightmap grows out of another tree
@@ -448,6 +450,7 @@ class FeatureSink:
         self.id = bid
         self.sink = self
         self.steps: list[list[str]] = [[] for _ in range(11)]
+        self.tree_mix: list[tuple[str, float]] = []   # (tree name, expected attempts per chunk)
 
     def add(self, step: int, pid: str):
         self.steps[step].append(pid)
@@ -496,6 +499,10 @@ def trees(b: FeatureSink, label: str, entries, avg=None, noise=None, max_water=0
     (the bare ground, not updated during decoration) so understory shrubs, tree ferns and
     saplings grow beneath the canopy; they still need open air at the stem base."""
     feats = []
+    est = avg if avg is not None else (noise[1] + noise[2]) / 2.0
+    tot = float(sum(w for _, w in entries)) or 1.0
+    for name, w in entries:
+        b.sink.tree_mix.append((name, est * w / tot))
     for name, w in entries:
         pid = TREES.get(name, name)
         feats.append({"data": pid, "weight": int(w)})
@@ -513,6 +520,8 @@ def tree_clusters(b: FeatureSink, label: str, tree_name: str, avg, per_cluster=(
     The clump centre needs open ground (OCEAN_FLOOR), but its stems are positioned on the
     worldgen heightmap so they grow through each other's crowns instead of failing on them."""
     head = density(avg) if noise is None else [noise_threshold_count(*noise)]
+    est = avg if avg is not None else (noise[1] + noise[2]) / 2.0
+    b.sink.tree_mix.append((tree_name, est * (per_cluster[0] + per_cluster[1]) / 2.0))
     pid = REG.pf(f"{b.bid}/{label}", td("tree/" + tree_name),
                  head + [IN_SQUARE, water_depth(0), heightmap("OCEAN_FLOOR"), BIOME,
                          count(uniform(*per_cluster)), offset_spread(spread, 0),

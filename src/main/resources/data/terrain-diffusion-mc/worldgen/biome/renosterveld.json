@@ -50,7 +50,8 @@
       "terrain-diffusion-mc:renosterveld/stones"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:renosterveld/ground_decor"
     ]
   ],
   "has_precipitation": true,

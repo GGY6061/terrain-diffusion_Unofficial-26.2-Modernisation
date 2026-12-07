@@ -1,0 +1,27 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:aspen_parkland",
+    "pebbles": 2.5,
+    "rocks": 0.8,
+    "boulders": 0.15,
+    "sticks": 1.85,
+    "pinecones": 0.164,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "birch",
+      "birch",
+      "birch",
+      "birch",
+      "spruce",
+      "oak"
+    ]
+  }
+}

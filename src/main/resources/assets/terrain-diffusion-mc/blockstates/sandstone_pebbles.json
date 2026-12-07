@@ -1,0 +1,98 @@
+{
+  "variants": {
+    "waterlogged=false": [
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a",
+        "y": 270
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b",
+        "y": 270
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c",
+        "y": 270
+      }
+    ],
+    "waterlogged=true": [
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_a",
+        "y": 270
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_b",
+        "y": 270
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/sandstone_pebbles_c",
+        "y": 270
+      }
+    ]
+  }
+}

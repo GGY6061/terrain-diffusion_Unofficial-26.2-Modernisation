@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_pinecone_a",
+  "textures": {
+    "side": "minecraft:block/spruce_log",
+    "top": "minecraft:block/stripped_spruce_log_top"
+  }
+}

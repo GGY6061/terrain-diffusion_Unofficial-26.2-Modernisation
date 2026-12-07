@@ -62,7 +62,8 @@
       "terrain-diffusion-mc:giant_sequoia_grove/fallen_giant"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:giant_sequoia_grove/ground_decor"
     ]
   ],
   "has_precipitation": true,

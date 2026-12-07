@@ -54,10 +54,12 @@ public final class WorldScaleManager {
             AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.fromKeys(saved.getDisabledBiomes()));
             WorldRivers.set(saved.hasRivers());
             WorldTerrain.set(saved.getTerrainVersion());
+            WorldDecor.set(saved.getDecorVersion());
         } else {   // a new world: what the creation screen chose, and today's terrain
             AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.getPendingOrEmpty());
             WorldRivers.set(WorldRivers.pendingOrDefault());
             WorldTerrain.set(WorldTerrain.CURRENT);
+            WorldDecor.set(WorldDecor.CURRENT);
         }
         com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.init(settings.options().seed());
     }
@@ -116,6 +118,7 @@ public final class WorldScaleManager {
             Boolean pendingRivers = WorldRivers.consumePending();
             if (pendingRivers != null) worldScaleSettingsState.setRivers(pendingRivers);
             worldScaleSettingsState.setTerrainVersion(WorldTerrain.CURRENT);
+            worldScaleSettingsState.setDecorVersion(WorldDecor.CURRENT);
         } else {
             AzonalBiomeToggles.consumePending();
             WorldRivers.consumePending();
@@ -138,11 +141,13 @@ public final class WorldScaleManager {
                 AzonalBiomeToggles.fromKeys(worldScaleSettingsState.getDisabledBiomes()));
         boolean riversChanged = WorldRivers.set(worldScaleSettingsState.hasRivers());
         boolean terrainChanged = WorldTerrain.set(worldScaleSettingsState.getTerrainVersion());
+        WorldDecor.set(worldScaleSettingsState.getDecorVersion());
         if (biomesChanged || riversChanged || terrainChanged) {
             com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.clearCache();
         }
-        LOGGER.info("Terrain Diffusion: rivers and lakes {}, terrain version {}",
-                WorldRivers.enabled() ? "on" : "off", WorldTerrain.version());
+        LOGGER.info("Terrain Diffusion: rivers and lakes {}, terrain version {}, decor version {} (ground decorations {})",
+                WorldRivers.enabled() ? "on" : "off", WorldTerrain.version(), WorldDecor.version(),
+                WorldDecor.groundDecorations() ? "on" : "off");
     }
 
     /**

@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_sticks_b",
+  "textures": {
+    "side": "minecraft:block/oak_log",
+    "top": "minecraft:block/oak_log_top"
+  }
+}

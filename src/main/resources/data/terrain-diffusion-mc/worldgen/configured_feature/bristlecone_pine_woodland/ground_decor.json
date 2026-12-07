@@ -1,0 +1,29 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:bristlecone_pine_woodland",
+    "pebbles": 10.0,
+    "rocks": 5.0,
+    "boulders": 1.5,
+    "sticks": 0.875,
+    "pinecones": 0.448,
+    "rock_materials": [
+      "calcite",
+      "diorite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "pale_oak",
+      "pale_oak",
+      "pale_oak",
+      "pale_oak",
+      "oak",
+      "oak",
+      "oak",
+      "spruce"
+    ],
+    "river": 1.3
+  }
+}

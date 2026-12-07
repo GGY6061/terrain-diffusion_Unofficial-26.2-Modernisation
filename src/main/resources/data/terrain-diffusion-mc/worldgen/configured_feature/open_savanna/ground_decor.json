@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:open_savanna",
+    "pebbles": 2.5,
+    "rocks": 0.8,
+    "boulders": 0.15,
+    "sticks": 0.52,
+    "bones": 0.05,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "acacia",
+      "acacia",
+      "acacia",
+      "acacia"
+    ]
+  }
+}

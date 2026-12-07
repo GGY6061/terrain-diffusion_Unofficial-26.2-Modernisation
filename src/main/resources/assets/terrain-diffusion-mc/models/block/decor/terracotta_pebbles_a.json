@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_pebbles_a",
+  "textures": {
+    "side": "minecraft:block/terracotta",
+    "top": "minecraft:block/terracotta"
+  }
+}

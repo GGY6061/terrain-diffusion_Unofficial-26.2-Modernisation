@@ -52,7 +52,8 @@
       "terrain-diffusion-mc:spiny_thicket/grass"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:spiny_thicket/ground_decor"
     ]
   ],
   "has_precipitation": true,

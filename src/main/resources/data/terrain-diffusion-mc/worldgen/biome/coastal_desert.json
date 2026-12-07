@@ -58,7 +58,8 @@
       "terrain-diffusion-mc:coastal_desert/dead_bush"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:coastal_desert/ground_decor"
     ]
   ],
   "has_precipitation": false,

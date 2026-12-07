@@ -1,0 +1,24 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:elfin_cloud_forest",
+    "pebbles": 2.4,
+    "rocks": 1.12,
+    "boulders": 0.32,
+    "sticks": 5.0,
+    "moss": 0.6,
+    "rock_materials": [
+      "mossy",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "jungle",
+      "jungle",
+      "jungle",
+      "jungle"
+    ]
+  }
+}

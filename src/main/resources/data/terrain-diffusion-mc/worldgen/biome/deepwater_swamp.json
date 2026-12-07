@@ -66,7 +66,8 @@
       "terrain-diffusion-mc:deepwater_swamp/mushrooms"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:deepwater_swamp/ground_decor"
     ]
   ],
   "has_precipitation": true,

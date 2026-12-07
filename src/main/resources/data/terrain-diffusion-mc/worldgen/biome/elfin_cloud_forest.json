@@ -73,7 +73,8 @@
       "terrain-diffusion-mc:elfin_cloud_forest/vines"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:elfin_cloud_forest/ground_decor"
     ]
   ],
   "has_precipitation": true,

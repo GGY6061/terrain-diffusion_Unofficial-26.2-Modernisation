@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_boulder_b",
+  "textures": {
+    "side": "minecraft:block/andesite",
+    "top": "minecraft:block/andesite"
+  }
+}

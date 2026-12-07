@@ -58,7 +58,8 @@
       "terrain-diffusion-mc:oak_savanna/litter"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:oak_savanna/ground_decor"
     ]
   ],
   "has_precipitation": true,

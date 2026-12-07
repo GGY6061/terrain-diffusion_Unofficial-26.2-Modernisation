@@ -61,7 +61,8 @@
       "terrain-diffusion-mc:reed_bed/willows"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:reed_bed/ground_decor"
     ]
   ],
   "has_precipitation": true,

@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:mountain_hemlock_parkland",
+    "pebbles": 2.4,
+    "rocks": 1.12,
+    "boulders": 0.32,
+    "sticks": 1.812,
+    "pinecones": 1.45,
+    "moss": 0.6,
+    "rock_materials": [
+      "mossy",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce"
+    ]
+  }
+}

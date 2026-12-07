@@ -1,0 +1,24 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:nipa_palm_swamp",
+    "pebbles": 0.3,
+    "rocks": 0.1,
+    "sticks": 1.3,
+    "rock_materials": [
+      "andesite",
+      "tuff",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "jungle",
+      "jungle",
+      "jungle",
+      "jungle",
+      "oak"
+    ],
+    "river": 0.6
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:black_spruce_muskeg",
+    "pebbles": 4.0,
+    "rocks": 2.0,
+    "boulders": 0.6,
+    "sticks": 1.925,
+    "pinecones": 1.061,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce",
+      "birch"
+    ],
+    "river": 1.3
+  }
+}

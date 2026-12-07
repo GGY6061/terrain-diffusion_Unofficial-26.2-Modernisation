@@ -1,0 +1,30 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:burned_taiga",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 1.7,
+    "pinecones": 0.227,
+    "moss": 0.2,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "oak",
+      "oak",
+      "oak",
+      "birch",
+      "birch",
+      "birch",
+      "spruce"
+    ]
+  }
+}

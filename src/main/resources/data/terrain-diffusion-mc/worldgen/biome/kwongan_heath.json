@@ -51,7 +51,8 @@
       "terrain-diffusion-mc:kwongan_heath/flowers"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:kwongan_heath/ground_decor"
     ]
   ],
   "has_precipitation": true,

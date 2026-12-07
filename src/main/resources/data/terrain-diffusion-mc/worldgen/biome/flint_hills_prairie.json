@@ -58,7 +58,8 @@
       "terrain-diffusion-mc:flint_hills_prairie/draws"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:flint_hills_prairie/ground_decor"
     ]
   ],
   "has_precipitation": true,

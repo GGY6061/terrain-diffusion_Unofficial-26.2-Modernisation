@@ -53,7 +53,8 @@
       "terrain-diffusion-mc:sandhills_prairie/flowers"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:sandhills_prairie/ground_decor"
     ]
   ],
   "has_precipitation": true,

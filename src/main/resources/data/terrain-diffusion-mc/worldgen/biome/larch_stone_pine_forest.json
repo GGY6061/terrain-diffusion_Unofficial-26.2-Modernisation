@@ -60,7 +60,8 @@
       "terrain-diffusion-mc:larch_stone_pine_forest/flowers"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:larch_stone_pine_forest/ground_decor"
     ]
   ],
   "has_precipitation": true,

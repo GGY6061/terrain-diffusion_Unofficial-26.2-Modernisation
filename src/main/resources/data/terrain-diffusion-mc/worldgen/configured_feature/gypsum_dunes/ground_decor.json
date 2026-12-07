@@ -1,0 +1,17 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:gypsum_dunes",
+    "pebbles": 0.6,
+    "rocks": 0.2,
+    "bones": 0.08,
+    "rock_materials": [
+      "sandstone",
+      "sandstone",
+      "sandstone",
+      "sandstone"
+    ],
+    "geology": true,
+    "water": 0.5
+  }
+}

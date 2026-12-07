@@ -56,7 +56,8 @@
       "terrain-diffusion-mc:dry_valley/ventifacts"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:dry_valley/ground_decor"
     ]
   ],
   "has_precipitation": true,

@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:alder_carr",
+    "pebbles": 0.3,
+    "rocks": 0.1,
+    "sticks": 1.6,
+    "moss": 0.3,
+    "rock_materials": [
+      "calcite",
+      "diorite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "birch",
+      "birch",
+      "birch",
+      "birch",
+      "oak"
+    ],
+    "river": 0.6
+  }
+}

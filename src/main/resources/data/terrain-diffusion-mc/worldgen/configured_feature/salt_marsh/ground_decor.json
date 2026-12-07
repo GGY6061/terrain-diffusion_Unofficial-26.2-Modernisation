@@ -1,0 +1,16 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:salt_marsh",
+    "pebbles": 0.3,
+    "rocks": 0.1,
+    "rock_materials": [
+      "andesite",
+      "tuff",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "river": 0.6
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:tropical_rainforest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 7.0,
+    "moss": 0.4,
+    "rock_materials": [
+      "stone",
+      "terracotta",
+      "terracotta",
+      "terracotta"
+    ],
+    "geology": true,
+    "woods": [
+      "jungle",
+      "jungle",
+      "jungle",
+      "jungle",
+      "oak"
+    ]
+  }
+}

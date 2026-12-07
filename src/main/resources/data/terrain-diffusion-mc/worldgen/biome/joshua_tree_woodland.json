@@ -61,7 +61,8 @@
       "terrain-diffusion-mc:joshua_tree_woodland/stones"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:joshua_tree_woodland/ground_decor"
     ]
   ],
   "has_precipitation": true,

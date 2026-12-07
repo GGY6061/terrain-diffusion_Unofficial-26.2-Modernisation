@@ -54,7 +54,8 @@
       "minecraft:glow_lichen"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:salt_flats/ground_decor"
     ]
   ],
   "has_precipitation": false,

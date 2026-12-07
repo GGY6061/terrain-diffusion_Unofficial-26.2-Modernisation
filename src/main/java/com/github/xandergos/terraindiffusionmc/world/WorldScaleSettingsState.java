@@ -29,7 +29,9 @@ public final class WorldScaleSettingsState extends SavedData {
             // worlds saved before the switch existed have rivers
             Codec.BOOL.optionalFieldOf("rivers", true).forGetter(WorldScaleSettingsState::hasRivers),
             // worlds saved before versions existed keep the terrain they were made with
-            Codec.INT.optionalFieldOf("terrain_version", WorldTerrain.BILINEAR).forGetter(WorldScaleSettingsState::getTerrainVersion)
+            Codec.INT.optionalFieldOf("terrain_version", WorldTerrain.BILINEAR).forGetter(WorldScaleSettingsState::getTerrainVersion),
+            // and their decorations and tree shapes (none of the ground decorations)
+            Codec.INT.optionalFieldOf("decor_version", WorldDecor.CLASSIC).forGetter(WorldScaleSettingsState::getDecorVersion)
     ).apply(instance, WorldScaleSettingsState::new));
 
     private int scale;
@@ -37,21 +39,24 @@ public final class WorldScaleSettingsState extends SavedData {
     private List<String> disabledBiomes;
     private boolean rivers;
     private int terrainVersion;
+    private int decorVersion;
 
     private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale, List<String> disabledBiomes,
-                                    boolean rivers, int terrainVersion) {
+                                    boolean rivers, int terrainVersion, int decorVersion) {
         this.scale = WorldScaleManager.clampScale(configuredScale);
         this.explicitScale = hasExplicitScale;
         this.disabledBiomes = new ArrayList<>(disabledBiomes);
         this.rivers = rivers;
         this.terrainVersion = terrainVersion;
+        this.decorVersion = decorVersion;
     }
 
     /**
      * Creates a default state for worlds that do not yet have saved terrain diffusion settings.
      */
     public static WorldScaleSettingsState createDefault() {
-        return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false, List.of(), true, WorldTerrain.BILINEAR);
+        return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false, List.of(), true, WorldTerrain.BILINEAR,
+                WorldDecor.CLASSIC);
     }
 
     /**
@@ -124,6 +129,16 @@ public final class WorldScaleSettingsState extends SavedData {
     /** Stores this world's terrain version and marks the state dirty. */
     public void setTerrainVersion(int version) {
         this.terrainVersion = version;
+        setDirty();
+    }
+
+    public int getDecorVersion() {
+        return decorVersion;
+    }
+
+    /** Stores this world's decor version and marks the state dirty. */
+    public void setDecorVersion(int version) {
+        this.decorVersion = version;
         setDirty();
     }
 }
