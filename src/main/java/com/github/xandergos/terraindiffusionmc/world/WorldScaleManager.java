@@ -61,18 +61,22 @@ public final class WorldScaleManager {
             WorldRivers.set(saved.hasRivers());
             WorldTerrain.set(saved.getTerrainVersion());
             WorldDecor.set(saved.getDecorVersion());
+            WorldStrata.set(saved.getStrataVersion());
             ContinentSize.set(saved.getContinentSize());
         } else if (startingNewWorld) {   // a new world: what the creation screen chose, and today's terrain
             AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.getPendingOrEmpty());
             WorldRivers.set(WorldRivers.pendingOrDefault());
             WorldTerrain.set(WorldTerrain.CURRENT);
             WorldDecor.set(WorldDecor.CURRENT);
+            WorldStrata.set(WorldStrata.CURRENT);
             ContinentSize.set(ContinentSize.pendingOrDefault());
         } else {   // a played world without saved settings: the defaults
             AzonalBiomeToggles.setDisabled(java.util.Set.of());
             WorldRivers.set(true);
             WorldTerrain.set(WorldTerrain.CURRENT);
             WorldDecor.set(WorldDecor.CURRENT);
+            // its chunks already show the classic rock layers: keep them seamless
+            WorldStrata.set(WorldStrata.CLASSIC);
             ContinentSize.set(ContinentSize.DEFAULT);
         }
         preparedContinents = ContinentSize.current();
@@ -149,6 +153,7 @@ public final class WorldScaleManager {
             worldScaleSettingsState.setScale(typeScale != null ? typeScale : DEFAULT_SCALE);
             worldScaleSettingsState.setTerrainVersion(WorldTerrain.CURRENT);
             worldScaleSettingsState.setDecorVersion(WorldDecor.CURRENT);
+            worldScaleSettingsState.setStrataVersion(WorldStrata.CLASSIC);
         } else if (!worldScaleSettingsState.hasExplicitScale()) {
             Integer pendingScale = WorldScaleSelectionState.consumePendingScale();
             Integer typeScale = scaleFromDimensionType(serverWorld);
@@ -164,6 +169,7 @@ public final class WorldScaleManager {
             if (pendingRivers != null) worldScaleSettingsState.setRivers(pendingRivers);
             worldScaleSettingsState.setTerrainVersion(WorldTerrain.CURRENT);
             worldScaleSettingsState.setDecorVersion(WorldDecor.CURRENT);
+            worldScaleSettingsState.setStrataVersion(WorldStrata.CURRENT);
             ContinentSize pendingContinents = ContinentSize.consumePending();
             if (pendingContinents != null) worldScaleSettingsState.setContinentSize(pendingContinents);
         } else {
@@ -190,6 +196,7 @@ public final class WorldScaleManager {
         boolean riversChanged = WorldRivers.set(worldScaleSettingsState.hasRivers());
         boolean terrainChanged = WorldTerrain.set(worldScaleSettingsState.getTerrainVersion());
         WorldDecor.set(worldScaleSettingsState.getDecorVersion());
+        WorldStrata.set(worldScaleSettingsState.getStrataVersion());
         // a changed continent size rebuilds the pipeline in LocalTerrainProvider.init, which follows
         ContinentSize.set(worldScaleSettingsState.getContinentSize());
         if (ContinentSize.current() != preparedContinents) {
@@ -201,9 +208,9 @@ public final class WorldScaleManager {
             com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.clearCache();
         }
         LOGGER.info("Terrain Diffusion: rivers and lakes {}, terrain version {}, decor version {} (ground decorations {}), "
-                        + "continents {}",
+                        + "strata version {}, continents {}",
                 WorldRivers.enabled() ? "on" : "off", WorldTerrain.version(), WorldDecor.version(),
-                WorldDecor.groundDecorations() ? "on" : "off", ContinentSize.current().id);
+                WorldDecor.groundDecorations() ? "on" : "off", WorldStrata.version(), ContinentSize.current().id);
     }
 
     /**

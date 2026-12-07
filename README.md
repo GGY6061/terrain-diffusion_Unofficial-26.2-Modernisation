@@ -60,7 +60,7 @@ Many things that usually take a separate mod each come with this fork:
 | Biome overhaul | 162 climate-driven biomes (60 biomes, 21 transitions, 81 real-world regional variants) with 16 new tree species, matching structures and mobs |
 | Realistic rivers and lakes | A drainage network from springs to deltas and estuaries, meanders, braids, gravel bars, dressed beds, lakes filled to their rim |
 | Flowing water currents | River current that carries swimmers, boats, items and mobs downstream |
-| Geology and realistic ores | Rock strata by geological province, plutons, veins and kimberlite pipes; ores in their real host rocks |
+| Geology and realistic ores | Rock strata by geological province, folded and tilted, with crystalline mountain cores, granite domes, veins and kimberlite pipes; ores in their real host rocks |
 | Cave and lava fixes | Caves and lava stay underground (except karst, lava tubes and geothermal fields); springs no longer pour out of cliffs |
 | Dynamic / regional weather | Local rain, snow and storms that move with the wind across a 300 km simulation; rain shadows; a moving snow line |
 | Local wind | Wind sheltered by hills, walls and trees, channelled by valleys, stronger on summits, with gusts |
@@ -220,7 +220,9 @@ Full list and rules: [BIOMES.md](BIOMES.md).
 ### Ground, rock, trees and caves *(fork)*
 - **Steep ground**: scree and bare rock on steep slopes, with thresholds per biome group; moss on forest cliffs.
 - **Geology**: rock strata by geological province, folding gently over a basement cut by granite plutons, with quartz
-  veins and kimberlite pipes, and thicknesses in real metres (they follow the world scale). **Ores in realistic host
+  veins and kimberlite pipes, and thicknesses in real metres (they follow the world scale). New worlds (strata
+  version 1) tilt and fold the beds, give about half of the high ranges crystalline cores (gneiss, granite domes)
+  and volcanic provinces massive lobed flows, and show full banding only on steep faces. **Ores in realistic host
   rocks**: coal seams in basins, copper in red beds, banded iron, gold-quartz veins, diamonds in kimberlite, emeralds
   high in mountains. Deep deepslate still has the usual deep ores.
 - **Forests that look like forests**: tree density recalibrated per biome (closed forests have 80-93 % canopy). This also

@@ -136,6 +136,18 @@ def slope(lo, rule, hi=None, jitter=SLOPE_JITTER):
 STRATA = {"type": "terrain-diffusion-mc:strata"}
 
 
+def strata(role):
+    """The strata in one part of the ground (TDSurfaceRules.StrataRole). Classic worlds draw the same rock
+    for every role but "tor"; strata version 1 shows full banding only on steep faces, may leave an
+    "outcrop" or "tor" without rock (the entry after it applies), and gives tors only in crystalline
+    and volcanic country."""
+    return {"type": "terrain-diffusion-mc:strata", "role": role}
+
+
+# Rare rock patches on gentle ground (strata version 1, crystalline and volcanic country only).
+TOR_FROM = 0.25
+
+
 def _keeps_own_rock(steep, own=False):
     """Glacier ice, badlands banding and biomes defined by their rock (chalk cliffs, slickrock)
     stay as they are; every other cliff shows the strata."""
@@ -149,15 +161,24 @@ def cliff_rock(steep, forest, own=False):
     if _keeps_own_rock(steep, own):
         return layer(steep)
     if forest or "mossy_cobblestone" in repr(steep):
-        return r_seq([r_if(fine(0.5), r_block(S("moss_block"))), STRATA])
-    return STRATA
+        return r_seq([r_if(fine(0.5), r_block(S("moss_block"))), strata("cliff")])
+    return strata("cliff")
 
 
 def auto_scree(steep, forest, own=False):
-    """Talus for a rock palette: loose fragments of that rock with outcrops of the rock itself."""
+    """Talus for a rock palette: loose fragments of that rock with outcrops of the rock itself.
+    Where the outcrops are the strata, the palette's first fragment covers what they leave bare."""
     from wg import S
     txt = repr(steep)
-    rock = steep if _keeps_own_rock(steep, own) else STRATA
+    rock = steep if _keeps_own_rock(steep, own) else strata("outcrop")
+    entries = _scree_entries(steep, forest, txt, rock)
+    if rock is not steep and isinstance(entries[0], tuple):
+        entries.append(entries[0][0])
+    return entries
+
+
+def _scree_entries(steep, forest, txt, rock):
+    from wg import S
     if steep == BANDS:
         return [(S("red_sand"), fine(0.05)), (S("coarse_dirt"), fine(-1.0, -0.7)), BANDS]
     if "packed_ice" in txt or "blue_ice" in txt:
@@ -237,7 +258,11 @@ class Surface:
             top_rules.append(slope(scree_from, layer(scree)))
             if self.steep_under:
                 # soil is thin on steep ground: rock right under the scree
-                under_rules.append(slope(scree_from, layer(self.steep) if _keeps_own_rock(self.steep, own) else STRATA))
+                under_rules.append(slope(scree_from, layer(self.steep) if _keeps_own_rock(self.steep, own)
+                                         else strata("under")))
+            if not _keeps_own_rock(self.steep, own):
+                # bare rock patches on gentle ground in crystalline and volcanic country (none in classic worlds)
+                top_rules.append(slope(TOR_FROM, strata("tor"), hi=scree_from))
         top_rules.append(layer(self.top))
         under_rules.append(layer(self.under))
 

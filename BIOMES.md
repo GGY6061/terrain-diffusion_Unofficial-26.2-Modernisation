@@ -227,6 +227,14 @@ biome group has two thresholds:
 
 Badlands and ice keep their own rock. Forest cliffs get a moss overlay.
 
+In worlds made with strata version 1 (below), only slopes past about 45°
+(jittered) show the full rock banding. Bare rock between the bare-rock
+threshold and 45°, and the top three blocks off those faces, show each
+formation in its main rock only (a weathered face). Rock shows through
+12–35% of the scree band (30–50% in crystalline and volcanic country)
+instead of about 45%, loose talus covers the rest, and gentle ground
+(from 14°) in crystalline and volcanic country has rare bare-rock patches.
+
 ## Geology: strata and ores
 
 Below the surface layer every column is filled from `worldgen/Geology.java`
@@ -250,6 +258,32 @@ How the layers are arranged:
 - Formations fold gently over kilometres.
 - They are lifted under high ground, so mountain flanks and valley sides expose deeper layers. This is why coal seams crop out in hills and mountains: the coal formed in lowland swamps, and uplift and erosion bring it to the surface.
 - The basement is folded gneiss, cut by dome-shaped granite plutons and quartz veins.
+
+In classic worlds (made before strata version 1) the basement and plutons
+almost never reach the surface: the cover repeats upwards, so every
+mountain shows stacked horizontal bands.
+
+**Strata version 1** (`worldgen/StrataStyle.java`; saved per world as
+`strata_version`, so worlds made before keep the classic strata in new
+chunks):
+- **Folds and tilt.** Beds follow 35% (not 60%) of the ~1 km mean elevation,
+  plus the gentle folds, a regional dip that tilts panels by 2–4° over about
+  5 km, fold trains in fold belts (about 1.1 km wavelength, limbs up to
+  about 40°, axes along the basement's strike) and a wobble of under a block,
+  so bands bend on cliffs instead of tracking the elevation.
+- **Rock character.** A crystalline index from a ~40 km orogenic-belt noise and
+  the 1 km mean elevation (1300 to 2700 m), plus the granite province
+  (shields), lifts the basement to about 400 m above the mean ground. About
+  half of the high ranges have crystalline cores; the others stay folded
+  sedimentary mountains. In the transition zone, cover rests on basement in
+  the cliffs.
+  - Plutons (granite domes, batholiths) reach the surface as granite,
+    granodiorite or diorite. They are blotchy, cut by sparse near-vertical
+    joints, and have no horizontal features.
+  - Metamorphic cores show steep (~70°) lens-shaped streaks of schist and gneiss,
+    with more quartz-calcite veins.
+  - Volcanic provinces are thick lobed basalt and andesite units, with tuff and
+    red flow tops only as lenses.
 - Deepslate starts 63 blocks below sea level, as in vanilla, and always carries the usual deep ores (iron, redstone, gold, lapis, diamonds). No region is left without them.
 
 Vanilla's ore, dirt, gravel and granite/diorite/andesite blobs are not used.

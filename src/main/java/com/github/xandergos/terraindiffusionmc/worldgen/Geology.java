@@ -8,6 +8,7 @@ import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
 import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
+import com.github.xandergos.terraindiffusionmc.world.WorldStrata;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RotatedPillarBlock;
@@ -45,6 +46,13 @@ import net.minecraft.world.level.block.state.BlockState;
  * in marble; gold in quartz veins of the basement; diamonds in kimberlite pipes of old
  * shields and in the deep crust; emeralds in basement pegmatites above 1500 m. Every region
  * keeps the deep-crust ores, so no region is without iron, gold, redstone or diamonds.
+ *
+ * <h2>Strata version 1</h2>
+ * Worlds made with {@link WorldStrata#FOLDED} (see {@link StrataStyle}) tilt and fold the beds,
+ * lift a crystalline basement (gneiss and granite domes) into the cores of about half the high
+ * ranges and the shields, build volcanic provinces from thick lobed flows instead of thin stripes,
+ * and show the full banding only on steep faces. The classic geology above is kept unchanged for
+ * worlds made before, so their new chunks match the old ones.
  */
 public final class Geology {
     private Geology() {
@@ -192,6 +200,19 @@ public final class Geology {
     }, new OreSpec[]{o(Ore.COPPER, 0.4f), o(Ore.GOLD, 0.08f), o(Ore.IRON, 0.2f), o(Ore.REDSTONE, 0.15f)},
             0.5f, 0f, 0.15f, 0f, false);
 
+    /**
+     * Strata version 1 volcanic pile: thick, lobed basalt and andesite units without stripes; tuff
+     * and red flow tops only as lenses. Its formations keep the names they have in {@link #VOLCANIC_SEQ}.
+     */
+    static final Sequence VOLCANIC_V1_SEQ = seq(1600f, 25f, new Formation[]{
+            f("basalt flow", 160, BASALT, SMOOTH_BASALT, 0.15f,
+                    beds(Bed.seam(Ore.REDSTONE, TUFF, 150, 10, 0.3f, 0.03f)), o(Ore.IRON, 0.15f)),
+            f("andesite", 120, ANDESITE, TUFF, 0.15f, beds(), o(Ore.COPPER, 0.7f), o(Ore.GOLD, 0.05f)),
+            f("basalt flow", 200, BASALT, SMOOTH_BASALT, 0.12f, beds(Bed.rock(RED_T, 90, 5, 0.2f)),
+                    o(Ore.IRON, 0.15f)),
+            f("breccia", 60, BLACKSTONE, TUFF, 0.3f, beds(), o(Ore.REDSTONE, 0.3f)),
+    }, VOLCANIC_SEQ.basementOres, 0.5f, 0f, 0.15f, 0f, false);
+
     /** Crystalline shield: thin cover over gneiss, plutons, quartz-gold veins, BIF, kimberlites. */
     private static final Sequence GRANITE_SEQ = seq(120f, 60f, new Formation[]{
             f("arkose", 60, GRANITE, ANDESITE, 0.4f, beds()),
@@ -233,7 +254,7 @@ public final class Geology {
     // Noise
     // ------------------------------------------------------------------
 
-    private static FastNoiseLite noise(int seed, int octaves) {
+    static FastNoiseLite noise(int seed, int octaves) {
         FastNoiseLite n = new FastNoiseLite(seed);
         n.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
         n.SetFrequency(1f);
@@ -246,9 +267,9 @@ public final class Geology {
 
     private static final FastNoiseLite FOLD = noise(31337, 3);
     private static final FastNoiseLite STRIKE = noise(42424, 2);   // domain warp of the foliation
-    private static final FastNoiseLite PLUTON = noise(51515, 3);
+    static final FastNoiseLite PLUTON = noise(51515, 3);
     private static final FastNoiseLite FOLIATION_WARP = noise(60606, 2);
-    private static final FastNoiseLite PRESENCE = noise(70717, 2);
+    static final FastNoiseLite PRESENCE = noise(70717, 2);
 
     static long mix(long z) {
         z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L;
@@ -316,6 +337,26 @@ public final class Geology {
         final float plutonRoof;
         final boolean inPipe;
         final int deepTop;
+        /** Strata version 1 (see {@link StrataStyle}); the fields below are only set for it. */
+        final boolean folded;
+        /** Tiles the column was built from ({@link LocalTerrainProvider#cacheStamp()}). */
+        final long stamp;
+        /** Ground level (block y) and slope (rise over run) of the terrain heightmap here. */
+        int surfaceY;
+        float slope;
+        /** Crystalline index 0..1 and fold-belt intensity 0..1. */
+        float crystal, foldBelt;
+        /** Bed wobble noise -1..1 (block scale). */
+        float wobble;
+        /** Elevations (m) of the top of the basement and of the roof of a pluton. */
+        double basementTop, plutonTop;
+        /** Volcanic pile of thick lobed units, and the lateral shift (m) of its unit boundaries. */
+        boolean massive;
+        float lobe;
+        /** Slope from which the beds show fully; outcrop noise as a percentile 0..1. */
+        float bandSlope, outcrop;
+        /** Pluton rock family: 0 granite, 1 granodiorite, 2 diorite. */
+        int plutonFamily;
 
         public Column(int x, int z) {
             this.x = x;
@@ -325,7 +366,9 @@ public final class Geology {
             this.sea = HeightConverter.seaLevel();
             double mx = x * (double) res, mz = z * (double) res;
 
-            float surfaceM = 0f, regionalM = 0f;
+            this.folded = WorldStrata.folded();
+            this.stamp = LocalTerrainProvider.cacheStamp();
+            float surfaceM = 0f, regionalM = 0f, slopeHere = 0f;
             LocalTerrainProvider provider = LocalTerrainProvider.getInstance();
             if (provider != null) {
                 int tile = TerrainDiffusionConfig.tileSize();
@@ -337,16 +380,18 @@ public final class Geology {
                     int lz = Math.max(0, Math.min(d.height - 1, z - bz));
                     surfaceM = d.heightmap[lz][lx];
                     regionalM = d.regional != null ? d.regional[lz][lx] : surfaceM;
+                    if (folded) slopeHere = TDSurfaceRules.SlopeRuleSource.slopeIn(d, lx, lz);
                 }
             }
 
             Province province = BiomeClassifier.province(mx, mz);
-            this.seq = regionalM < -900f ? OCEANIC_SEQ : sequenceFor(province);
+            Sequence sq = regionalM < -900f ? OCEANIC_SEQ : sequenceFor(province);
+            if (folded && sq == VOLCANIC_SEQ) sq = VOLCANIC_V1_SEQ;
+            this.seq = sq;
 
-            float uplift = 0.6f * Math.max(0f, regionalM);
+            float uplift = (folded ? 0.35f : 0.6f) * Math.max(0f, regionalM);
             float fold = seq.foldAmp * (FOLD.GetNoise((float) (mx / 9000.0), (float) (mz / 9000.0))
                     + 0.35f * FOLD.GetNoise((float) (mx / 2200.0) + 13.1f, (float) (mz / 2200.0) - 7.7f));
-            this.datum = uplift + fold;
 
             // Foliation: a fixed regional strike, bent by a smooth domain warp so it wanders and
             // folds (strike swings by tens of degrees, band spacing varies) without the band
@@ -359,10 +404,12 @@ public final class Geology {
             this.along = px * c0 + pz * s0
                     + 60.0 * FOLIATION_WARP.GetNoise((float) (mx / 900.0), (float) (mz / 900.0));
             this.across = -px * s0 + pz * c0;
+            this.datum = folded ? StrataStyle.setUp(this, province, surfaceM, regionalM, slopeHere, uplift + fold)
+                    : uplift + fold;
             // plutons are domes: the roof rises steeply from the margin (where the noise crosses
             // the threshold) and may intrude the lower part of the cover
             float pn = PLUTON.GetNoise((float) (mx / 2600.0), (float) (mz / 2600.0)) - seq.plutonThreshold;
-            this.plutonRoof = pn > 0f && !seq.oceanic
+            this.plutonRoof = !folded && pn > 0f && !seq.oceanic
                     ? Math.min(-seq.cover - 500f + 1700f * (float) Math.sqrt(pn), -0.35f * seq.cover)
                     : Float.NEGATIVE_INFINITY;
 
@@ -387,8 +434,27 @@ public final class Geology {
             this.deepTop = sea - 63;
         }
 
+        /** Elevation (m, relative to sea level) of the base of the cover, i.e. the top of the basement. */
+        public double coverBaseElevation() {
+            return folded ? basementTop : datum - seq.cover;
+        }
+
+        /** Surface-rule roles of the strata rule (see {@link TDSurfaceRules.StrataRuleSource}). */
+        public static final int ROLE_BODY = 0, ROLE_UNDER = 1, ROLE_CLIFF = 2, ROLE_OUTCROP = 3, ROLE_TOR = 4;
+
+        /**
+         * Rock at height y for a surface-rule role. Classic worlds give {@link #blockAt(int)} for
+         * every role but {@code tor} (none); strata version 1 may give none for an outcrop or tor
+         * (the ground keeps its loose cover there) and plainer weathered rock off the steep faces.
+         */
+        public BlockState blockAt(int y, int role) {
+            if (!folded) return role == ROLE_TOR ? null : blockAt(y);
+            return StrataStyle.blockAt(this, y, role);
+        }
+
         /** Rock (or ore) at height y in this column. */
         public BlockState blockAt(int y) {
+            if (folded) return StrataStyle.blockAt(this, y, ROLE_BODY);
             boolean deep = y < deepTop || (y < deepTop + 8 && u01(hash(seed, x, y, z, 5)) * 8f > (y - deepTop));
             double eBottom = (y - sea) * (double) res;
             double mid = eBottom + 0.5 * res;
@@ -408,7 +474,16 @@ public final class Geology {
         }
 
         private BlockState cover(int y, double L) {
-            double depth = -L;                    // metres below the structural datum (>= -inf)
+            return cover(y, L, false);
+        }
+
+        /**
+         * Cover rock at structural elevation L. {@code weathered} (strata version 1, off the steep
+         * faces) draws each formation in its main rock only, without the bed sets and rock marker
+         * beds; seams and ore pockets stay. Massive volcanic units mottle instead of striping.
+         */
+        BlockState cover(int y, double L, boolean weathered) {
+            double depth = massive ? lobe - L : -L;   // metres below the structural datum (>= -inf)
             double u = depth - Math.floor(depth / seq.period) * seq.period;   // 0..period within one cycle
             Formation[] fs = seq.formations;
             int fi = 0;
@@ -424,6 +499,7 @@ public final class Geology {
             for (int b = 0; b < f.beds.length; b++) {
                 Bed bed = f.beds[b];
                 int salt = 1000 + fi * 37 + b * 7 + cycle * 101;
+                if (weathered && bed.ore == null) continue;
                 int k = bedIndex(o, bed, u01(hash(seed, cycle, fi, b, 1013)));
                 if (k == Integer.MIN_VALUE) continue;
                 float pres = PRESENCE.GetNoise((float) (x * res / 700.0) + k * 13.37f + salt * 0.01f,
@@ -440,11 +516,12 @@ public final class Geology {
                 if (pocket(seed, x, y, z, 200 + os.ore.ordinal() * 13 + fi, os.density)) return os.ore.stone;
             }
 
-            if (f.altFrac <= 0f) return f.main;
+            if (f.altFrac <= 0f || weathered) return f.main;
+            if (massive) return StrataStyle.mottle(this, y, 6f, 4f, 93 + fi) > 0.5f ? f.alt : f.main;
             // bed sets (at least two blocks) alternate between main and secondary rock; their
             // boundaries undulate and pinch out over a few hundred metres
             double bedT = Math.max(2.0 * res, 6.0);
-            double wave = 0.55 * value2(seed, (float) (x * res / 320.0), (float) (z * res / 320.0), fi * 31 + cycle * 7);
+            double wave = (folded ? 0.8 : 0.55) * value2(seed, (float) (x * res / 320.0), (float) (z * res / 320.0), fi * 31 + cycle * 7);
             int bedNo = (int) Math.floor(o / bedT + wave) + cycle * 1000;
             float lateral = value2(seed, (float) (x * res / 260.0), (float) (z * res / 260.0), bedNo);
             float v = u01(hash(seed, bedNo, fi, 17, 3)) + 0.25f * lateral;
@@ -465,7 +542,7 @@ public final class Geology {
             return rel - k * spacing < t ? k : Integer.MIN_VALUE;
         }
 
-        private BlockState basement(int y, double e, double L) {
+        BlockState basement(int y, double e, double L) {
             if (seq.oceanic) {
                 int band = (int) Math.floor((L + 10000) / Math.max(res, 12.0));
                 for (OreSpec os : seq.basementOres) {
@@ -519,7 +596,7 @@ public final class Geology {
             return DIORITE;
         }
 
-        private BlockState plutonRock(int y) {
+        BlockState plutonRock(int y) {
             // granite with gold-quartz and copper pockets, and the odd dark diorite enclave
             if (pocket(seed, x, y, z, 320, 0.0007f)) return Ore.GOLD.stone;
             if (pocket(seed, x, y, z, 321, 0.0012f)) return Ore.COPPER.stone;
@@ -527,7 +604,7 @@ public final class Geology {
             return value2(seed, x / 7f, z / 7f, Math.floorDiv(y, 6)) > 0.8f ? DIORITE : GRANITE;
         }
 
-        private BlockState deepCrust(int y) {
+        BlockState deepCrust(int y) {
             for (OreSpec os : DEEP_ORES) {
                 if (pocket(seed, x, y, z, 600 + os.ore.ordinal() * 17, os.density)) return os.ore.deep;
             }

@@ -4,9 +4,11 @@ import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
 import com.github.xandergos.terraindiffusionmc.pipeline.FastNoiseLite;
 import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
 import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
+import com.github.xandergos.terraindiffusionmc.world.WorldStrata;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.SurfaceRules;
 
@@ -19,13 +21,48 @@ public final class TDSurfaceRules extends SurfaceRules {
     }
 
     /**
+     * Where a strata rule sits in the biome's ground, as its optional {@code role} field says.
+     * Classic worlds draw the same rock for every role but {@code tor} (nothing); worlds with
+     * strata version 1 show the full banding only on steep faces (see {@link Geology.Column#blockAt(int, int)}).
+     */
+    public enum StrataRole implements StringRepresentable {
+        /** Everything below the ground layers (the default). */
+        BODY("body", Geology.Column.ROLE_BODY),
+        /** The layer under scree and bare rock. */
+        UNDER("under", Geology.Column.ROLE_UNDER),
+        /** The top block of bare rock slopes and cliffs. */
+        CLIFF("cliff", Geology.Column.ROLE_CLIFF),
+        /** Rock showing through scree; may give nothing (then the next entry, loose talus). */
+        OUTCROP("outcrop", Geology.Column.ROLE_OUTCROP),
+        /** Rare rock patches on gentle ground in crystalline and volcanic country; nothing elsewhere. */
+        TOR("tor", Geology.Column.ROLE_TOR);
+
+        public static final Codec<StrataRole> CODEC = StringRepresentable.fromEnum(StrataRole::values);
+
+        private final String id;
+        final int code;
+
+        StrataRole(String id, int code) {
+            this.id = id;
+            this.code = code;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return id;
+        }
+    }
+
+    /**
      * Surface rule {@code terrain-diffusion-mc:strata}: the bedrock geology of {@link Geology}
      * (rock layers and ores) at every block it is asked about. Used for the whole underground
-     * and, through the slope rule, for cliffs and rock outcrops.
+     * and, through the slope rule, for cliffs and rock outcrops; {@code role} says which.
      */
-    public record StrataRuleSource() implements SurfaceRules.RuleSource {
-        public static final StrataRuleSource INSTANCE = new StrataRuleSource();
-        public static final MapCodec<StrataRuleSource> CODEC = MapCodec.unit(INSTANCE);
+    public record StrataRuleSource(StrataRole role) implements SurfaceRules.RuleSource {
+        public static final StrataRuleSource INSTANCE = new StrataRuleSource(StrataRole.BODY);
+        public static final MapCodec<StrataRuleSource> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+                StrataRole.CODEC.optionalFieldOf("role", StrataRole.BODY).forGetter(StrataRuleSource::role)
+        ).apply(i, StrataRuleSource::new));
 
         @Override
         public MapCodec<? extends SurfaceRules.RuleSource> codec() {
@@ -34,22 +71,44 @@ public final class TDSurfaceRules extends SurfaceRules {
 
         @Override
         public SurfaceRule apply(Context context) {
-            return new StrataRule();
+            return new StrataRule(role.code);
         }
     }
 
-    /** Compiled per chunk; rebuilds the geological column when the column changes. */
+    /**
+     * The geological column at (x, z), shared by every strata rule on this thread: the surface
+     * rule holds hundreds of them and a cliff or scree column asks several, so it is built once.
+     */
+    static Geology.Column sharedColumn(int x, int z) {
+        Geology.Column[] slot = SHARED_COLUMN.get();
+        Geology.Column c = slot[0];
+        if (c == null || c.x != x || c.z != z || c.stamp != LocalTerrainProvider.cacheStamp()
+                || c.folded != WorldStrata.folded()) {
+            c = new Geology.Column(x, z);
+            slot[0] = c;
+        }
+        return c;
+    }
+
+    private static final ThreadLocal<Geology.Column[]> SHARED_COLUMN = ThreadLocal.withInitial(() -> new Geology.Column[1]);
+
+    /** Compiled per chunk; takes the geological column when the column changes. */
     private static final class StrataRule implements SurfaceRule {
+        private final int role;
         private Geology.Column column;
+
+        StrataRule(int role) {
+            this.role = role;
+        }
 
         @Override
         public BlockState tryApply(int x, int y, int z) {
             Geology.Column c = column;
             if (c == null || c.x != x || c.z != z) {
-                c = new Geology.Column(x, z);
+                c = sharedColumn(x, z);
                 column = c;
             }
-            return c.blockAt(y);
+            return c.blockAt(y, role);
         }
     }
 
@@ -149,6 +208,11 @@ public final class TDSurfaceRules extends SurfaceRules {
             }
             int lx = Math.max(0, Math.min(d.width - 1, x - bx));
             int lz = Math.max(0, Math.min(d.height - 1, z - bz));
+            return slopeIn(d, lx, lz);
+        }
+
+        /** {@link #slopeAt} for the column at (lx, lz) of a heightmap tile already fetched. */
+        public static float slopeIn(LocalTerrainProvider.HeightmapData d, int lx, int lz) {
             int x0 = Math.max(0, lx - 2), x1 = Math.min(d.width - 1, lx + 2);
             int z0 = Math.max(0, lz - 2), z1 = Math.min(d.height - 1, lz + 2);
             float gx = x1 > x0
