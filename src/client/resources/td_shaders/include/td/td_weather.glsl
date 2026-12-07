@@ -885,6 +885,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     float body;
     float wall = side;      // metres inside its (billowed) sides, the base left out
     float lobe_l = 0.6;     // 0 deep in a crease .. 1 on the round top of a bulge
+    float lee = 0.0;        // 1 on a big cloud's lobe face turned from the sun
     // the billows: all octaves near; far away the coarse lobes still, on clouds big enough to show
     // them (a storm's tower 100 km off), not on small ones (they would only shimmer)
     bool trunk_k = abs(best.z - 1601.0) < 0.5;
@@ -931,8 +932,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         if (detail > 0.0 && (trunk_k || best.z > 700.0) && td_sun.y > 0.0 && wa.x > 0.0) {
             vec4 dsun = td_detail_noise((p3 + td_sun * (0.3 * b1)) / b1);
             vec3 rs = 1.0 - (1.0 - dsun.rgb) * (1.0 - dsun.rgb);
-            float lee = smoothstep(-0.1, 0.5, dot((rs - ra) * sa, wa) / sa.x) * wa.x;
-            lobe_l *= 1.0 - 0.75 * lee;
+            lee = smoothstep(-0.1, 0.45, dot((rs - ra) * sa, wa) / sa.x) * wa.x;
         }
         // the sides billowed right down to the base (a little less low down), so the base's edge
         // is lobed, not a smooth lens; the base itself flat, fraying into wisps a few tens of
@@ -986,6 +986,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     // stand out on it; at full strength the wall is far past the eye's (the tonemap's) white, and
     // the creases between the lobes barely show)
     if (trunk_k) td_inscatter *= mix(0.5, 0.88, smoothstep(0.1, 0.9, lobe_l));
+    td_inscatter *= 1.0 - (trunk_k ? 0.7 : 0.5) * lee;
     return body;
 }
 
