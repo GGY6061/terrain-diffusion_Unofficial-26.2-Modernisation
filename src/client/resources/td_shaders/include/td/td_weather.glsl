@@ -597,12 +597,12 @@ float td_street_mult(vec2 dq) {
 
 // How far inside a rounded turret a point is (about metres; < 0 outside), dm metres from its
 // cloud's middle, z above its base: the turret stands at c, rk wide at its widest, zc above the
-// base, and rounds over up to its top tk; below zc its sides curve in a little, to a foot about 0.85
-// as wide (so from below the cloud's sides bulge out round its base, not a lip round a flat
-// plate): an ellipsoid (loaf 0), or with steeper sides and a broader top (loaf 1: a loaf).
-float td_column(vec2 dm, float z, vec2 c, float rk, float tk, float zc, float loaf) {
+// base (low down: some tens of metres), and rounds over up to its top tk; below zc its sides curve
+// in a little (foot: the lower semi-axis in zc; 1.9 a foot about 0.85 as wide, 6 a near-vertical
+// one): an ellipsoid (loaf 0), or with steeper sides and a broader top (loaf 1: a loaf).
+float td_column(vec2 dm, float z, vec2 c, float rk, float tk, float zc, float loaf, float foot) {
     vec2 dc = (dm - c) / rk;
-    float a = z >= zc ? max(tk - zc, 1.0) : 1.9 * zc + 1.0;
+    float a = z >= zc ? max(tk - zc, 1.0) : foot * zc + 1.0;
     float dz = (z - zc) / a;
     float r2 = dot(dc, dc), z2 = dz * dz;
     z2 *= mix(1.0, z2, loaf);
@@ -718,42 +718,59 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, vec4 pf, vec3 pg, 
         // (not pancakes) and no two clouds have the same outline
         float rise = step(0.5, fract(hh.w * 13.71 + hi.y * 5.13)) * (1.0 - tower_k);
         float rise2 = rise * step(0.5, fract(hh.w * 29.37 + hi.x * 7.71));
+        // every turret is widest at the same height, low down (some tens of metres over the base,
+        // at most 150 m): no turret's rim stands out over another's lower down or higher up, which
+        // from below are stacked plates and lips with dark undercuts
+        float zc0 = min(0.15 * top, 150.0);
         float lead_tk = top;
+        vec2 lead_c = vec2(0.0);
+        // (how far from the lead's middle the others may reach: its own width a quarter of the way
+        // up, so that no foot is wider than the body over it, a lampshade)
+        float lim = R;
+        // (joined smoothly: where two turrets meet, the crease between them fills, so their
+        // flanks run on into one rounded flank)
+        float sk = 0.3 * R;
         float g = -1e4;
         for (int t = 0; t < 4; t++) {
             if (t >= nt) break;
             vec4 th = fract(hh.wzyx * (17.31 + 11.13 * float(t)) + lo.xyzx * (3.71 + 5.37 * float(t)));
-            vec2 c; float rk, tk, zc, loaf = 0.0;
+            vec2 c; float rk, tk, loaf = 0.0, foot = 6.0;
             if (t == 0) {
                 c = (th.xy - 0.5) * ((0.3 + 0.25 * wide_k) * R);
-                rk = R * mix(mix(mix(0.8, 0.92, th.z), mix(0.62, 0.74, th.z), wide_k), mix(0.6, 0.76, th.z), tower_k);
+                rk = R * mix(mix(mix(0.8, 0.92, th.z), mix(0.74, 0.88, th.z), wide_k), mix(0.6, 0.76, th.z), tower_k);
                 // (never reaching past 1.1 R: with its billows still inside the reach searched, so
                 // no end is sliced off flat)
                 c *= min(1.0, max(1.1 * R - rk, 0.0) / max(length(c), 1e-4));
                 tk = top * mix(mix(mix(0.66, 0.92, th.w), mix(0.74, 0.86, th.w), rise), 1.0, tower_k);
                 lead_tk = tk;
-                zc = tk * mix(mix(0.15, 0.32, th.y), mix(0.1, 0.25, th.y), tower_k);
+                lead_c = c;
+                float u = (0.25 * top - zc0) / max(tk - zc0, 1.0);
+                lim = 1.05 * rk * sqrt(max(1.0 - u * u, 0.0));
+                // (its foot rounds in a little under the shoulders)
+                foot = 3.0;
                 // (a broad humilis keeps a domed top: no loaf wider than about twice as tall)
                 loaf = 0.35 * fract(th.z * 5.71 + th.w * 2.33) * (1.0 - tower_k) * (1.0 - rise)
                      * (1.0 - smoothstep(0.75, 1.25, R / top));
+                // (a tower keeps its width up its height and rounds over near its top: its crown as
+                // wide as its base, not a haystack narrowing upwards over a base that sticks out)
+                loaf = max(loaf, 0.9 * tower_k);
             } else {
                 vec2 dir = th.xy - 0.5;
                 if (align > 0.0) dir = mix(dir, wr * dot(dir, wr) + vec2(-wr.y, wr.x) * (0.25 * dot(dir, vec2(-wr.y, wr.x))), 0.85 * align);
                 float up = t == 1 ? rise : (t == 2 ? rise2 : 0.0);
-                rk = R * mix(mix(mix(0.38 + 0.06 * wide_k, 0.58, th.w), mix(0.42, 0.56, th.w), up), mix(0.5, 0.66, th.w), tower_k);
-                // (out from the middle, but never past the reach searched: no cloud sliced; a
-                // rising one nearer the middle, a dome off to one side of the lead's)
-                float off = min(R * mix(mix(0.3, 0.62, th.z), mix(0.45, 0.7, th.z), wide_k) * mix(1.0, 0.7, up), 1.12 * R - rk);
-                c = dir * (max(off, 0.0) * inversesqrt(max(dot(dir, dir), 1e-4)));
+                // (their sides straight down to the base: the lower ones are the shoulders of one
+                // body, not plates round it)
+                rk = min(R * mix(mix(mix(0.38 + 0.06 * wide_k, 0.58, th.w), mix(0.42, 0.56, th.w), up), mix(0.5, 0.66, th.w), tower_k), lim);
+                // (out from the lead's middle, but within its footprint: a dome on one side of the
+                // lead's; a rising one nearer the middle)
+                float off = min(R * mix(mix(0.3, 0.62, th.z), mix(0.45, 0.7, th.z), wide_k) * mix(1.0, 0.7, up), lim - rk);
+                c = lead_c + dir * (max(off, 0.0) * inversesqrt(max(dot(dir, dir), 1e-4)));
                 float ht = fract(th.z * 7.13 + th.w * 3.31);
                 tk = mix(top * mix(0.55, 0.9, ht), min(top, lead_tk * mix(1.1, 1.25, ht)), up);
                 tk = mix(tk, top * mix(0.3, 0.75, ht), tower_k);
-                zc = tk * mix(0.12, 0.28, th.y);
+                loaf = 0.6 * tower_k;
             }
-            // (joined smoothly: where two turrets meet, the crease between them fills a little, so
-            // no turret's rim stands out as a lip or a plate)
-            float gc = td_column(dm, z, c, rk, tk, zc, loaf);
-            float sk = 0.15 * R;
+            float gc = td_column(dm, z, c, rk, tk, min(zc0, 0.5 * tk), loaf, foot);
             float sh = max(sk - abs(g - gc), 0.0) / sk;
             g = max(g, gc) + 0.25 * sk * sh * sh;
         }
@@ -860,6 +877,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     float coarse = smoothstep(-0.12, 0.4, td_cloud_x);
     float hh = best.y;
     float body;
+    float wall = side;      // metres inside its (billowed) sides, the base left out
     float lobe_l = 0.6;     // 0 deep in a crease .. 1 on the round top of a bulge
     // the billows: all octaves near; far away the coarse lobes still, on clouds big enough to show
     // them (a storm's tower 100 km off), not on small ones (they would only shimmer)
@@ -904,7 +922,8 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         // the sides billowed right down to the base (a little less low down), so the base's edge
         // is lobed, not a smooth lens; the base itself flat, fraying into wisps a few tens of
         // metres deep
-        float inside = min(side + disp * mix(0.65, 1.0, smoothstep(0.0, 0.3, hh)), zb + (wisp - 0.55) * 60.0 * det);
+        wall = side + disp * mix(0.65, 1.0, smoothstep(0.0, 0.3, hh));
+        float inside = min(wall, zb + (wisp - 0.55) * 60.0 * det);
         // crisp: from clear to dense within a few metres, never sharper than about two pixels
         // (sharper, the edge only sparkles from frame to frame)
         float ramp = max(7.0, mix(2.2, 1.8, smoothstep(600.0, 1000.0, best.z)) * px);
@@ -941,6 +960,9 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
                     * (detail > 0.0 ? mix(0.7, 1.2, td_noise2(qs / 520.0, 14)) : 0.95);
         float vfloor = mix(0.5, 0.1, td_saturate(under));
         vertical_p = pow(td_saturate(td_remap(z, 0.0, bh, vfloor, 1.0)), 0.8);
+        // (only the base itself, under the cloud: its sides are lit down to the base as the light
+        // finds them, not banded dark along their foot, a plate under every cloud)
+        vertical_p = mix(1.0, vertical_p, smoothstep(15.0, 90.0, wall));
         float near_base = 1.0 - smoothstep(20.0, bh + 20.0, z);
         td_base = vec2(mix(1.0, 0.35, td_saturate(under) * near_base), near_base);
     }
