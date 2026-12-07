@@ -1901,7 +1901,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
         // (the light sees the billows at a few times the view's pixel: their finest octaves only shimmer)
         // (near by, three times the pixel: the lobes shade each other crisply; further off, where
         // they are a few pixels across, six times)
-        float lblur = mix(3.0, 6.0, smoothstep(10000.0, 22000.0, metres));
+        float lblur = mix(3.0, 6.0, smoothstep(14000.0, 26000.0, metres));
         td_view_m = lblur * metres + 300.0;
         for (int j = 0; j < 8; j++) {
             if (j >= light_steps - merge || faint) break;
