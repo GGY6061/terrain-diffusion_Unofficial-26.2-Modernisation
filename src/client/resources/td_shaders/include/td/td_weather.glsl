@@ -409,8 +409,8 @@ float td_pixel_m = 0.0;
 // The detail wanted for the coarse billows of big far clouds (td_render_clouds sets it for the
 // samples along the view ray only, not for the light), 0 otherwise.
 float td_far_detail = 0.0;
-// The direction towards the sun while td_render_clouds draws (0 otherwise): the big clouds' lobes
-// are shaded on the side turned from it.
+// The direction towards the sun while td_render_clouds draws (0 otherwise): a storm's lobes are
+// shaded on the side turned from it.
 vec3 td_sun = vec3(0.0);
 
 bool td_has_noise() { return uCloudOptions.z > 0.5; }
@@ -926,10 +926,10 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         disp *= smoothstep(0.0, 0.25 * b1, side - td_cu_g2);
         disp = min(disp, 0.8 * td_cu_room);
         lobe_l = smoothstep(-0.45, 0.25, disp / sa.x);
-        // (on a big cloud, a lobe's face turned from the sun is shaded: where the billows push
+        // (on a storm's trunk, a lobe's face turned from the sun is shaded: where the billows push
         // further out a little way towards the sun than here, this point lies in their lee; the
         // light march sees the shapes too coarsely for that, so it would only add grain)
-        if (detail > 0.0 && (trunk_k || best.z > 700.0) && td_sun.y > 0.0 && wa.x > 0.0) {
+        if (detail > 0.0 && trunk_k && td_sun.y > 0.0 && wa.x > 0.0) {
             vec4 dsun = td_detail_noise((p3 + td_sun * (0.3 * b1)) / b1);
             vec3 rs = 1.0 - (1.0 - dsun.rgb) * (1.0 - dsun.rgb);
             lee = smoothstep(-0.25, 0.6, rs.r - ra.r) * wa.x;
@@ -986,7 +986,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     // stand out on it; at full strength the wall is far past the eye's (the tonemap's) white, and
     // the creases between the lobes barely show)
     if (trunk_k) td_inscatter *= mix(0.5, 0.88, smoothstep(0.1, 0.9, lobe_l));
-    td_inscatter *= 1.0 - (trunk_k ? 0.5 : 0.4) * lee;
+    td_inscatter *= 1.0 - 0.5 * lee;
     return body;
 }
 
@@ -1270,9 +1270,12 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
             // rises highest: a dome, not a mesa)
             float e = 2000.0 / mpb;
             float inner = 1.0, deep = 1.0;
+            vec2 gdir = vec2(0.0);      // (towards the higher tops: the dome's middle)
             for (int k = 0; k < 8; k++) {
                 vec2 dk = vec2(cos(float(k) * 0.7853982), sin(float(k) * 0.7853982));
-                inner = min(inner, td_sample(xzw + dk * e).g);
+                float gk = td_sample(xzw + dk * e).g;
+                inner = min(inner, gk);
+                gdir += dk * gk;
             }
             float upd = smoothstep(0.62, 0.85, inner);
             if (upd > 0.0) {
@@ -1288,15 +1291,24 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
                 upd *= mix(1.0, 1.0 - smoothstep(0.15, 0.4, td_cells(q / 9000.0, 61, 1.0).x), smoothstep(0.62, 0.8, broad));
             }
             if (upd > 0.0) {
-                // the dome: 3 to 5 km across, standing 0.8 to 1.5 km over the anvil's top, made of
-                // its own billows of about a kilometre (rounded, darker on its flanks)
+                // the dome: 3 to 5 km across, rising from the anvil's top to 1.5 to 2 km over it
+                // (a bump on the skyline from far off), made of billows the size of the trunk's
                 vec4 dc = td_cells(q / 6000.0, 63, 1.0);
                 float bump = mix(1.0, sqrt(td_saturate(1.0 - dc.x * dc.x / 0.5)), 0.4);
-                vec4 s = td_detail_noise(vec3(q.x, z * 1.2, q.y) / 4800.0 + 0.27);
+                vec4 s = td_detail_noise(vec3(q.x, z * 1.2, q.y) / 2600.0 + 0.27);
                 float bill = 1.0 - (1.0 - s.r) * (1.0 - s.r);
-                float top = span + 150.0 + upd * bump * mix(900.0, 1500.0, dc.w) + (bill - 0.6) * 450.0 * upd;
+                float top = span + sqrt(upd) * (600.0 + upd * bump * mix(900.0, 1500.0, dc.w)) + (bill - 0.6) * 600.0 * upd;
                 float od = td_saturate((top - z) / 60.0) * smoothstep(0.0, 0.2, upd);
-                if (od > cloud) td_inscatter = mix(0.6, 1.0, upd * smoothstep(0.3, 0.8, bill));
+                if (od > cloud) {
+                    // (shaded by how its surface faces the sun: its flank turned away from the
+                    // sun darker, its top and the sunward flank full; its foot, where it rises out
+                    // of the anvil, as the anvil, so no ring is drawn round it)
+                    float gl = length(gdir);
+                    float away = gl > 1e-4 ? dot(gdir / gl, normalize(td_sun.xz + vec2(1e-5))) : 0.0;
+                    float flank = 1.0 - smoothstep(0.5, 0.95, upd);
+                    float lit = mix(1.0, smoothstep(0.6, -0.4, away), flank * step(1e-3, td_sun.y));
+                    td_inscatter = mix(1.0, mix(0.72, 1.0, lit), smoothstep(span, span + 150.0, z));
+                }
                 cloud = max(cloud, od);
             }
         }
@@ -1901,7 +1913,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
         // (the light sees the billows at a few times the view's pixel: their finest octaves only shimmer)
         // (near by, three times the pixel: the lobes shade each other crisply; further off, where
         // they are a few pixels across, six times)
-        float lblur = mix(3.0, 6.0, smoothstep(14000.0, 26000.0, metres));
+        float lblur = mix(3.0, 6.0, smoothstep(16000.0, 30000.0, metres));
         td_view_m = lblur * metres + 300.0;
         for (int j = 0; j < 8; j++) {
             if (j >= light_steps - merge || faint) break;
