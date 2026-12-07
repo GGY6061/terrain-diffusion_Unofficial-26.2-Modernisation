@@ -50,6 +50,7 @@
     ],
     [
       "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:sandy_beach/beach_palms",
       "terrain-diffusion-mc:sandy_beach/ground_decor"
     ]
   ],

@@ -1,0 +1,34 @@
+{
+  "type": "terrain-diffusion-mc:cypress",
+  "config": {
+    "style": "bald",
+    "trunk": {
+      "Name": "minecraft:spruce_log",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "wood": {
+      "Name": "minecraft:spruce_wood",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "leaves": {
+      "Name": "minecraft:oak_leaves",
+      "Properties": {
+        "distance": "7",
+        "persistent": "false",
+        "waterlogged": "false"
+      }
+    },
+    "height": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 11,
+      "max_inclusive": 16
+    },
+    "moss": 0.12,
+    "max_water": 3,
+    "legacy": "terrain-diffusion-mc:tree/bald_cypress"
+  }
+}

@@ -69,6 +69,7 @@
     ],
     [
       "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:bottomland_hardwood_forest/cabbage_palms",
       "terrain-diffusion-mc:bottomland_hardwood_forest/ground_decor"
     ]
   ],

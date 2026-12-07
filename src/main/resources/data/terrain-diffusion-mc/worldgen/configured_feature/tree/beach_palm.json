@@ -1,0 +1,40 @@
+{
+  "type": "terrain-diffusion-mc:palm",
+  "config": {
+    "style": "coconut",
+    "trunk": {
+      "Name": "minecraft:jungle_log",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "leaves": {
+      "Name": "minecraft:jungle_leaves",
+      "Properties": {
+        "distance": "7",
+        "persistent": "false",
+        "waterlogged": "false"
+      }
+    },
+    "height": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 8,
+      "max_inclusive": 13
+    },
+    "lean": 4.0,
+    "fruit": 0.4,
+    "near_biomes": [
+      "terrain-diffusion-mc:bamboo_forest",
+      "terrain-diffusion-mc:coral_lagoon",
+      "terrain-diffusion-mc:coral_reef",
+      "terrain-diffusion-mc:kerangas_heath_forest",
+      "terrain-diffusion-mc:mangrove_forest",
+      "terrain-diffusion-mc:monsoon_forest",
+      "terrain-diffusion-mc:nipa_palm_swamp",
+      "terrain-diffusion-mc:seagrass_meadow",
+      "terrain-diffusion-mc:tropical_rainforest",
+      "terrain-diffusion-mc:tropical_sea"
+    ],
+    "near_radius": 48
+  }
+}

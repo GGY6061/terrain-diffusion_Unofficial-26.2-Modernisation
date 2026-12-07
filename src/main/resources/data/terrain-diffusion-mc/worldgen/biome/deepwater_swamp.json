@@ -67,6 +67,7 @@
     ],
     [
       "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:deepwater_swamp/cabbage_palms",
       "terrain-diffusion-mc:deepwater_swamp/ground_decor"
     ]
   ],

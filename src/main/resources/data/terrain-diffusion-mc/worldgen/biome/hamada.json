@@ -59,6 +59,7 @@
     ],
     [
       "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:hamada/riverside_date_palms",
       "terrain-diffusion-mc:hamada/ground_decor"
     ]
   ],

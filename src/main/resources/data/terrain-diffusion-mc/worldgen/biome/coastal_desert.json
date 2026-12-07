@@ -59,6 +59,7 @@
     ],
     [
       "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:coastal_desert/riverside_date_palms",
       "terrain-diffusion-mc:coastal_desert/ground_decor"
     ]
   ],

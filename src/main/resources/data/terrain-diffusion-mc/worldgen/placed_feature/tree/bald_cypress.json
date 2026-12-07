@@ -1,5 +1,5 @@
 {
-  "feature": "terrain-diffusion-mc:tree/bald_cypress",
+  "feature": "terrain-diffusion-mc:tree/bald_cypress_v2",
   "placement": [
     {
       "type": "minecraft:block_predicate_filter",

@@ -60,6 +60,7 @@
     ],
     [
       "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:hot_desert/riverside_date_palms",
       "terrain-diffusion-mc:hot_desert/ground_decor"
     ]
   ],

@@ -1,5 +1,5 @@
 {
-  "feature": "terrain-diffusion-mc:tree/fan_palm",
+  "feature": "terrain-diffusion-mc:tree/fan_palm_v2",
   "placement": [
     {
       "type": "minecraft:block_predicate_filter",

@@ -55,6 +55,7 @@
     ],
     [
       "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:closed_cone_pine_forest/cypresses",
       "terrain-diffusion-mc:closed_cone_pine_forest/ground_decor"
     ]
   ],

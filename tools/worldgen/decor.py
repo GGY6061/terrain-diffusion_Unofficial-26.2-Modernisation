@@ -352,3 +352,93 @@ def add_biome_decor(b):
     pid = REG.pf(f"{b.id}/ground_decor", cf, [])
     b.sink.add(F.TOP, pid)
     return pid
+
+
+# ---------------------------------------------------------------------------
+# Palms and cypresses (Java: PalmFeature, CypressFeature)
+# ---------------------------------------------------------------------------
+
+TROPICAL = {"tropical_rainforest", "monsoon_forest", "mangrove_forest", "coral_reef", "tropical_sea"}
+
+
+def _palm(style, trunk, leaf, height, lean=0.0, fruit=0.0, legacy=None, near=None, near_radius=48, near_water=0):
+    from wg import log, leaves, uniform
+    cfg = {"style": style, "trunk": log(trunk), "leaves": leaves(leaf), "height": uniform(*height)}
+    if lean:
+        cfg["lean"] = lean
+    if fruit:
+        cfg["fruit"] = fruit
+    if near:
+        cfg["near_biomes"] = near
+        cfg["near_radius"] = near_radius
+    if near_water:
+        cfg["near_water"] = near_water
+    if legacy:
+        cfg["legacy"] = legacy
+    return cfg
+
+
+def _cypress(style, height, leaf, moss=0.0, max_water=0, legacy=None):
+    from wg import log, leaves, uniform, S
+    cfg = {"style": style, "trunk": log("spruce_log"), "wood": S("spruce_wood", axis="y"), "leaves": leaves(leaf),
+           "height": uniform(*height)}
+    if moss:
+        cfg["moss"] = moss
+    if max_water:
+        cfg["max_water"] = max_water
+    if legacy:
+        cfg["legacy"] = legacy
+    return cfg
+
+
+def _swap(name, ftype, cfg):
+    """Gives tree `name` a new shape in new worlds: its placed feature (same id, same placement, so the
+    biome lists and feature indices stay as they are) runs `ftype`, which places the old configured
+    feature (kept unchanged as the legacy) in worlds made before decor version 1."""
+    old_cf = td("tree/" + name)
+    cfg = dict(cfg, legacy=old_cf)
+    new_cf = REG.cf(f"tree/{name}_v2", td(ftype), cfg)
+    REG.placed[td("tree/" + name)]["feature"] = new_cf
+
+
+def _new(name, ftype, cfg):
+    from wg import filt, p_tag
+    cf = REG.cf("tree/" + name, td(ftype), cfg)
+    F.TREES[name] = REG.pf("tree/" + name, cf, [filt(p_tag(F.SOIL_TAG, (0, -1, 0)))])
+
+
+def build_new_trees(biome_list):
+    tropical = sorted(b.id for b in biome_list if b.base in TROPICAL)
+    # the existing palms and the bald cypress, rebuilt with fronds / buttresses (new worlds only)
+    _swap("palm", "palm", _palm("coconut", "jungle_log", "jungle_leaves", (9, 14), lean=2.5, fruit=0.35))
+    _swap("date_palm", "palm", _palm("date", "stripped_jungle_log", "jungle_leaves", (6, 10), lean=1.0, fruit=0.5))
+    _swap("fan_palm", "palm", _palm("fan", "jungle_log", "jungle_leaves", (7, 12), lean=0.6))
+    _swap("bald_cypress", "cypress", _cypress("bald", (11, 16), "oak_leaves", moss=0.12, max_water=3))
+    # new: coconut palms leaning over tropical beaches, date palms along desert rivers and hot dry
+    # coasts, and the columnar Mediterranean cypress
+    _new("beach_palm", "palm", _palm("coconut", "jungle_log", "jungle_leaves", (8, 13), lean=4.0, fruit=0.4,
+                                     near=tropical, near_radius=48))
+    _new("riverside_date_palm", "palm", _palm("date", "stripped_jungle_log", "jungle_leaves", (6, 10), lean=1.0,
+                                              fruit=0.5, near_water=5))
+    _new("med_cypress", "cypress", _cypress("columnar", (8, 14), "spruce_leaves"))
+
+
+# base biome -> [(label, [(tree, weight)], attempts per chunk, max water depth)]
+NEW_TREE_PLACEMENTS = {
+    "sandy_beach": [("beach_palms", [("beach_palm", 1)], 1.5, 0)],
+    "hot_desert": [("riverside_date_palms", [("riverside_date_palm", 1)], 3, 0)],
+    "coastal_desert": [("riverside_date_palms", [("riverside_date_palm", 1)], 3, 0)],
+    "mediterranean_woodland": [("cypresses", [("med_cypress", 1)], 1.5, 0)],
+    "maritime_chaparral": [("cypresses", [("med_cypress", 1)], 0.3, 0)],
+    "deepwater_swamp": [("cabbage_palms", [("fan_palm", 1)], 1.0, 0)],
+}
+
+
+def add_biome_trees(b):
+    """New tree placements, appended to the top-layer step after freeze_top_layer (no feature index of
+    the earlier steps moves). The trees themselves do nothing in worlds made before decor version 1.
+    They do not count as the biome's own trees for the ground decorations (beach sticks stay driftwood)."""
+    keep = list(b.sink.tree_mix)
+    for label, entries, avg, water in NEW_TREE_PLACEMENTS.get(b.base, []):
+        F.trees(b.sink, label, entries, avg, max_water=water, step=F.TOP)
+    b.sink.tree_mix[:] = keep
