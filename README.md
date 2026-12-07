@@ -18,7 +18,8 @@ geology and ores, a river and lake network, regional weather with wind, a weathe
 weather drawn by shader packs, JourneyMap weather layers, world scales 7 and 8, and many generation fixes.
 
 All the code added on top of the 26.2 port was written by an AI coding assistant (Claude Code). See
-[AI-assisted development](#ai-assisted-development).
+[AI-assisted development](#ai-assisted-development). The fork was inspired by the **Still Life** mod and, to some
+extent, by **FT's Geology** mod (see [Credits](#credits-and-licence)).
 
 ## Showcase
 
@@ -601,6 +602,8 @@ plausible; please report anything odd.
   GLM 5.2 assistance (see [PATCH_NOTES.md](PATCH_NOTES.md)). Migration references: NeoForged primer by
   ChampionAsh5357, Fabric blog posts and porting docs.
 - **Modernisation features**: written by Claude Code (Anthropic), directed and play-tested by this fork's maintainer.
+- **Inspiration**: this fork's realism features were inspired by the **Still Life** mod and, to some extent, by
+  **FT's Geology** mod. No code or assets were taken from either.
 - **Photon** is by Benjamin Stott ([sixthsurge](https://github.com/sixthsurge/photon)) and is under
   [its own licence](https://github.com/sixthsurge/photon/blob/main/LICENSE); this fork ships none of its code and only
   patches a copy on your computer.
