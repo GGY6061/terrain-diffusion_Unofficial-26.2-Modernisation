@@ -226,7 +226,17 @@ public final class WeatherService {
      * (degC, {@link Seasons#tempOffset}); 0 before the first tick.
      */
     public static float seasonOffset(double xM, double zM) {
-        return Seasons.tempOffset(seasonDoy, CLIMATE.temperatureStd(xM, zM));
+        return seasonOffset(seasonDoy, xM, zM);
+    }
+
+    private static float seasonOffset(double doy, double xM, double zM) {
+        return Double.isNaN(doy) ? 0f : Seasons.tempOffset(doy, climateAmplitude(xM, zM));
+    }
+
+    /** The climate's seasonal half-range (K) at world metres ({@link Seasons#climateAmplitude}). */
+    private static float climateAmplitude(double xM, double zM) {
+        return Seasons.climateAmplitude(CLIMATE.temperatureStd(xM, zM), CLIMATE.temperature(xM, zM),
+                CLIMATE.precipitation(xM, zM), CLIMATE.elevation(xM, zM));
     }
 
     /** Phase of the day-night swing: 1 at 14:00 (the warmest hour), -1 at 02:00. */
@@ -285,6 +295,36 @@ public final class WeatherService {
      * the 64-block cell and cached (it never changes), the weather from the cached sample.
      */
     public static float temperatureAt(BlockPos pos) {
+        return airAt(pos, false);
+    }
+
+    /** The day's mean air temperature (degC) at a block: {@link #temperatureAt} without the day-night swing. */
+    public static float dayMeanTemperatureAt(BlockPos pos) {
+        return airAt(pos, true);
+    }
+
+    /** Air temperature (degC) at and below which still water may freeze whatever the day's mean. */
+    public static final float FREEZE_AIR_C = -5f;
+    /** The day's mean (degC) at and below which still water may freeze; ice thaws only above {@link #ICE_THAW_MEAN_C}. */
+    public static final float FREEZE_MEAN_C = -2f, ICE_THAW_MEAN_C = 0f;
+
+    /**
+     * Whether still water may freeze at a block today (server thread; true where the weather does not know, so vanilla's
+     * rule stands): lakes and rivers need a day whose mean is at or below {@link #FREEZE_MEAN_C}, or a hard frost of
+     * {@link #FREEZE_AIR_C}; a frosty night in a mild winter is not enough. Snow keeps the 1 degC snow line.
+     */
+    public static boolean mayFreezeAt(BlockPos pos) {
+        float mean = dayMeanTemperatureAt(pos);
+        return Float.isNaN(mean) || mean <= FREEZE_MEAN_C || temperatureAt(pos) <= FREEZE_AIR_C;
+    }
+
+    /** Whether ice made by freezing melts at a block now: the air at least {@code thawC} and the day's mean above 0. */
+    public static boolean iceThawsAt(BlockPos pos, float thawC) {
+        float t = temperatureAt(pos);
+        return !Float.isNaN(t) && t >= thawC && dayMeanTemperatureAt(pos) > ICE_THAW_MEAN_C;
+    }
+
+    private static float airAt(BlockPos pos, boolean dayMean) {
         MinecraftServer srv = SERVER;
         if (!onServerThread() || srv == null) return Float.NaN;
         ServerLevel level = srv.overworld();
@@ -301,11 +341,15 @@ public final class WeatherService {
             if (Float.isNaN(precip)) precip = 700f;
             float lapse = Math.max(-9.8f, Math.min(-4f, -6.5f + 0.0015f * precip)) / 1000f;
             c = new float[]{temp, elev, lapse};
-            if (CLIMATE_CACHE.size() > 16384) CLIMATE_CACHE.clear();
-            CLIMATE_CACHE.put(key, c);
+            // kept only once all four coarse cells around are solved: a blend of some of them would stay for good
+            if (climateSolved(xM, zM)) {
+                if (CLIMATE_CACHE.size() > 16384) CLIMATE_CACHE.clear();
+                CLIMATE_CACHE.put(key, c);
+            }
         }
         float altitude = (float) (Math.max(0, pos.getY() - HeightConverter.seaLevel()) * mpb);
-        return c[0] + c[2] * (altitude - c[1]) + at(level, pos.getX() + 0.5, pos.getZ() + 0.5).tempAnomaly();
+        WeatherModel.Sample s = at(level, pos.getX() + 0.5, pos.getZ() + 0.5);
+        return c[0] + c[2] * (altitude - c[1]) + s.tempAnomaly() - (dayMean ? s.diurnal() : 0f);
     }
 
     /** Snow falls and water freezes at and below this air temperature (degC) in the mod's biomes. */
@@ -321,15 +365,24 @@ public final class WeatherService {
     /**
      * Biome#getTemperature of one of the mod's biomes while the weather runs (server thread): the real air temperature
      * at the block decides snow, rain and ice, so they follow the seasons and agree with the weather display. Permanent
-     * ice (biomes whose own temperature is 0 or below: ice sheets, glaciers, polar deserts) keeps its own temperature
-     * shifted by the weather, as before. {@code vanilla} is the value without the weather; NaN-free.
+     * ice and sea ice are never warmer than the air ({@link #combineMc}). {@code vanilla} is the value without the
+     * weather; NaN-free.
      */
     public static float weatherMcTemperature(Biome biome, BlockPos pos, float vanilla) {
-        if (biome.getBaseTemperature() > 0f) {
-            float t = temperatureAt(pos);
-            if (!Float.isNaN(t)) return mcOfCelsius(t);
-        }
-        return vanilla + temperatureShift(pos);
+        float t = temperatureAt(pos);
+        return combineMc(biome, Float.isNaN(t) ? Float.NaN : mcOfCelsius(t), vanilla, temperatureShift(pos));
+    }
+
+    /**
+     * One rule for every mod biome: the air temperature ({@code air}, Minecraft units, NaN where unknown) decides. Permanent
+     * ice and sea ice (base temperature 0 or below, or vanilla's {@code frozen} modifier) take the colder of the air and
+     * their own temperature shifted by the weather ({@code vanilla + shift}), so they are never warmer than the land
+     * beside them and keep their frozen-sea patches.
+     */
+    public static float combineMc(Biome biome, float air, float vanilla, float shift) {
+        boolean ice = biome.getBaseTemperature() <= 0f || TDBiomeMembership.isSeaIce(biome);
+        if (Float.isNaN(air)) return vanilla + shift;
+        return ice ? Math.min(air, vanilla + shift) : air;
     }
 
     /** Rain over the last ten minutes at a block (0..1), for how full and fast rivers run. */
@@ -395,7 +448,7 @@ public final class WeatherService {
         float lapse = Math.max(-9.8f, Math.min(-4f, -6.5f + 0.0015f * precip)) / 1000f;
         float base = temp + lapse * (altitude - elev);
         float spell = s.tempAnomaly() - s.diurnal();
-        float mean = base + (underground ? undergroundSpell(spell, x * mpb, z * mpb) : spell);
+        float mean = base + (underground ? undergroundSpell(spell, seasonDoy(level), x * mpb, z * mpb) : spell);
         // falling rain cools dry air more (evaporation towards the wet bulb): a savanna storm takes the
         // afternoon from the low 30s to the low 20s, rain in a wet climate cools a little less
         float now = mean + (underground ? 0f : s.diurnal() - showerCooling(s, x * mpb, z * mpb));
@@ -413,8 +466,8 @@ public final class WeatherService {
      * What reaches the air deep under rock of the surface's departure from the annual mean (spell, the season in it):
      * 30% of the spells and 10% of the season, so caves stay near the year's mean temperature.
      */
-    private static float undergroundSpell(float spell, double xM, double zM) {
-        float season = seasonOffset(xM, zM);
+    private static float undergroundSpell(float spell, double doy, double xM, double zM) {
+        float season = seasonOffset(doy, xM, zM);
         return 0.3f * (spell - season) + 0.1f * season;
     }
 
@@ -613,7 +666,7 @@ public final class WeatherService {
         // local()'s climate at the height and the day's mean (the same arithmetic, in the same order)
         float base = legacyClimateTemperature(x, z, altitude, mpb);
         float spell = s.tempAnomaly() - s.diurnal();
-        float mean = base + (underground ? undergroundSpell(spell, x * mpb, z * mpb) : spell);
+        float mean = base + (underground ? undergroundSpell(spell, seasonDoy(level), x * mpb, z * mpb) : spell);
         if (!ringScan) {
             float now = mean + s.diurnal() - showerCooling(s, x * mpb, z * mpb);
             float rh = (float) Math.min(1.0, saturation(dewPoint(mean, s.humidity())) / saturation(now));
@@ -665,7 +718,7 @@ public final class WeatherService {
     /** Effective latitude (degrees) at world metres for the sun ({@link Seasons#phiEff}): the world has no latitude. */
     private static float effectiveLatitude(double xM, double zM) {
         float t = CLIMATE.temperature(xM, zM), e = CLIMATE.elevation(xM, zM);
-        float a = Seasons.climateAmplitude(CLIMATE.temperatureStd(xM, zM));
+        float a = climateAmplitude(xM, zM);
         return Seasons.phiEff(Seasons.t0(Float.isNaN(t) ? 10f : t, e), a);
     }
 
@@ -834,6 +887,18 @@ public final class WeatherService {
      * Channel 0 is the elevation with the sea at its surface, 3 the elevation with the sea floor;
      * 1 temperature, 2 precipitation, 4 temperature seasonality (BIO4), 5 precipitation seasonality (BIO15).
      */
+    /** Whether all four coarse climate cells around world metres (x, z) are solved. */
+    private static boolean climateSolved(double x, double z) {
+        double cellM = HydroNetwork.CELL * RES;
+        int a0 = (int) Math.floor(z / cellM - 0.5), b0 = (int) Math.floor(x / cellM - 0.5);
+        for (int da = 0; da <= 1; da++) {
+            for (int db = 0; db <= 1; db++) {
+                if (LocalTerrainProvider.peekClimate(a0 + da, b0 + db) == null) return false;
+            }
+        }
+        return true;
+    }
+
     private static float blend(double x, double z, int channel) {
         double cellM = HydroNetwork.CELL * RES;
         double u = z / cellM - 0.5, v = x / cellM - 0.5;   // rows follow z, columns x

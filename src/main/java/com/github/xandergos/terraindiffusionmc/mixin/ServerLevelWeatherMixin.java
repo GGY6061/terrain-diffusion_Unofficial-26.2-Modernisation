@@ -3,6 +3,7 @@ package com.github.xandergos.terraindiffusionmc.mixin;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherService;
 import com.github.xandergos.terraindiffusionmc.worldgen.TDBiomeMembership;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
@@ -11,6 +12,7 @@ import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.Fluids;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -40,8 +42,9 @@ public abstract class ServerLevelWeatherMixin {
     /**
      * Thaw: vanilla only melts snow and ice by block light, so winter snow and lake ice would stay all year. Where the
      * air at the ground is at least {@link #THAW_C}, the column vanilla picks for snowfall loses one snow layer, or its
-     * ice (what freezing made) turns back to water. Same columns, same rate as snowfall: no extra block scans. Only the
-     * mod's biomes that are not permanent ice, and only plain snow layers and plain ice.
+     * ice (what freezing made) turns back to water once the day's mean is above 0 degC as well. Same columns, same rate as
+     * snowfall: no extra block scans. Only the mod's biomes that are neither permanent ice nor sea ice, only plain snow
+     * layers, and only plain ice lying on water or beside it (as freezing makes it): ice a player set on dry ground stays.
      */
     @Inject(method = "tickPrecipitation", at = @At("HEAD"))
     private void terrainDiffusion$thaw(BlockPos pos, CallbackInfo ci) {
@@ -50,7 +53,7 @@ public abstract class ServerLevelWeatherMixin {
         BlockPos top = self.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos);
         BlockPos below = top.below();
         Biome biome = self.getBiome(top).value();
-        if (biome.getBaseTemperature() <= 0f || !TDBiomeMembership.contains(biome)) return;
+        if (biome.getBaseTemperature() <= 0f || !TDBiomeMembership.contains(biome) || TDBiomeMembership.isSeaIce(biome)) return;
         float t = WeatherService.temperatureAt(top);
         if (Float.isNaN(t) || t < THAW_C) return;
         BlockPos snowPos = top;
@@ -62,9 +65,18 @@ public abstract class ServerLevelWeatherMixin {
         if (s.is(Blocks.SNOW)) {
             int n = s.getValue(SnowLayerBlock.LAYERS);
             self.setBlockAndUpdate(snowPos, n > 1 ? s.setValue(SnowLayerBlock.LAYERS, n - 1) : Blocks.AIR.defaultBlockState());
-        } else if (s.is(Blocks.ICE)) {
+        } else if (s.is(Blocks.ICE) && onWater(self, below) && WeatherService.iceThawsAt(top, THAW_C)) {
             self.setBlockAndUpdate(below, Blocks.WATER.defaultBlockState());
         }
+    }
+
+    /** Whether ice at pos lies on water or has water beside it: ice that freezing made, not a player's on dry ground. */
+    private static boolean onWater(ServerLevel level, BlockPos pos) {
+        if (level.getFluidState(pos.below()).is(Fluids.WATER)) return true;
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            if (level.getFluidState(pos.relative(d)).is(Fluids.WATER)) return true;
+        }
+        return false;
     }
 
     @Redirect(method = "tickThunder", at = @At(value = "INVOKE",

@@ -279,21 +279,24 @@ public final class WeatherModel {
 
         // the season (Seasons): the day's mean against the year's, the share of the year's rain that falls now
         // (sP, mean 1 over the year) and the sun's strength
-        float season = 0f, seaSeason = 0f, sP = 1f, sun = 1f;
+        float season = 0f, seaSeason = 0f, sP = 1f, sun = 1f, phi = 45f, regime = 0f;
         if (!Double.isNaN(doy)) {
-            float ac = Seasons.climateAmplitude(tStd), t0 = Seasons.t0(temp, h);
-            season = Seasons.tempOffset(doy, tStd);
-            seaSeason = Seasons.seaOffset(doy, tStd);
-            sP = Seasons.precipFactor(doy, Seasons.regime(t0, ac, precip, temp, pCv));
-            sun = Seasons.sunFactor(doy, Seasons.phiEff(t0, ac));
+            float ac = Seasons.climateAmplitude(tStd, temp, precip, h), t0 = Seasons.t0(temp, h);
+            season = Seasons.tempOffset(doy, ac);
+            seaSeason = Seasons.seaOffset(doy, temp);
+            regime = Seasons.regime(t0, ac, precip, temp, pCv);
+            sP = Seasons.precipFactor(doy, regime);
+            phi = Seasons.phiEff(t0, ac);
+            sun = Seasons.sunFactor(doy, phi);
         }
         float pEff = precip * sP;   // this season's rain, as an annual rate
 
         // the share of the time it rains here: the climate, then today's wind over the ground
         float frac = Math.max(0.02f, Math.min(0.45f, 0.02f + 0.16f * precip / 800f));
         frac *= Math.max(0.5f, Math.min(2f, 1f + 40f * lift)) * (1f - shadow);
-        // the season moves it within the year; a monsoon's wet season may rain most of the time
-        frac = Math.max(0.005f, Math.min(sP > 1f ? 0.85f : 0.7f, frac * sP));
+        frac = Math.max(0.005f, Math.min(Seasons.FRAC_CAP, frac));
+        // the season moves it within the year and keeps the year's mean (a monsoon's wet season may rain most of the time)
+        if (!Double.isNaN(doy)) frac = Seasons.rainFraction(frac, sP, regime);
 
         // the moisture field, carried along by the steering wind
         double ax = x - d[0], az = z - d[1];
@@ -312,7 +315,8 @@ public final class WeatherModel {
         // warm and cold spells, rain-cooled air, and the day-night swing: wide where the air is dry
         // (deserts: about 8.5 degC either way under a clear sky, rainforest 3.5), damped by cloud, wider under
         // the long days of summer; a dry season dries the air like a desert's, a wet one keeps the climate's
-        float spell = 6f * warm.GetNoise((float) (ax / WARM_M), (float) (az / WARM_M), (float) (t / WARM_S));
+        float spell = Seasons.spell(doy, phi,
+                6f * warm.GetNoise((float) (ax / WARM_M), (float) (az / WARM_M), (float) (t / WARM_S)), temp + season);
         float aridity = clamp01((1200f - Math.min(precip, pEff)) / 1000f);
         float diurnal = (3.5f + 5f * aridity) * sun * day * (1f - 0.7f * cloud);
         float anomaly = spell + season - RAIN_COOLING * rain + diurnal;

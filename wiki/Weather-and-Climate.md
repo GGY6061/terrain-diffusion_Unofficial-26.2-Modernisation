@@ -145,9 +145,9 @@ On the client the rain you see rises from 0 at the 0.15 threshold to full streng
 
 **Thunderstorms** form in heavy rain (rain level above 0.4) inside a storm cell, where it is warm (from about 10 °C, fully at 22 °C) and wet (more with more annual precipitation), and more readily up slopes. Rain bands and storms also blow harder: they add 3 m/s (rain) and 4 m/s (thunder) to the wind in its own direction.
 
-**Rain or snow** is decided by vanilla's rule for the biome: snow when the biome's temperature is below 0.15. For the mod's biomes the biome temperature is the **real air temperature** with the season: `0.15 + 0.045 × (T − 1 °C)`, so snow falls and water freezes at about **1 °C and below**. On the server `T` is worked out at each block (the climate carried to the block's height by the lapse rate, plus today's weather); on your client it is the temperature the weather display shows, for whether you see rain or snow. Permanent ice (biomes whose own temperature is 0 or below: ice sheets, glaciers, polar deserts) keeps its own temperature, shifted by today's weather. Vanilla's cooling with altitude is switched off for the mod's biomes, because the model's climate already includes altitude.
+**Rain or snow** is decided by vanilla's rule for the biome: snow when the biome's temperature is below 0.15. For the mod's biomes the biome temperature is the **real air temperature** with the season: `0.15 + 0.045 × (T − 1 °C)`, so snow falls at about **1 °C and below**. On the server `T` is worked out at each block (the climate carried to the block's height by the lapse rate, plus today's weather); on your client it is the temperature the weather display shows, for whether you see rain or snow. Permanent ice and sea ice (biomes whose own temperature is 0 or below, and the five sea-ice biomes with vanilla's frozen-sea patches) take the colder of the air and their own temperature shifted by today's weather, so they are never warmer than the land beside them. **Lakes and rivers freeze only on cold days**: the day's mean at or below −2 °C, or the air at or below −5 °C (and the air below the snow line, as vanilla asks); a frosty night in a mild winter brings snow but leaves the water open. Vanilla's cooling with altitude is switched off for the mod's biomes, because the model's climate already includes altitude.
 
-**Thaw.** Vanilla melts snow and ice only by block light, so snow from a cold winter would stay all year. Where the air at the ground is at least 3 °C, each column vanilla picks for snowfall (the same columns at the same rate) loses one snow layer, or its ice turns back to water. Only plain snow layers and plain ice in the mod's biomes that are not permanent ice; snow blocks, packed ice and blue ice are left alone.
+**Thaw.** Vanilla melts snow and ice only by block light, so snow from a cold winter would stay all year. Where the air at the ground is at least 3 °C, each column vanilla picks for snowfall (the same columns at the same rate) loses one snow layer; its ice turns back to water when, in addition, the day's mean is above 0 °C. Only plain snow layers, and plain ice lying on water or with water beside it (what freezing makes: ice placed on dry ground stays), in the mod's biomes that are neither permanent ice nor sea ice; snow blocks, packed ice and blue ice are left alone.
 
 **Rivers** run faster after rain upstream: the current is increased by up to 60 % by the rain of the last ten minutes at that place.
 
@@ -174,14 +174,15 @@ The weather follows the 365-day calendar (`Seasons`). **The world has one hemisp
 
 | Part | How |
 |---|---|
-| Temperature cycle | The day's mean temperature runs `A × −cos(2π (day − coldest day) / 365)` around the annual mean. The half-range `A = 1.43 × BIO4 / 100` (for a sine-shaped year): about 13 K in a continental interior, 9 K around the Mediterranean, 7 K on an oceanic coast, under 1 K in the tropics. The coldest day is 27 days after the winter solstice inland, up to 37 days in maritime and tropical climates. |
-| Sea surface | The sea's own amplitude × 0.85, 15 days later than the land; air off the sea damps coasts a little. |
-| Rain season | The share of the time it rains is multiplied by a seasonal factor whose yearly mean is 1, so the year's total stays the climate's. Its strength comes from BIO15, its timing from the climate: winter rain (peak mid-December) where it is warm-temperate, sub-humid and not too continental (Mediterranean); summer rain (20 July) where it is warm with strongly seasonal rain (monsoon, savanna); summer showers (5 July) where the year is continental; late autumn (10 November) elsewhere (oceanic, rainforest). Mixed climates blend smoothly. |
+| Temperature cycle | The day's mean temperature runs `A × −cos(2π (day − coldest day) / 365)` around the annual mean. The half-range starts from `1.43 × BIO4 / 100` (for a sine-shaped year). The terrain model's BIO4 depends almost only on the mean temperature (14 °C SD in the cold, 7.6 at 10-15 °C, about 5 above 26 °C), right in cold and temperate climates but too high in the wet tropics and too low in hot deserts, so it is corrected: warm and humid places (sea-level mean 20-25 °C and up, P/PET 0.7-1.4 and up) keep down to 15 % of it (rainforests about 1 K); hot dry places (P/PET under 0.25-0.5) get up to 1.4 times it, but no warmest month above a 38 °C mean; wet temperate places (P/PET 0.8-1.5, mean 4-8 °C and up) keep 65 %. The result: about 13 K in a continental interior, 9-10 K around the Mediterranean, 10 K in a hot desert, 8 K on a wet temperate coast, 1 K in a rainforest. The coldest day is 27 days after the winter solstice inland, up to 37 days in maritime and tropical climates. |
+| Sea surface | The sea's half-range comes from its own mean temperature, `0.45 × (27 − T)` between 0.7 and 5.5 K (the model's seasonality is a land climate's), coldest on 3 March and warmest in early September; air off the sea damps coasts. |
+| Warm and cold spells | Away from the tropics they swing up to 1.4 times as far in midwinter and 0.6 times in midsummer; the upside of a hot summer's spells is damped (by up to half above a 28-36 °C day mean). |
+| Rain season | The share of the time it rains is multiplied by a seasonal factor whose yearly mean is 1. Its strength comes from BIO15, its timing from the climate: winter rain (peak mid-December) where the rain is strongly seasonal (BIO15 45-65 % and up) and it is warm-temperate, sub-humid and not too continental (Mediterranean, hot ones included); spring rain (mid-March) in warm deserts; summer rain (20 July) where it is warm, humid enough and the rain strongly seasonal (monsoon, savanna); summer showers (5 July) where the year is continental; late autumn (10 November) elsewhere (oceanic, rainforest). Mixed climates blend smoothly. A wet season may rain up to 85 % of the time and a dry season down to 0.2 %; a precomputed gain keeps the year's mean share of rainy time at the climate's (totals within about 10 %). |
 | Dry and wet seasons | Humidity and thunderstorms follow the season's rain; a dry season gives the day-night swing of a drier climate. |
-| Sun | An effective latitude (from the sea-level temperature and `A`, 0 to 70°) makes the day-night swing up to 30 % larger in summer and smaller in winter, and places the sun for the atmosphere data. Vanilla's day length (20 minutes, sunrise 06:00, sunset 18:00) is unchanged. |
+| Sun | An effective latitude (from the sea-level temperature and `A`, 0 to 70°) makes the day-night swing up to 30 % larger in summer and smaller in winter (up to 70 % smaller from 50-70°, where winter days are short), and places the sun for the atmosphere data. Vanilla's day length (20 minutes, sunrise 06:00, sunset 18:00) is unchanged. |
 | Underground | Caves keep nearly the annual mean: 10 % of the season reaches them. |
 
-Examples from the model (mean daily maximum, January / July): Mediterranean lowland inland about 13 / 36 °C; humid continental about −3 / 23 °C; subarctic about −32 / 28 °C; oceanic about 8 / 24 °C; hot desert about 23 / 45 °C; rainforest 28 / 30 °C all year. A monsoon climate gets about 90 % of its rain from June to September.
+Examples from the model with the terrain model's own seasonality (mean daily maximum, January / July): Mediterranean lowland about 13 / 37 °C (16 / 32 on the coast with the sea air), with summer rain under 6 % of the year's; humid continental about −4 / 23 °C; subarctic about −25 / 19 °C; temperate with 600 mm about 4 / 28 °C; hot desert about 23 / 45 °C with its rain in spring; rainforest 27 / 30 °C all year. A monsoon climate gets 60-75 % of its rain from June to September.
 
 `weather.seasons.scale` in `config/terrain-diffusion-mc.properties` scales the temperature cycle (1 = the climate's own, 0 = none, up to 2). `/time set` moves the season with the calendar; the simulation takes the new season at once after a jump of more than two days.
 
@@ -338,7 +339,7 @@ It gives the date, the temperature and its departure from the annual mean (and h
 | Sky darkening, rain and snow you see | Follow the weather where you stand |
 | Thunder darkening | Follows the thunder level where you stand |
 | Snow layers | Settle only where it snows at that place (air at about 1 °C or below); melt a layer at a time above about 3 °C |
-| Water freezing | At about 1 °C or below; the ice melts again above about 3 °C |
+| Water freezing | On days with a mean of −2 °C or below (or air at −5 °C); the ice melts again above about 3 °C once the day's mean is above 0 °C |
 | Lightning strikes | Only in chunks under a thunderstorm |
 | The game's "is it raining here" check | Asked of the weather at that block |
 | Vanilla clouds | Drift with the local wind |
@@ -349,7 +350,7 @@ It gives the date, the temperature and its departure from the annual mean (and h
 
 These are **not** on this branch:
 
-- **Seasons are a first version.** Hot deserts get their little rain in summer (Sahel-like) rather than in spring; the wettest monsoon climates rain about 40 % less in total than without seasons (the rain is concentrated in four months); Mediterranean coasts can run about 2 K warmer than real ones in July; leaf colours do not change.
+- **Seasons are a first version.** The terrain model's seasonality hardly tells oceanic from continental climates of the same mean temperature, so a dry-ish temperate place gets central-European winters and the coldest interiors stop near −25 °C in January; monsoons peak in July rather than before the rains; monsoon and desert rain totals can run up to about 10 % above the climate's; leaf colours do not change.
 - **No felt temperature, wind chill or temperature effects on players.** The display shows the air temperature.
 - **No wind hazards.** The wind does not push, slow or blind players or mobs (only river water carries things).
 - **Rain does not put out fires locally.** Fire still asks vanilla's world-wide rain flag, which under regional weather is only set by `/weather rain` or `/weather thunder`.
@@ -370,12 +371,12 @@ Known quirk: wind on exposed summits and in canyons can read unrealistically hig
 | Thunderstorm above thunder level | 0.3 |
 | Lapse rate | -6.5 + 0.0015 × precipitation °C/km, between -9.8 and -4.0 |
 | Warmest / coldest hour | 14:00 / 02:00 |
-| Day-night swing | 3.5 °C (wet) to 8.5 °C (dry) either way, ±up to 30 % by season, up to 70 % less under cloud |
+| Day-night swing | 3.5 °C (wet) to 8.5 °C (dry) either way, up to +30 % in summer and −70 % in a high-latitude winter, up to 70 % less under cloud |
 | Warm and cold spells | up to about 6 °C either way |
 | Rain cooling | -2.5 °C at full rain |
 | Minecraft temperature (mod biomes) | 0.15 + 0.045 × (T − 1 °C): snow and ice at 1 °C and below |
-| Thaw | snow layers and ice melt above 3 °C |
-| Seasons | one hemisphere, coldest day ~18-28 Jan, warmest ~mid/late July; amplitude from BIO4 |
+| Freezing / thaw | water freezes on days with a mean ≤ −2 °C; snow layers melt above 3 °C, ice above 3 °C with a day's mean above 0 °C |
+| Seasons | one hemisphere, coldest day ~18-28 Jan, warmest ~mid/late July; amplitude from BIO4 (bias-corrected); sea coldest 3 Mar |
 | Steering wind changes every | 1800 game seconds (1.5 game days) |
 | Local wind scan | 16 directions, 2 to 192 blocks |
 | Local wind cap | 45 m/s |

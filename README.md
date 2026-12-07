@@ -255,14 +255,16 @@ Instead of vanilla's single world-wide weather, weather in a Terrain Diffusion o
   wind, which gives cloud streets, open cells and lee waves.
 - **Seasons** follow the 365-day calendar. The world has one hemisphere: everywhere January is midwinter and July
   midsummer. How large the yearly temperature cycle is comes from each place's climate (the model's temperature
-  seasonality): hot, dry Mediterranean summers (inland lowland highs in the upper 30s, low 40s on hot days) and mild,
+  seasonality, corrected where the model is biased: flatter in the wet tropics, wider in hot deserts): hot, dry Mediterranean summers (inland lowland highs in the upper 30s, low 40s on hot days) and mild,
   wet winters; cold continental winters well below zero; nearly flat temperatures in the tropics; deserts with 40+ °C
   summers. Rain follows the climate's rain season (dry summers and wet winters around the Mediterranean, a summer
-  monsoon in the seasonal tropics, summer showers inland, autumn and winter rain on oceanic coasts), with the year's
-  total unchanged. Summer days swing more between day and night. The sea warms and cools later and less than the land.
+  monsoon in the seasonal tropics, spring storms in warm deserts, summer showers inland, autumn and winter rain on
+  oceanic coasts), with the year's total kept within about 10 %. Summer days swing more between day and night. The sea warms and cools later and less than the land.
 - Warm and cold spells, cooling by rain and the day-night swing change the temperature on top of the season.
-- In the mod's biomes **snow falls and water freezes at about 1 °C and below** (the same temperature the weather
-  display shows), so winter brings snow where it is cold; snow layers and lake ice **melt again** above about 3 °C.
+- In the mod's biomes **snow falls at about 1 °C and below** (the same temperature the weather display shows), so
+  winter brings snow where it is cold; **lakes and rivers freeze only on cold days** (a day's mean of −2 °C or below, or
+  a hard frost of −5 °C). Snow layers **melt again** above about 3 °C, lake ice once the day's mean is above 0 °C as well
+  (only ice lying on or beside water, so ice you place on dry ground stays).
 - Rain, snow cover and lightning are decided per place. The sky, rain and snow, and vanilla clouds follow the weather
   around you, and **vanilla clouds drift with the local wind**.
 - **Local wind** where you stand: hills, walls and trees upwind shelter you; valleys and streets channel the wind;
@@ -461,9 +463,10 @@ If a GPU session fails during play, the mod falls back to the CPU for that model
   existing worlds keep the rivers they were created with.
 - **Wind on exposed summits and in canyons can read unrealistically high** (for example well over 150 km/h on an alpine
   scree slope).
-- **Seasons are a first version.** Hot deserts get their little rain in summer (Sahel-like), not in spring; the wettest
-  monsoon climates rain less in total than before (the rain is concentrated in the wet season); Mediterranean coasts can
-  run 2 K warmer than real ones in July. Leaf colours do not change with the seasons.
+- **Seasons are a first version.** The model's temperature seasonality hardly tells oceanic from continental climates of
+  the same mean temperature, so a dry-ish temperate place gets central-European winters (around 0 °C, some snow) and
+  the coldest interiors stop near −25 °C in January; monsoons peak in July rather than before the rains; monsoon and
+  desert rain totals can run up to about 10 % above the climate's. Leaf colours do not change with the seasons.
 - The weather simulation radius is fixed at about 300 km. Some `weather.*` configuration keys exist in the code for
   features still in development and have no effect yet; they are not in the bundled config file.
 - Regional weather, the weather display and the shader weather need the mod on the server; on a server without it you

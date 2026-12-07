@@ -4,6 +4,7 @@ import com.github.xandergos.terraindiffusionmc.weather.ClientWeather;
 import com.github.xandergos.terraindiffusionmc.weather.WeatherService;
 import com.github.xandergos.terraindiffusionmc.worldgen.TDBiomeMembership;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.Biome;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -26,8 +27,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   <li>While regional weather (see {@code WeatherService}) runs, the mod's biomes take their
  *   temperature from the real air temperature with the season: snow falls and water freezes at
  *   about 1 degC and below, so winters bring snow where they are cold and the snow line agrees with
- *   the weather display. Permanent ice (biomes at or below 0) keeps its own temperature, shifted by
- *   the weather.</li>
+ *   the weather display. Permanent ice and sea ice are never warmer than the air. Still water freezes
+ *   only on cold days (a day's mean of -2 degC or a hard frost).</li>
  * </ul>
  * Verified against 26.2: {@code private float getHeightAdjustedTemperature(BlockPos, int)},
  * {@code private float getTemperature(BlockPos, int)}
@@ -72,10 +73,24 @@ public abstract class BiomeMixin {
         if (server) {
             value = WeatherService.weatherMcTemperature(self, pos, vanilla);
         } else {
-            float mc = self.getBaseTemperature() > 0f ? ClientWeather.mcTemperature() : Float.NaN;
-            value = Float.isNaN(mc) ? vanilla + ClientWeather.temperatureShift() : mc;
+            value = WeatherService.combineMc(self, ClientWeather.mcTemperature(), vanilla, ClientWeather.temperatureShift());
         }
         if (value != vanilla) cir.setReturnValue(value);
+    }
+
+    /**
+     * Lakes and rivers of the mod's biomes freeze only on a cold day (mean at or below -2 degC) or in a hard frost
+     * ({@link WeatherService#mayFreezeAt}); a frosty night in a mild winter lets snow fall but leaves the water open.
+     * Vanilla's own test (air below the snow line) still applies after this.
+     */
+    @Inject(method = "shouldFreeze(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Z)Z",
+            at = @At("HEAD"), cancellable = true)
+    private void terrainDiffusion$freezeOnColdDays(LevelReader level, BlockPos pos, boolean checkNeighbors,
+                                                    CallbackInfoReturnable<Boolean> cir) {
+        if (!WeatherService.onServerThread()) return;
+        Biome self = (Biome) (Object) this;
+        if (!TDBiomeMembership.contains(self) || self.getBaseTemperature() <= 0f || TDBiomeMembership.isSeaIce(self)) return;
+        if (!WeatherService.mayFreezeAt(pos)) cir.setReturnValue(false);
     }
 
     @Inject(method = "getPrecipitationAt", at = @At("HEAD"), cancellable = true)
