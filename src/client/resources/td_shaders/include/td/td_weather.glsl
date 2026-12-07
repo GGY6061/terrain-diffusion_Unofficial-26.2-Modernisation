@@ -1230,14 +1230,19 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
             vec4 f1 = td_shape(vec3(r.x / 70000.0, z / 5000.0, r.y / 3800.0));
             vec4 f2 = td_detail_noise(vec3(r.x / 30000.0, z / 1700.0, r.y / 1400.0) + 0.31);
             float fib = f1.r * 0.6 + f2.a * 0.4;
-            float aa = a * (0.5 + 1.0 * fib);
             // (thick where it grows out of the storm, thinning downwind as its cover falls off: a
             // wedge, at half its length less than half as thick, not a slab of one thickness)
             float aw = smoothstep(0.3, 1.0, a * mix(0.8, 1.15, fib));
             float thick = mix(250.0, 0.42 * span, aw * sqrt(aw)) * (0.8 + 0.4 * f1.g);
             // (over the storm's trunk it reaches down to meet it: the tower spreads into it)
-            thick = max(thick, 0.36 * span * core);
+            // (the far page's coarser grid blurs the core's peak: a lower threshold there too, so
+            // a far storm's anvil still meets its trunk and no lid of underside shows between)
+            thick = max(thick, 0.36 * span * max(core, smoothstep(0.45, 0.8, w.g) * w.r * float(td_view_m > 20000.0)));
             float v = (span - z) / max(thick, 1.0);           // 0 at the top, 1 at the underside
+            // (its fibres streak the deck, less so its underside: a smooth grey floor darker for
+            // the ice above it, not striped by the fibres' noise)
+            float under = smoothstep(0.6, 0.8, v);
+            float aa = a * mix(0.5 + 1.0 * fib, 0.8 + 0.4 * fib, under);
             float profile = smoothstep(-0.12, 0.04, v) * (1.0 - smoothstep(0.72, 1.0 + 0.2 * (f2.a - 0.5), v));
             float dens = smoothstep(0.03, 0.5, aa) * profile;
             if (detail > 0.0 && dens > 0.0) {
@@ -1257,7 +1262,7 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
             }
             float pouches = smoothstep(0.84, 0.95, v) * (1.0 - smoothstep(0.95, 1.08, v))
                           * smoothstep(0.55, 0.8, f1.b) * smoothstep(0.3, 0.7, a) * (1.0 - core);
-            if (dens > cloud || pouches > 0.0) td_inscatter = 1.0;
+            if (dens > cloud || pouches > 0.0) td_inscatter = 1.0 - 0.35 * under * smoothstep(400.0, 2500.0, v * thick);
             cloud = max(cloud, max(dens, pouches * 0.6));
         }
         // the overshooting top: a billowed dome a few kilometres wide over the trunk's updraught,
@@ -1266,16 +1271,12 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
         // the middles of towers some 9 km apart)
         if (core > 0.2 && z > span - 400.0 && z < span + 2200.0) {
             // (inside the trunk by 2 km all round: the least of the tops 2 km off in eight
-            // directions, so the dome is round, not a square; and 3.2 km in all round, where it
-            // rises highest: a dome, not a mesa)
+            // directions, and 3.2 km in all round: the updraught's core, round, not a square)
             float e = 2000.0 / mpb;
             float inner = 1.0, deep = 1.0;
-            vec2 gdir = vec2(0.0);      // (towards the higher tops: the dome's middle)
             for (int k = 0; k < 8; k++) {
                 vec2 dk = vec2(cos(float(k) * 0.7853982), sin(float(k) * 0.7853982));
-                float gk = td_sample(xzw + dk * e).g;
-                inner = min(inner, gk);
-                gdir += dk * gk;
+                inner = min(inner, td_sample(xzw + dk * e).g);
             }
             float upd = smoothstep(0.62, 0.85, inner);
             if (upd > 0.0) {
@@ -1284,30 +1285,32 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
                     deep = min(deep, td_sample(xzw + dk * (1.6 * e)).g);
                 }
                 upd = 0.55 * upd + 0.45 * smoothstep(0.62, 0.85, deep);
-                // a storm wider than its updraught (its tops stand high 6 km out too): domes over
-                // the middles of its towers some 9 km apart, not one over the whole of it
-                float broad = min(min(td_sample(xzw + vec2(2.1, 2.1) * e).g, td_sample(xzw - vec2(2.1, 2.1) * e).g),
-                                  min(td_sample(xzw + vec2(2.1, -2.1) * e).g, td_sample(xzw - vec2(2.1, -2.1) * e).g));
-                upd *= mix(1.0, 1.0 - smoothstep(0.15, 0.4, td_cells(q / 9000.0, 61, 1.0).x), smoothstep(0.62, 0.8, broad));
             }
-            if (upd > 0.0) {
-                // the dome: 3 to 5 km across, rising from the anvil's top to 1.5 to 2 km over it
-                // (a bump on the skyline from far off), made of billows the size of the trunk's
-                vec4 dc = td_cells(q / 6000.0, 63, 1.0);
-                float bump = mix(1.0, sqrt(td_saturate(1.0 - dc.x * dc.x / 0.5)), 0.4);
+            // the domes: one over each updraught (the points of a 9 km cellular field that fall in
+            // the core), round, 2.5 to 3.5 km in radius, rising from the anvil's top to 1.5 to
+            // 2.1 km over it (a bump on the skyline from far off), billowed at the trunk's scale
+            vec4 dc = upd > 0.0 ? td_cells(q / 9000.0, 61, 1.0) : vec4(1.0);
+            float rd = mix(2500.0, 3500.0, dc.w);
+            float dome = sqrt(td_saturate(1.0 - (dc.x * 9000.0 / rd) * (dc.x * 9000.0 / rd)));
+            if (upd > 0.0 && dome > 0.0) {
+                float hd = upd * mix(1500.0, 2100.0, fract(dc.w * 7.3));
                 vec4 s = td_detail_noise(vec3(q.x, z * 1.2, q.y) / 2600.0 + 0.27);
                 float bill = 1.0 - (1.0 - s.r) * (1.0 - s.r);
-                float top = span + sqrt(upd) * (600.0 + upd * bump * mix(900.0, 1500.0, dc.w)) + (bill - 0.6) * 600.0 * upd;
-                float od = td_saturate((top - z) / 60.0) * smoothstep(0.0, 0.2, upd);
+                float top = span + hd * dome + (bill - 0.6) * 500.0 * dome;
+                float od = td_saturate((top - z) / 60.0);
                 if (od > cloud) {
-                    // (shaded by how its surface faces the sun: its flank turned away from the
-                    // sun darker, its top and the sunward flank full; its foot, where it rises out
-                    // of the anvil, as the anvil, so no ring is drawn round it)
-                    float gl = length(gdir);
-                    float away = gl > 1e-4 ? dot(gdir / gl, normalize(td_sun.xz + vec2(1e-5))) : 0.0;
-                    float flank = 1.0 - smoothstep(0.5, 0.95, upd);
-                    float lit = mix(1.0, smoothstep(0.6, -0.4, away), flank * step(1e-3, td_sun.y));
-                    td_inscatter = mix(1.0, mix(0.72, 1.0, lit), smoothstep(span, span + 150.0, z));
+                    // (shaded by how its surface faces the sun, from its slope towards the sun:
+                    // its flank turned away darker, its top and sunward flank full; its foot,
+                    // where it rises out of the anvil, as the anvil, so no ring is drawn round it)
+                    float lit = 1.0;
+                    if (detail > 0.0 && td_sun.y > 0.0) {
+                        float sl = length(td_sun.xz);
+                        vec2 sd2 = sl > 1e-4 ? td_sun.xz / sl : vec2(1.0, 0.0);
+                        float d2 = td_cells((q + sd2 * 300.0) / 9000.0, 61, 1.0).x * 9000.0 / rd;
+                        float slope_s = hd * (sqrt(td_saturate(1.0 - d2 * d2)) - dome) / 300.0;
+                        lit = smoothstep(0.0, 0.6, (td_sun.y - slope_s * sl) / sqrt(1.0 + slope_s * slope_s));
+                    }
+                    td_inscatter = mix(1.0, mix(0.78, 1.0, lit), smoothstep(span, span + 150.0, z));
                 }
                 cloud = max(cloud, od);
             }
