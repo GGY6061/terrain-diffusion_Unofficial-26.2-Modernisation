@@ -933,15 +933,21 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     // the ground below lies in its shadow), lighter towards the rim, where light leaks in from the
     // sides, and under a thin cloud; mottled where the turrets above are thicker or thinner
     float top_m = z / max(hh, 1e-3);
-    float under = smoothstep(0.0, 0.6, side / max(best.z, 1.0)) * smoothstep(150.0, 1800.0, top_m)
-                * (detail > 0.0 ? mix(0.7, 1.2, td_noise2(qs / 520.0, 14)) : 0.95);
-    float vfloor = mix(0.5, 0.1, td_saturate(under));
-    float vertical_p = pow(td_saturate(td_remap(z, 0.0, min(0.16 * top_m, 140.0), vfloor, 1.0)), 0.8);
-    float near_base = 1.0 - smoothstep(20.0, min(0.16 * top_m, 140.0) + 20.0, z);
-    td_base = vec2(mix(1.0, 0.35, td_saturate(under) * near_base), near_base);
+    float bh = min(0.16 * top_m, 140.0);
+    float vertical_p = 1.0;
+    td_base = vec2(1.0, 0.0);
+    if (z < bh + 20.0) {
+        float under = smoothstep(0.0, 0.6, side / max(best.z, 1.0)) * smoothstep(150.0, 1800.0, top_m)
+                    * (detail > 0.0 ? mix(0.7, 1.2, td_noise2(qs / 520.0, 14)) : 0.95);
+        float vfloor = mix(0.5, 0.1, td_saturate(under));
+        vertical_p = pow(td_saturate(td_remap(z, 0.0, bh, vfloor, 1.0)), 0.8);
+        float near_base = 1.0 - smoothstep(20.0, bh + 20.0, z);
+        td_base = vec2(mix(1.0, 0.35, td_saturate(under) * near_base), near_base);
+    }
     td_inscatter = mix(1.0, td_saturate(depth_p) * vertical_p, 0.6);
-    // (a storm's trunk: the creases between its lobes a fifth darker again, so the lobes stand
-    // out on the sunlit wall)
+    // (a storm's trunk: its sunlit wall a little dimmer, its creases darker again, so its lobes
+    // stand out on it; at full strength the wall is far past the eye's (the tonemap's) white, and
+    // the creases between the lobes barely show)
     if (trunk_k) td_inscatter *= mix(0.5, 0.8, lobe_l);
     return body;
 }
@@ -1210,7 +1216,7 @@ vec2 td_density_cell(vec3 p, float deep_only, float detail, out vec4 w, out vec4
             cloud = max(cloud, max(dens, pouches * 0.6));
         }
         // the overshooting top: a billowed dome a few kilometres wide over the trunk's updraught,
-        // up to 1.5 km above the deck: where the tops stand high 2.5 km in from the trunk's walls
+        // up to 1.5 km above the deck: where the tops stand high 2 km in from the trunk's walls
         // on every side (a broad storm, whose tops stand high 6 km out too, has its domes over
         // the middles of towers some 9 km apart)
         if (core > 0.2 && z > span - 400.0 && z < span + 2200.0) {
