@@ -29,9 +29,12 @@ public enum ContinentSize {
     /**
      * Earth-like: separate continents 5,000-10,000 km across in a wide ocean, about 29% land.
      * The land hint is a field of separate continents ({@code ContinentField}) instead of noise,
-     * moved down by {@link #seaShift} so the land share falls to Earth's.
+     * moved down by {@link #seaShift} so the land share falls to Earth's. Its SNR is lower than
+     * Supercontinent's: under a stronger hint the model raises scattered islands and shallows all
+     * over the wide oceans of this field (measured: x2.4 put land on 4% of hinted deep ocean, x1.6
+     * on 0.4%).
      */
-    EARTH("earth", 1.0f, 2.4f, 0.35f, 0.175f, true);
+    EARTH("earth", 1.0f, 1.6f, 0.35f, 0.16f, true);
 
     /** Saved name, also the suffix of the language keys. */
     public final String id;
