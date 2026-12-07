@@ -3,7 +3,13 @@
   "config": {
     "style": "date",
     "trunk": {
-      "Name": "minecraft:stripped_jungle_log",
+      "Name": "minecraft:jungle_log",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "wood": {
+      "Name": "minecraft:jungle_wood",
       "Properties": {
         "axis": "y"
       }

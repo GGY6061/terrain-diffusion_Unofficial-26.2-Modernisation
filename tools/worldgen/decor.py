@@ -333,6 +333,12 @@ def biome_config(b) -> dict | None:
         cfg["woods"] = lst
     elif key in ("sandy_beach", "shingle_beach") or key in SEA:
         cfg["woods"] = ["oak", "birch"]
+    # the hand-built trees added to this biome (palm and cypress trunks)
+    for _label, entries, _avg, _water in NEW_TREE_PLACEMENTS.get(key, []):
+        for tree, _w in entries:
+            w = NEW_TREE_WOODS.get(tree)
+            if w and w not in cfg.get("woods", []):
+                cfg["woods"] = cfg.get("woods", []) + [w]
     if key in DESERT or key == "salt_flats":
         cfg["water"] = 0.5
     if key in WET:
@@ -343,8 +349,9 @@ def biome_config(b) -> dict | None:
 
 
 def add_biome_decor(b):
-    """The biome's ground_decor feature, appended to the top-layer step after freeze_top_layer, so no
-    feature index of the steps before moves (old worlds' new chunks keep their decoration seeds)."""
+    """The biome's ground_decor feature, in the top-layer step before freeze_top_layer (which build_all
+    moves to the end; it uses no randomness), so no feature index of the steps before moves (old worlds'
+    new chunks keep their decoration seeds) and snow lies around the decorations."""
     cfg = biome_config(b)
     if cfg is None:
         return None
@@ -361,9 +368,15 @@ def add_biome_decor(b):
 TROPICAL = {"tropical_rainforest", "monsoon_forest", "mangrove_forest", "coral_reef", "tropical_sea"}
 
 
+# hand-built tree -> the wood its sticks look like (its trunk)
+NEW_TREE_WOODS = {"beach_palm": "jungle", "riverside_date_palm": "jungle", "fan_palm": "jungle",
+                  "med_cypress": "spruce"}
+
+
 def _palm(style, trunk, leaf, height, lean=0.0, fruit=0.0, legacy=None, near=None, near_radius=48, near_water=0):
     from wg import log, leaves, uniform
-    cfg = {"style": style, "trunk": log(trunk), "leaves": leaves(leaf), "height": uniform(*height)}
+    cfg = {"style": style, "trunk": log(trunk), "wood": log(trunk.replace("_log", "_wood")), "leaves": leaves(leaf),
+           "height": uniform(*height)}
     if lean:
         cfg["lean"] = lean
     if fruit:
@@ -411,14 +424,14 @@ def build_new_trees(biome_list):
     tropical = sorted(b.id for b in biome_list if b.base in TROPICAL)
     # the existing palms and the bald cypress, rebuilt with fronds / buttresses (new worlds only)
     _swap("palm", "palm", _palm("coconut", "jungle_log", "jungle_leaves", (9, 14), lean=2.5, fruit=0.35))
-    _swap("date_palm", "palm", _palm("date", "stripped_jungle_log", "jungle_leaves", (6, 10), lean=1.0, fruit=0.5))
+    _swap("date_palm", "palm", _palm("date", "jungle_log", "jungle_leaves", (6, 10), lean=1.0, fruit=0.5))
     _swap("fan_palm", "palm", _palm("fan", "jungle_log", "jungle_leaves", (7, 12), lean=0.6))
-    _swap("bald_cypress", "cypress", _cypress("bald", (11, 16), "oak_leaves", moss=0.12, max_water=3))
+    _swap("bald_cypress", "cypress", _cypress("bald", (11, 16), "mangrove_leaves", moss=0.12, max_water=3))
     # new: coconut palms leaning over tropical beaches, date palms along desert rivers and hot dry
     # coasts, and the columnar Mediterranean cypress
     _new("beach_palm", "palm", _palm("coconut", "jungle_log", "jungle_leaves", (8, 13), lean=4.0, fruit=0.4,
                                      near=tropical, near_radius=48))
-    _new("riverside_date_palm", "palm", _palm("date", "stripped_jungle_log", "jungle_leaves", (6, 10), lean=1.0,
+    _new("riverside_date_palm", "palm", _palm("date", "jungle_log", "jungle_leaves", (6, 10), lean=1.0,
                                               fruit=0.5, near_water=5))
     _new("med_cypress", "cypress", _cypress("columnar", (8, 14), "spruce_leaves"))
 
@@ -435,8 +448,8 @@ NEW_TREE_PLACEMENTS = {
 
 
 def add_biome_trees(b):
-    """New tree placements, appended to the top-layer step after freeze_top_layer (no feature index of
-    the earlier steps moves). The trees themselves do nothing in worlds made before decor version 1.
+    """New tree placements, in the top-layer step before the decorations and freeze_top_layer (no
+    feature index of the earlier steps moves). The trees themselves do nothing in worlds made before decor version 1.
     They do not count as the biome's own trees for the ground decorations (beach sticks stay driftwood)."""
     keep = list(b.sink.tree_mix)
     for label, entries, avg, water in NEW_TREE_PLACEMENTS.get(b.base, []):

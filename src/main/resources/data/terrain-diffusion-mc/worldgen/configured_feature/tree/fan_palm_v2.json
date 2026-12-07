@@ -8,6 +8,12 @@
         "axis": "y"
       }
     },
+    "wood": {
+      "Name": "minecraft:jungle_wood",
+      "Properties": {
+        "axis": "y"
+      }
+    },
     "leaves": {
       "Name": "minecraft:jungle_leaves",
       "Properties": {

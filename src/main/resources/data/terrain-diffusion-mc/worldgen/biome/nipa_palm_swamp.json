@@ -63,8 +63,8 @@
       "terrain-diffusion-mc:nipa_palm_swamp/short_grass"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:nipa_palm_swamp/ground_decor"
+      "terrain-diffusion-mc:nipa_palm_swamp/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

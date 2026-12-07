@@ -53,8 +53,8 @@
       "terrain-diffusion-mc:open_savanna/flowers"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:open_savanna/ground_decor"
+      "terrain-diffusion-mc:open_savanna/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

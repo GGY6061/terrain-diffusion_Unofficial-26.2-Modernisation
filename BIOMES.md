@@ -316,12 +316,18 @@ keep generating as before) also get:
   wetlands little, beaches shells and driftwood, shingle beaches many pebbles. River
   beds and bars get pebbles and rocks sorted by the bed (gravel and cobbles: rocks;
   sand: pebbles; mud: sticks), banks driftwood; lake and shallow sea floors pebbles and
-  shells. Under water they are waterlogged. Config key `worldgen.ground_decorations`.
+  shells. Under water they are waterlogged. They lie under tree crowns as well as in
+  clearings, and come before snow and ice (`freeze_top_layer` now runs last), so snowy
+  tundra and scree keep their stones with the snow around them. Sticks on banks and bars
+  only where the biome has trees, driftwood elsewhere. Trees grow through them (they are
+  in `#minecraft:replaceable_by_trees`). Config key `worldgen.ground_decorations`.
 - **Palms with fronds and cypresses** (`terrain-diffusion-mc:palm`, `:cypress`): the
   coconut, date and fan palms and the bald cypress keep their places in the biome lists
   but take new shapes; new are coconut palms on beaches next to tropical biomes, date
   palms along desert rivers and hot dry coasts, the columnar Mediterranean cypress in
-  Mediterranean woodland, and cabbage palms in deepwater swamps.
+  Mediterranean woodland, and cabbage palms in deepwater swamps. They obey the same
+  site rules as vanilla trees (not in river channels, on steep slopes or bare rock), and
+  their crowns decay when the trunk is cut.
 
 ## Mobs and structures
 

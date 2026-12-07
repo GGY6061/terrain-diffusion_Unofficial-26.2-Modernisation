@@ -11,6 +11,7 @@ import com.github.xandergos.terraindiffusionmc.worldgen.decor.GroundDecorBlock.K
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -40,8 +41,10 @@ import java.util.List;
  * dressed: gravel and cobbles carry rocks, sand pebbles, mud sticks), on river and lake banks
  * driftwood. Under water everything is waterlogged.
  *
- * <p>Placed once per chunk in the top-layer step, after everything else (so it never takes the place of
- * a plant and lands on the finished ground), for the columns of its own biome only. Whether a column
+ * <p>Placed once per chunk in the top-layer step, after the plants and trees (so it never takes the place
+ * of a plant and lands on the finished ground, under tree crowns too) but before snow and ice
+ * ({@code freeze_top_layer}, which then lies around the decorations), for the columns of its own biome
+ * only. Sticks on banks and bars follow the biome's trees (driftwood where it has none). Whether a column
  * carries something, and what, depends only on the world seed and the position, so the result is the
  * same whatever order chunks are generated in. Only the chunk's own blocks are read and written, and
  * its biome comes from the biome source ({@link ColumnFeatureUtil#biomeAt}), never from a neighbouring
@@ -88,17 +91,19 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
         super(Config.CODEC);
     }
 
-    private static volatile long noiseSeed = Long.MIN_VALUE;
-    private static volatile FastNoiseLite patchNoise;
+    /** The patch noise of one world seed (seed and noise swapped together, so never mismatched). */
+    private record Patches(long seed, FastNoiseLite noise) {
+    }
+
+    private static volatile Patches patches;
 
     private static FastNoiseLite patches(long seed) {
-        FastNoiseLite n = patchNoise;
-        if (n == null || noiseSeed != seed) {
-            n = ColumnFeatureUtil.simplex(seed, SALT, 2);
-            patchNoise = n;
-            noiseSeed = seed;
+        Patches p = patches;
+        if (p == null || p.seed != seed) {
+            p = new Patches(seed, ColumnFeatureUtil.simplex(seed, SALT, 2));
+            patches = p;
         }
-        return n;
+        return p.noise;
     }
 
     @Override
@@ -122,6 +127,10 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
 
         float land = cfg.pebbles + cfg.rocks + cfg.boulders + cfg.sticks + cfg.pinecones + cfg.shells + cfg.bones
                 + cfg.driftwood;
+        // sticks washed up on banks and bars follow the trees of the biome: none where there are none
+        // (driftwood instead, a little of it), all of them in woodland
+        float trees = cfg.woods.isEmpty() ? 0f : Math.min(1f, cfg.sticks / 2f);
+        float washed = 0.2f * (1f - trees);
         // the most any site can ask for, per column (rivers: up to ~60 objects per 256 wet columns)
         float shore = 10f * cfg.river + 2f * cfg.driftwood + 1.5f * cfg.shells + cfg.pebbles + 2f;
         float upper = Math.max(Math.max(land * 2.2f, 58f * cfg.river), Math.max(shore, cfg.water * 2.2f * land)) / 256f;
@@ -137,8 +146,17 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
                 float r = Geology.u01(h);
                 if (r >= upper) continue;
 
-                // the spot: the first open block at or a little above the ground as generated
+                // the spot: the first open block at or a little above the ground as generated; under a
+                // crown, down through its leaves (and the air or water beneath them) to the ground
                 int y0 = level.getHeight(live ? Heightmap.Types.OCEAN_FLOOR : Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+                int floor = Math.max(level.getMinY() + 1, y0 - 48);
+                while (y0 > floor) {
+                    BlockState below = level.getBlockState(pos.set(x, y0 - 1, z));
+                    if (!below.is(BlockTags.LEAVES) && !below.isAir() && !(below.is(Blocks.WATER) && below.getFluidState().isSource())) {
+                        break;
+                    }
+                    y0--;
+                }
                 int y = Integer.MIN_VALUE;
                 boolean wet = false;
                 for (int dy = 0; dy <= 3; dy++) {
@@ -158,8 +176,8 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
                 BlockState ground = level.getBlockState(pos.set(x, y - 1, z));
                 if (!ground.is(GROUND) || !GroundDecorBlock.canStandOn(level, pos)) continue;
                 pos.set(x, y, z);
-                boolean mine = live ? level.getBiome(pos).is(cfg.biome) : ColumnFeatureUtil.biomeAt(level, pos).is(cfg.biome);
-                if (!mine) continue;
+                Holder<Biome> biome = live ? level.getBiome(pos) : ColumnFeatureUtil.biomeAt(level, pos);
+                if (!biome.is(cfg.biome)) continue;
 
                 boolean channel = ours && RiverWater.inChannel(x, z);
                 Site site;
@@ -167,6 +185,9 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
                     int depth = 0;
                     while (depth <= MAX_DEPTH && level.getBlockState(pos.set(x, y + depth + 1, z)).is(Blocks.WATER)) depth++;
                     if (!channel && depth > MAX_DEPTH) continue;
+                    // at the very top of the water where it will freeze over: not there (a waterlogged
+                    // block does not freeze, it would leave a hole in the ice)
+                    if (depth == 0 && biome.value().shouldFreeze(level, pos.set(x, y, z), false)) continue;
                     site = channel ? Site.RIVER_BED : Site.WATER_BED;
                 } else if (channel) {
                     site = Site.BAR;
@@ -188,8 +209,8 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
                         float peb = coarse ? 34 : sandy ? 14 : muddy ? 4 : 10;
                         float rock = coarse ? 12 : sandy ? 3 : muddy ? 0.5f : 4;
                         float boul = coarse ? 1.5f : 0.2f;
-                        float stick = site == Site.BAR ? 6 : muddy ? 5 : 1.5f;
-                        float dw = site == Site.BAR ? 3 : 0;
+                        float stick = (site == Site.BAR ? 6 : muddy ? 5 : 1.5f) * trees;
+                        float dw = site == Site.BAR ? 3 + 6 * washed : 0;
                         if (r < (acc += peb * m)) kind = Kind.PEBBLES;
                         else if (r < (acc += rock * m)) kind = Kind.ROCK;
                         else if (r < (acc += boul * m)) kind = Kind.BOULDER;
@@ -198,8 +219,8 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
                     }
                     case SHORE -> {
                         float m = 1f / 256f;
-                        if (r < (acc += 8f * cfg.river * m)) kind = Kind.STICKS;
-                        else if (r < (acc += (2f * cfg.river + cfg.driftwood * 2f) * m)) drift = true;
+                        if (r < (acc += 8f * cfg.river * trees * m)) kind = Kind.STICKS;
+                        else if (r < (acc += ((2f + 8f * washed) * cfg.river + cfg.driftwood * 2f) * m)) drift = true;
                         else if (r < (acc += cfg.shells * 1.5f * m)) shell = true;
                         else if (r < (acc += (cfg.pebbles + 2f) * m)) kind = Kind.PEBBLES;
                     }
@@ -209,6 +230,7 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
                         else if (r < (acc += cfg.rocks * m)) kind = Kind.ROCK;
                         else if (r < (acc += cfg.boulders * m)) kind = Kind.BOULDER;
                         else if (r < (acc += cfg.shells * m)) shell = true;
+                        else if (r < (acc += 0.5f * cfg.sticks * m)) kind = Kind.STICKS;   // sunken
                     }
                     case LAND -> {
                         float m = patch / 256f, s = 1f / 256f;

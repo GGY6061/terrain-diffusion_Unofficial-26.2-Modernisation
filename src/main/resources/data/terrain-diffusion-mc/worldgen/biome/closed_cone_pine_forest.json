@@ -54,9 +54,9 @@
       "terrain-diffusion-mc:closed_cone_pine_forest/fallen"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:closed_cone_pine_forest/cypresses",
-      "terrain-diffusion-mc:closed_cone_pine_forest/ground_decor"
+      "terrain-diffusion-mc:closed_cone_pine_forest/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

@@ -65,8 +65,8 @@
       "terrain-diffusion-mc:string_bog/cranberry"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:string_bog/ground_decor"
+      "terrain-diffusion-mc:string_bog/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

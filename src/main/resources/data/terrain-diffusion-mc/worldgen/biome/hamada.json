@@ -58,9 +58,9 @@
       "terrain-diffusion-mc:hamada/wadi_trees"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:hamada/riverside_date_palms",
-      "terrain-diffusion-mc:hamada/ground_decor"
+      "terrain-diffusion-mc:hamada/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": false,

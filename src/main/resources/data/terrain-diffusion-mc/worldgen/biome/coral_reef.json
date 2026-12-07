@@ -68,8 +68,8 @@
       "minecraft:sea_pickle"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:coral_reef/ground_decor"
+      "terrain-diffusion-mc:coral_reef/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

@@ -62,8 +62,8 @@
       "terrain-diffusion-mc:subalpine_forest/fallen"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:subalpine_forest/ground_decor"
+      "terrain-diffusion-mc:subalpine_forest/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

@@ -66,9 +66,9 @@
       "terrain-diffusion-mc:deepwater_swamp/mushrooms"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:deepwater_swamp/cabbage_palms",
-      "terrain-diffusion-mc:deepwater_swamp/ground_decor"
+      "terrain-diffusion-mc:deepwater_swamp/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

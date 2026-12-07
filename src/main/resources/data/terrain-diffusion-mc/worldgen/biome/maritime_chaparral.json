@@ -52,9 +52,9 @@
       "terrain-diffusion-mc:maritime_chaparral/lichen"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:maritime_chaparral/cypresses",
-      "terrain-diffusion-mc:maritime_chaparral/ground_decor"
+      "terrain-diffusion-mc:maritime_chaparral/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

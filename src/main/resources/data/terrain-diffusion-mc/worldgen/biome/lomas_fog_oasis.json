@@ -61,9 +61,9 @@
       "terrain-diffusion-mc:lomas_fog_oasis/cacti"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:lomas_fog_oasis/riverside_date_palms",
-      "terrain-diffusion-mc:lomas_fog_oasis/ground_decor"
+      "terrain-diffusion-mc:lomas_fog_oasis/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": false,

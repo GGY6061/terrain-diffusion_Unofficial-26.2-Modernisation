@@ -58,9 +58,9 @@
       "terrain-diffusion-mc:coastal_desert/dead_bush"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:coastal_desert/riverside_date_palms",
-      "terrain-diffusion-mc:coastal_desert/ground_decor"
+      "terrain-diffusion-mc:coastal_desert/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": false,

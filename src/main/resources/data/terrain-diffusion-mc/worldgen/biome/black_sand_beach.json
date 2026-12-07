@@ -47,8 +47,8 @@
       "terrain-diffusion-mc:black_sand_beach/sea_kale"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:black_sand_beach/ground_decor"
+      "terrain-diffusion-mc:black_sand_beach/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

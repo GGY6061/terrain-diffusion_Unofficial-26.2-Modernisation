@@ -59,8 +59,8 @@
       "terrain-diffusion-mc:grassy_gum_woodland/fallen"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:grassy_gum_woodland/ground_decor"
+      "terrain-diffusion-mc:grassy_gum_woodland/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

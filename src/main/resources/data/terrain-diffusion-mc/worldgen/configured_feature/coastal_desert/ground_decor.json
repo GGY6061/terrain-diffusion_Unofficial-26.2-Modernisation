@@ -17,6 +17,9 @@
       "sandstone"
     ],
     "geology": true,
+    "woods": [
+      "jungle"
+    ],
     "water": 0.5
   }
 }
