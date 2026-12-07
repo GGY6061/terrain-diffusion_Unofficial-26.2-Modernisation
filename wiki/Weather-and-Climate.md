@@ -2,7 +2,7 @@
 
 In a Terrain Diffusion overworld the weather is **regional**: rain, snow and thunderstorms are local, they move across the land with the wind, and every place has its own temperature, humidity and wind. This replaces vanilla's single world-wide weather cycle.
 
-This page explains what the weather does and how the numbers you see are worked out. Everything here comes from the mod's code (`weather/` package). For the on-screen display see [[HUD Settings and Maps]]; for clouds drawn by shader packs see [[Shaders and Photon]].
+This page explains what the weather does and how the numbers you see are worked out. Everything here comes from the mod's code (`weather/` package). For the on-screen display see [[HUD Settings and Maps]]; for clouds drawn by shader packs see [[Shaders and Photon]]; for other mods see [[Compatibility]].
 
 **Contents**
 - [When regional weather runs](#when-regional-weather-runs)
@@ -331,6 +331,7 @@ These are **not** on this branch:
 - **No wind hazards.** The wind does not push, slow or blind players or mobs (only river water carries things).
 - **Rain does not put out fires locally.** Fire still asks vanilla's world-wide rain flag, which under regional weather is only set by `/weather rain` or `/weather thunder`.
 - The simulation radius is fixed at about 300 km.
+- A few `weather.*` keys are read from `config/terrain-diffusion-mc.properties` for weather work still in development (`weather.physics`, `weather.micro`, `weather.fine`, `weather.sim.radiusKm`, `weather.calibration`, `weather.debug.perf`). On this branch they change nothing; only `weather.regional` matters. See [[HUD Settings and Maps]] for every config key.
 
 Known quirk: wind on exposed summits and in canyons can read unrealistically high (well over 150 km/h on an alpine scree slope, for example).
 
