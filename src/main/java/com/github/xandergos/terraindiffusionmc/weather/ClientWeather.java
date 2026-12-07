@@ -154,8 +154,11 @@ public final class ClientWeather {
     private static final float FILM_MM = 1.5f, PUDDLE_MM = 8f;
     /** Hollows gather the runoff of the ground around them: water in a puddle per mm of rain once surfaces are wet. */
     private static final float RUNOFF = 2.5f;
-    /** Puddle water soaking into the ground (mm per game hour), on top of evaporation. */
-    private static final float SOAK_MM_H = 0.3f;
+    /**
+     * Water soaking into the ground (mm per game hour), on top of evaporation: from the puddles,
+     * and from the wet film into the soil below (so wet ground dries even on a still, humid night).
+     */
+    private static final float SOAK_MM_H = 1.0f, FILM_SOAK_MM_H = 0.15f;
 
     /**
      * Steps the water on the ground by one tick: rain (as mm per game hour, 8·rain² as in
@@ -163,10 +166,10 @@ public final class ClientWeather {
      * evaporation dries them at a rate from the sun on the ground (its height and the cloud),
      * the wind and how dry the air is, in the spirit of Penman's equation: about 0.7 mm per hour
      * at a sunny, breezy noon, 0.15 under a grey sky, a few hundredths on a still, humid night.
-     * In sun and wind wet ground dries in about two game hours and puddles in seven (a minute
-     * and a half and six minutes of play); under a grey sky in eight and seventeen; on a still,
-     * humid night it stays wet till the morning sun. Nothing dries in a frost, and puddles do not
-     * show while frozen (see {@link #puddles()}).
+     * Water also soaks into the ground. Once nothing falls, in sun and wind wet ground dries in
+     * about a minute and a half of play and puddles in four; under a grey sky in three and six; on
+     * a still, humid night in eight and seven. Nothing dries in a frost, and puddles do not show
+     * while frozen (see {@link #puddles()}).
      */
     private static void groundWater(long clock) {
         if (!active()) {
@@ -194,7 +197,7 @@ public final class ClientWeather {
         float evap = 0.45f * sun + 0.008f * (1f + 0.5f * wind) * vpd;   // mm per game hour
         evap *= Math.max(0f, Math.min(1f, (t + 2f) / 4f));              // frozen: no drying
         evap = Math.max(evap, t > 0f ? 0.01f : 0f);
-        film = Math.max(0f, film - evap * h);
+        film = Math.max(0f, film - (evap + (t > 0f ? FILM_SOAK_MM_H : 0f)) * h);
         puddle = Math.max(0f, puddle - (evap + (t > 0f ? SOAK_MM_H : 0f)) * h);
     }
 
