@@ -55,8 +55,8 @@ public final class WorldScaleSettingsScreen extends Screen {
     private static final int BUTTON_WIDTH = 100;
 
     private static final int RIVERS_GAP = 8;
-    private static final int RIVERS_WIDTH = 130;
-    private static final int CONTINENTS_WIDTH = 170;
+    /** The continent size button spans both columns of the biome switches below it. */
+    private static final int CONTINENTS_WIDTH = 2 * TOGGLE_WIDTH + 8;
 
     private static final Component SCALE_HELP = Component.literal("World scale: 1-6, or 7 and 8 (taller, experimental)");
     private static final Component LABEL_TEXT = Component.literal("World Scale");
@@ -88,24 +88,24 @@ public final class WorldScaleSettingsScreen extends Screen {
     protected void init() {
         int centerX = this.width / 2;
         // fits a 240-pixel-high screen (GUI scale 3 at 720p)
-        int top = Math.max(24, this.height / 2 - 104);
+        int top = Math.max(24, this.height / 2 - 114);
 
         addCenteredText(this.title, centerX, Math.max(6, top - 18), 0xFFFFFF);
         addCenteredText(SCALE_HELP, centerX, top, 0xAAAAAA);
 
-        // the scale, the rivers switch and the continent size share a row
-        int rowLeft = centerX - (TEXT_FIELD_WIDTH + RIVERS_GAP + RIVERS_WIDTH + RIVERS_GAP + CONTINENTS_WIDTH) / 2;
+        // the scale and the rivers switch share a row; the continent size has the next one
+        int rowLeft = centerX - (TEXT_FIELD_WIDTH + RIVERS_GAP + TOGGLE_WIDTH) / 2;
         scaleTextField = new EditBox(this.font, rowLeft, top + 12, TEXT_FIELD_WIDTH, ROW_HEIGHT, LABEL_TEXT);
         scaleTextField.setValue(String.valueOf(WorldScaleSelectionState.getPendingScaleOrDefault()));
         this.addRenderableWidget(scaleTextField);
         this.setInitialFocus(scaleTextField);
 
-        infoTextWidget = new StringWidget(0, top + 36, this.width, 9, Component.empty(), this.font);
+        infoTextWidget = new StringWidget(0, top + 58, this.width, 9, Component.empty(), this.font);
         this.addRenderableWidget(infoTextWidget);
         scaleTextField.setResponder(this::updateInfo);
 
         CycleButton<Boolean> riversToggle = CycleButton.onOffBuilder(rivers)
-                .create(rowLeft + TEXT_FIELD_WIDTH + RIVERS_GAP, top + 12, RIVERS_WIDTH, ROW_HEIGHT, RIVERS_LABEL,
+                .create(rowLeft + TEXT_FIELD_WIDTH + RIVERS_GAP, top + 12, TOGGLE_WIDTH, ROW_HEIGHT, RIVERS_LABEL,
                         (button, on) -> rivers = on);
         riversToggle.setTooltip(Tooltip.create(RIVERS_HELP));
         this.addRenderableWidget(riversToggle);
@@ -116,14 +116,13 @@ public final class WorldScaleSettingsScreen extends Screen {
                 .withValues(ContinentSize.values())
                 .withTooltip(c -> Tooltip.create(
                         Component.translatable(MOD_ID + ".world_settings.continents." + c.id + ".tooltip")))
-                .create(rowLeft + TEXT_FIELD_WIDTH + RIVERS_GAP + RIVERS_WIDTH + RIVERS_GAP, top + 12,
-                        CONTINENTS_WIDTH, ROW_HEIGHT,
+                .create(centerX - CONTINENTS_WIDTH / 2, top + 34, CONTINENTS_WIDTH, ROW_HEIGHT,
                         Component.translatable(MOD_ID + ".world_settings.continents"),
                         (button, c) -> continents = c);
         this.addRenderableWidget(continentsButton);
 
-        addCenteredText(BIOMES_HEADER, centerX, top + 50, 0xFFFFFF);
-        int rowY = top + 62;
+        addCenteredText(BIOMES_HEADER, centerX, top + 70, 0xFFFFFF);
+        int rowY = top + 82;
         int leftX = centerX - TOGGLE_WIDTH - 4;
         for (int i = 0; i < AzonalBiomeToggles.TOGGLEABLE.size(); i++) {
             TDBiome biome = AzonalBiomeToggles.TOGGLEABLE.get(i);

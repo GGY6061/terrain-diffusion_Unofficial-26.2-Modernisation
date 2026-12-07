@@ -34,7 +34,7 @@ public final class WorldScaleSettingsState extends SavedData {
             Codec.INT.optionalFieldOf("decor_version", WorldDecor.CLASSIC).forGetter(WorldScaleSettingsState::getDecorVersion),
             // and the continents they were made with (the option did not exist: the original ones)
             Codec.STRING.optionalFieldOf("continent_size", ContinentSize.DEFAULT.id)
-                    .forGetter(s -> s.getContinentSize().id)
+                    .forGetter(WorldScaleSettingsState::getContinentSizeId)
     ).apply(instance, WorldScaleSettingsState::new));
 
     private int scale;
@@ -43,6 +43,8 @@ public final class WorldScaleSettingsState extends SavedData {
     private boolean rivers;
     private int terrainVersion;
     private int decorVersion;
+    /** The saved id as read, so an id this version does not know (a newer preset) is written back unchanged. */
+    private String continentSizeId;
     private ContinentSize continentSize;
 
     private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale, List<String> disabledBiomes,
@@ -53,6 +55,7 @@ public final class WorldScaleSettingsState extends SavedData {
         this.rivers = rivers;
         this.terrainVersion = terrainVersion;
         this.decorVersion = decorVersion;
+        this.continentSizeId = continentSize;
         this.continentSize = ContinentSize.byId(continentSize);
     }
 
@@ -152,9 +155,15 @@ public final class WorldScaleSettingsState extends SavedData {
         return continentSize;
     }
 
+    /** The saved continent size id (possibly one this version does not know). */
+    public String getContinentSizeId() {
+        return continentSizeId;
+    }
+
     /** Stores this world's continent size and marks the state dirty. */
     public void setContinentSize(ContinentSize size) {
         this.continentSize = size;
+        this.continentSizeId = size.id;
         setDirty();
     }
 }

@@ -26,6 +26,10 @@ public final class WorldScaleManager {
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("terrain-diffusion-mc");
 
     private static volatile int currentScale = DEFAULT_SCALE;
+    /** Whether the world being started had no saved chunks (set in {@link #prepareForServer}). */
+    private static volatile boolean startingNewWorld = true;
+    /** The continent size {@link #prepareForServer} built the terrain with, to spot a later change. */
+    private static volatile ContinentSize preparedContinents = ContinentSize.DEFAULT;
 
     private WorldScaleManager() {
     }
@@ -46,7 +50,9 @@ public final class WorldScaleManager {
                 .flatMap(Holder::unwrapKey)
                 .map(WorldScaleManager::scaleFromKey)
                 .orElse(null);
-        Integer pending = WorldScaleSelectionState.peekPendingScale();
+        // the creation screen's choices belong to a world being created, never to one already played
+        startingNewWorld = !hasOverworldChunks(server);
+        Integer pending = startingNewWorld ? WorldScaleSelectionState.peekPendingScale() : null;
         currentScale = typeScale != null ? typeScale : pending != null ? pending : DEFAULT_SCALE;
         // the world's switches too, so those first lookups see this world's biomes and rivers
         WorldScaleSettingsState saved = readSavedSettings(server);
@@ -56,14 +62,38 @@ public final class WorldScaleManager {
             WorldTerrain.set(saved.getTerrainVersion());
             WorldDecor.set(saved.getDecorVersion());
             ContinentSize.set(saved.getContinentSize());
-        } else {   // a new world: what the creation screen chose, and today's terrain
+        } else if (startingNewWorld) {   // a new world: what the creation screen chose, and today's terrain
             AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.getPendingOrEmpty());
             WorldRivers.set(WorldRivers.pendingOrDefault());
             WorldTerrain.set(WorldTerrain.CURRENT);
             WorldDecor.set(WorldDecor.CURRENT);
             ContinentSize.set(ContinentSize.pendingOrDefault());
+        } else {   // a played world without saved settings: the defaults
+            AzonalBiomeToggles.setDisabled(java.util.Set.of());
+            WorldRivers.set(true);
+            WorldTerrain.set(WorldTerrain.CURRENT);
+            WorldDecor.set(WorldDecor.CURRENT);
+            ContinentSize.set(ContinentSize.DEFAULT);
         }
+        preparedContinents = ContinentSize.current();
         com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.init(settings.options().seed());
+    }
+
+    /**
+     * Whether the overworld of the world being started already has saved chunks, i.e. it has
+     * been played before (a world just made on the creation screen has none yet).
+     */
+    private static boolean hasOverworldChunks(MinecraftServer server) {
+        try {
+            Path root = server.getWorldPath(LevelResource.ROOT).normalize();
+            Path region = DimensionType.getStorageFolder(Level.OVERWORLD, root).resolve("region");
+            if (!Files.isDirectory(region)) return false;
+            try (var files = Files.list(region)) {
+                return files.findAny().isPresent();
+            }
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**
@@ -79,7 +109,8 @@ public final class WorldScaleManager {
             return new SavedDataStorage(data, server.getFixerUpper(), server.registryAccess())
                     .get(WorldScaleSettingsState.TYPE);
         } catch (Exception e) {
-            LOGGER.debug("Terrain Diffusion: world settings not readable before the overworld loads", e);
+            LOGGER.warn("Terrain Diffusion: world settings not readable before the overworld loads; "
+                    + "the first terrain lookups (strongholds, spawn) may use the defaults", e);
             return null;
         }
     }
@@ -88,6 +119,8 @@ public final class WorldScaleManager {
     public static void resetAfterServer() {
         HeightConverter.clearWorldLimits();
         RiverWater.setActive(false);
+        // the explorer, used with no world open, shows the original continents
+        ContinentSize.set(ContinentSize.DEFAULT);
     }
 
     /**
@@ -106,7 +139,17 @@ public final class WorldScaleManager {
         WorldScaleSettingsState worldScaleSettingsState = serverWorld.getDataStorage()
                 .computeIfAbsent(WorldScaleSettingsState.TYPE);
 
-        if (!worldScaleSettingsState.hasExplicitScale()) {
+        if (!worldScaleSettingsState.hasExplicitScale() && !startingNewWorld) {
+            // a played world without saved settings: the creation screen's choices are not its own
+            WorldScaleSelectionState.consumePendingScale();
+            AzonalBiomeToggles.consumePending();
+            WorldRivers.consumePending();
+            ContinentSize.consumePending();
+            Integer typeScale = scaleFromDimensionType(serverWorld);
+            worldScaleSettingsState.setScale(typeScale != null ? typeScale : DEFAULT_SCALE);
+            worldScaleSettingsState.setTerrainVersion(WorldTerrain.CURRENT);
+            worldScaleSettingsState.setDecorVersion(WorldDecor.CURRENT);
+        } else if (!worldScaleSettingsState.hasExplicitScale()) {
             Integer pendingScale = WorldScaleSelectionState.consumePendingScale();
             Integer typeScale = scaleFromDimensionType(serverWorld);
             int resolvedScale = pendingScale != null ? pendingScale : typeScale != null ? typeScale : DEFAULT_SCALE;
@@ -149,6 +192,11 @@ public final class WorldScaleManager {
         WorldDecor.set(worldScaleSettingsState.getDecorVersion());
         // a changed continent size rebuilds the pipeline in LocalTerrainProvider.init, which follows
         ContinentSize.set(worldScaleSettingsState.getContinentSize());
+        if (ContinentSize.current() != preparedContinents) {
+            LOGGER.warn("Terrain Diffusion: continent size {} differs from the {} assumed at server start; "
+                            + "lookups made before the overworld loaded (strongholds, spawn) used the wrong land",
+                    ContinentSize.current().id, preparedContinents.id);
+        }
         if (biomesChanged || riversChanged || terrainChanged) {
             com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.clearCache();
         }

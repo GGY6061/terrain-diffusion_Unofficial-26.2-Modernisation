@@ -209,8 +209,11 @@ public final class LocalTerrainProvider {
     public static void changeSeedFromExplorer(long newSeed) throws Exception {
         submitToInferenceThread(() -> {
             LocalTerrainProvider provider = getInstance();
-            provider.pipeline.setSeed(newSeed);
+            // the open world's continent size (Default with no world open)
+            ContinentSize continents = ContinentSize.current();
+            provider.pipeline.setWorld(newSeed, continents);
             instanceSeed = newSeed;
+            instanceContinents = continents;
             CACHE.clear();
             PENDING.clear();
             return null;

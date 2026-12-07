@@ -6,6 +6,7 @@
   "client": [
     "ClientLevelDataMixin",
     "CloudRendererMixin",
+    "CreateWorldScreenMixin",
     "CreateWorldScreenWorldTabMixin"
   ],
   "injectors": {

@@ -316,13 +316,14 @@ continents, mountains and islands before travelling there.
 
 ### World creation options
 On the World tab, with the Terrain Diffusion world type selected, click **Customize** to open **Terrain Settings**.
-These are saved in the world and cannot be changed later.
+These are saved in the world and cannot be changed later. A dedicated server creates new worlds with the defaults; to
+use other settings there, create the world in singleplayer and copy it to the server.
 
 | Option | What it does | Default |
 |---|---|---|
 | **World Scale** (1-8) | Metres per block = 30 / scale; the screen shows the resulting metres per block, sea level and height range | 2 |
 | **Rivers & lakes** *(fork)* | Off: no rivers, river water or current, no lakes and no riverside forest strips; only the sea | On |
-| **Continents** *(fork)* | How large the land masses are: Archipelago (islands), Default (the original Terrain Diffusion terrain), Continental (larger land, broader climate zones) or Supercontinent (very large land) | Default |
+| **Continents** *(fork)* | How large the land masses are: Archipelago (smaller islands and land masses), Default (the original Terrain Diffusion terrain), Continental (larger land, broader climate zones) or Supercontinent (very large land, very broad climate zones) | Default |
 | **Azonal & geological biomes** *(fork)*, one switch each (listed below) | Off: land that would get that biome gets the surrounding climate biome instead (also in the explorer) | All on |
 
 The azonal and geological biomes with a switch: Geothermal Fields, Basalt/Ash Plains, Lava Tubes, Riparian Forest,

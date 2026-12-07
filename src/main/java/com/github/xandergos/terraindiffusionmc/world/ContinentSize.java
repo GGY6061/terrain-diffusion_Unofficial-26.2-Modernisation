@@ -18,14 +18,14 @@ import java.util.concurrent.atomic.AtomicReference;
  * and applied when the server starts. Worlds made before the option existed are {@link #DEFAULT}.
  */
 public enum ContinentSize {
-    /** Smaller, more broken land: islands and island chains. */
+    /** Smaller land: many islands and small land masses. */
     ARCHIPELAGO("archipelago", 1.6f, 1.0f, 1.0f),
     /** The original Terrain Diffusion terrain. */
     DEFAULT("default", 1.0f, 1.0f, 1.0f),
     /** Larger land masses, broader climate zones. */
     CONTINENTAL("continental", 0.5f, 2.0f, 0.7f),
     /** Very large land masses, very broad climate zones. */
-    SUPERCONTINENT("supercontinent", 0.25f, 3.0f, 0.5f);
+    SUPERCONTINENT("supercontinent", 0.25f, 2.4f, 0.5f);
 
     /** Saved name, also the suffix of the language keys. */
     public final String id;
@@ -58,9 +58,19 @@ public enum ContinentSize {
         return s;
     }
 
-    /** The size saved under {@code id}; {@link #DEFAULT} for anything unknown. */
-    public static ContinentSize byId(String id) {
+    /** The size saved under {@code id}, or null when the id is not one of these. */
+    public static ContinentSize byIdOrNull(String id) {
         for (ContinentSize c : values()) if (c.id.equals(id)) return c;
+        return null;
+    }
+
+    /** The size saved under {@code id}; {@link #DEFAULT} (with a warning) for anything unknown. */
+    public static ContinentSize byId(String id) {
+        ContinentSize c = byIdOrNull(id);
+        if (c != null) return c;
+        org.slf4j.LoggerFactory.getLogger("terrain-diffusion-mc").warn(
+                "Terrain Diffusion: unknown continent size '{}' in the world settings; generating with '{}'. "
+                        + "The saved value is kept.", id, DEFAULT.id);
         return DEFAULT;
     }
 
@@ -91,6 +101,11 @@ public enum ContinentSize {
     public static ContinentSize pendingOrDefault() {
         ContinentSize p = PENDING.get();
         return p != null ? p : DEFAULT;
+    }
+
+    /** Forgets the pending choice (a fresh world-creation screen starts from {@link #DEFAULT}). */
+    public static void clearPending() {
+        PENDING.set(null);
     }
 
     /** Returns and clears the pending choice; null when nothing was chosen. */
