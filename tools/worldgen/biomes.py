@@ -1092,11 +1092,16 @@ def surface_pools(b, label, threshold, scale=0.035, depth=1, fluid=None, bed=Non
     return custom(b, label, td("surface_pools"), cfg, [], LAKES)
 
 
-def dunes(b, label, height, wavelength=48.0, block=None, coverage=0.6, top=None):
+def dunes(b, label, height, wavelength=48.0, block=None, coverage=0.6, top=None, lakes=None):
+    """Transverse dunes heaped on the ground (Java feature). They fade out towards the sea, rivers
+    and lakes; lakes=(threshold, scale) names the biome's own surface_pools, which they also keep
+    clear of (pass the same values as to surface_pools)."""
     cfg = {"biome": b.id, "max_height": height, "wavelength": wavelength, "coverage": coverage,
            "block": block or SAND}
     if top is not None:
         cfg["top"] = top
+    if lakes is not None:
+        cfg["lakes"] = {"threshold": lakes[0], "scale": lakes[1]}
     return custom(b, label, td("dunes"), cfg, [], LOCAL)
 
 
