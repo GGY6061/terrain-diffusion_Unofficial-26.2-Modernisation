@@ -300,6 +300,29 @@ Four Java features in `worldgen/` cover what vanilla features can't do:
 Each runs once per chunk and checks the biome per column, so the shapes run
 seamlessly across chunk borders.
 
+## Ground decorations and hand-built trees
+
+Worlds created since decor version 1 (saved per world as `decor_version`; older worlds
+keep generating as before) also get:
+
+- **Ground decorations** (`terrain-diffusion-mc:ground_decor`, one per biome in the
+  top-layer step, written by `tools/worldgen/decor.py`): pebbles, rocks and boulders of
+  13 rocks, sticks of 9 woods, pinecones, seashells, driftwood and bones. Their models
+  use only vanilla textures, so resource packs restyle them. Rock follows the block
+  underneath, else the local geology (where the biome's cliffs show the strata) or the
+  biome's rock palette; sticks follow the biome's own trees, pinecones its conifer
+  share. Rocky and alpine ground carries many stones, tundra and polar desert pebbles,
+  deserts a few stones and bones, forests sticks (mossy rocks in wet forests),
+  wetlands little, beaches shells and driftwood, shingle beaches many pebbles. River
+  beds and bars get pebbles and rocks sorted by the bed (gravel and cobbles: rocks;
+  sand: pebbles; mud: sticks), banks driftwood; lake and shallow sea floors pebbles and
+  shells. Under water they are waterlogged. Config key `worldgen.ground_decorations`.
+- **Palms with fronds and cypresses** (`terrain-diffusion-mc:palm`, `:cypress`): the
+  coconut, date and fan palms and the bald cypress keep their places in the biome lists
+  but take new shapes; new are coconut palms on beaches next to tropical biomes, date
+  palms along desert rivers and hot dry coasts, the columnar Mediterranean cypress in
+  Mediterranean woodland, and cabbage palms in deepwater swamps.
+
 ## Mobs and structures
 
 Biome tags put the vanilla structures where they belong:

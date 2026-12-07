@@ -14,6 +14,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.feature.Feature;
@@ -115,10 +116,18 @@ public class PalmFeature extends Feature<PalmFeature.Config> {
             float off = lean * t * t;                 // bends more towards the top
             int ox = Math.round(off * ldx), oz = Math.round(off * ldz);
             // keep the trunk joined: step sideways one axis at a time at the height of the change
+            // (a log lying along the step, so the bend reads as a bend and not as a stair)
             while (px != ox || pz != oz) {
-                if (px != ox) px += Integer.signum(ox - px);
-                else pz += Integer.signum(oz - pz);
-                if (!b.log(p.set(o.getX() + px, o.getY() + i - 1, o.getZ() + pz), c.trunk)) return false;
+                Direction.Axis axis;
+                if (px != ox) {
+                    px += Integer.signum(ox - px);
+                    axis = Direction.Axis.X;
+                } else {
+                    pz += Integer.signum(oz - pz);
+                    axis = Direction.Axis.Z;
+                }
+                BlockState joint = c.trunk.hasProperty(RotatedPillarBlock.AXIS) ? c.trunk.setValue(RotatedPillarBlock.AXIS, axis) : c.trunk;
+                if (!b.log(p.set(o.getX() + px, o.getY() + i - 1, o.getZ() + pz), joint)) return false;
             }
             if (!b.log(p.set(o.getX() + px, o.getY() + i, o.getZ() + pz), c.trunk)) return false;
         }

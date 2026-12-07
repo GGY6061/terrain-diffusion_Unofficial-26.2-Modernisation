@@ -138,7 +138,7 @@ public class GroundDecorFeature extends Feature<GroundDecorFeature.Config> {
                 if (r >= upper) continue;
 
                 // the spot: the first open block at or a little above the ground as generated
-                int y0 = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+                int y0 = level.getHeight(live ? Heightmap.Types.OCEAN_FLOOR : Heightmap.Types.OCEAN_FLOOR_WG, x, z);
                 int y = Integer.MIN_VALUE;
                 boolean wet = false;
                 for (int dy = 0; dy <= 3; dy++) {
