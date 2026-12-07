@@ -190,7 +190,7 @@ Distant Horizons' own shadow pass is switched off in the standalone pack.
 
 ## Without a shader pack
 
-Without Iris (or with Weather in Shader Packs off) you get vanilla's sky, but the regional weather still drives it: the sky darkens, rain and snow fall and thunder darkens with the weather where you stand, and **vanilla clouds drift with the local wind** (10 m/s moves them about one block per second) instead of always westward. See [[Weather and Climate]].
+Without Iris (or with Weather in Shader Packs off) you get vanilla's sky, but the regional weather still drives it: the sky darkens, rain and snow fall and thunder darkens with the weather where you stand, and **vanilla clouds drift with the regional wind** at your position (10 m/s moves them about one block per second) instead of always westward. See [[Weather and Climate]].
 
 ## Troubleshooting
 

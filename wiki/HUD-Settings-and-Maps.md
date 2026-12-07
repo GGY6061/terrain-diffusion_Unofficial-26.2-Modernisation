@@ -185,7 +185,7 @@ In **Options → Controls → Key Binds → Terrain Diffusion**. Both are **unbo
 | Key | Default in the file | What it does |
 |---|---|---|
 | `inference.device` | `gpu` | `cpu`, `gpu` or `auto` (try the GPU first, then fall back to the CPU). `gpu` uses DirectML on the Windows build and CUDA on the CUDA build; the CPU build always uses `auto`. |
-| `inference.offload_models` | `false` | `true` offloads inactive models from video memory so only one is on the GPU at a time (keeps peak VRAM to 1.5-2 GB). On the Windows build re-creating a session after offloading can fail ("no GPU provider available"), so keep it `false` if you have the memory. (If the key is missing from the file, the code's default is `true`.) |
+| `inference.offload_models` | `false` | `true` offloads inactive models from video memory so only one is on the GPU at a time (keeps peak VRAM to 1.5-2 GB). On the Windows build re-creating a session after offloading can fail ("no GPU provider available"), so keep it `false` if you have the memory. (A key missing from your file takes the value of the file bundled with the mod, shown here.) |
 | `validate_model` | `true` | Checks the SHA-256 of model files already in `.minecraft/terrain-diffusion-models`. `false` allows your own models without hash checks. |
 | `explorer.port` | `19801` | Port of the terrain explorer web page (`/td-explore`) |
 | `tile_size` | `256` | Side of a terrain generation region in blocks; must be a power of 2 (128, 256, 512, 1024...). Larger: more chunks per second; smaller: more responsive. An invalid value falls back to 256. |

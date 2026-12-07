@@ -161,7 +161,7 @@ The weather describes the sky in several layers. Without a shader pack you see v
 
 The systems' cloud cover goes from clear to overcast over a wide fringe (tens of kilometres, several minutes of play), so partly cloudy skies are common.
 
-**Vanilla clouds drift with the wind** where you are, instead of always westward: 10 m/s of wind moves them about one block per second.
+**Vanilla clouds drift with the regional wind** at your position (not the sheltered local wind), instead of always westward: 10 m/s of wind moves them about one block per second.
 
 ## Temperature where you stand
 
@@ -183,7 +183,7 @@ The temperature on the weather display and in `/td-weather` is worked out by `We
 
    Aridity goes from 0 (1200 mm a year or more) to 1 (200 mm or less), so the swing is about 2 °C either way in wet climates and up to 7 °C in deserts, damped by up to 70 % under full cloud. Once the simulation runs, the anomaly is the difference between the simulated air temperature and the climate, so it also includes air masses carried by the wind (cold air off the land, warm air off the sea).
 
-3. **Underground.** If you are enclosed (a roof over you and no sky light at your eye) and the surface is more than 4 blocks above your eye, the air keeps the mean temperature of the surface above you: the day-night swing is left out and warm and cold spells count only 30 %.
+3. **Underground.** If you are enclosed (a roof over you and no sky light at your eye) and the surface is more than 4 blocks above your eye, the air keeps the mean temperature of the surface above you: the day-night swing is left out and the rest of the anomaly (warm and cold spells, rain cooling) counts only 30 %.
 
 The **day phase** is +1 at 14:00 (the warmest hour) and -1 at 02:00 (the coldest).
 
@@ -226,7 +226,7 @@ The server also works out how **gusty** the wind is where you stand (the spread 
 | Afternoon heating under a clear sky | up to 0.12 |
 | Thunderstorm | up to 0.25 |
 | Rain | up to 0.08 |
-| Still, clear night (before dawn, cloud under 50 %) | the total is multiplied by 0.8 |
+| Still, clear night (from about 21:10 to 06:50 on the game clock, cloud under 50 %) | the total is multiplied by 0.8 |
 
 Your game turns this into actual gusts and lulls from noise on three time scales (about 20, 6 and 2 seconds), different in every game. Gusts are sharper than lulls: peaks of about 1.3 times the mean in the open and 1.7 times among trees and buildings. The wind also veers a little either way, light winds most. The weather display shows the strongest gust of the last **10 seconds**.
 
