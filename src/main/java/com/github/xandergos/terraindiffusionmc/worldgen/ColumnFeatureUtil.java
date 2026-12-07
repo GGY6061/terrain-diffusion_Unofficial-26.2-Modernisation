@@ -32,11 +32,12 @@ final class ColumnFeatureUtil {
 
     /**
      * Biome membership sampled on the 4-block (quart) biome grid covering the chunk and a margin.
-     * Inside the chunks the feature step may read, the chunk's own stored biomes are used; beyond
-     * them (a margin can reach past the neighbouring chunks, and chunk systems such as C2ME refuse
-     * any access further out) the biome is computed directly from the biome source, which needs
-     * no chunk. Never goes through the fuzzy-zoomed {@code getBiome}, which can stray into a
-     * chunk outside the generation region.
+     * The biome is always computed directly from the biome source, which needs no chunk and gives
+     * exactly what the chunks store (nothing rewrites their biomes). Reading the stored biomes of
+     * neighbouring chunks is not safe: chunk systems such as C2ME may not have a neighbour ready
+     * at the feature step even inside vanilla's dependency radius, and the read then throws
+     * "Requested chunk unavailable during world generation". Never goes through the fuzzy-zoomed
+     * {@code getBiome} on the level, for the same reason (see {@link #biomeAt}).
      * {@link #inside(int, int)} answers for any block column of the chunk,
      * {@link #edgeFactor(int, int, int)} gives the fraction of grid samples
      * within a radius that are in the biome (1 deep inside, ~0.5 on the border).
@@ -59,9 +60,7 @@ final class ColumnFeatureUtil {
             for (int gz = 0; gz < size; gz++) {
                 for (int gx = 0; gx < size; gx++) {
                     int qx = qx0 + gx, qz = qz0 + gz;
-                    Holder<Biome> h = level.hasChunk(QuartPos.toSection(qx), QuartPos.toSection(qz))
-                            ? level.getNoiseBiome(qx, qy, qz)
-                            : level.getUncachedNoiseBiome(qx, qy, qz);
+                    Holder<Biome> h = level.getUncachedNoiseBiome(qx, qy, qz);
                     boolean b = h.is(biome);
                     in[gz * size + gx] = b;
                     found |= b;
@@ -91,6 +90,14 @@ final class ColumnFeatureUtil {
             }
             return total == 0 ? 0f : (float) hit / total;
         }
+    }
+
+    /**
+     * The biome at a block, fuzzy-zoomed exactly as {@code level.getBiome} does it, but computed
+     * from the biome source so that no chunk is read (safe at any position during generation).
+     */
+    static Holder<Biome> biomeAt(WorldGenLevel level, BlockPos pos) {
+        return level.getBiomeManager().withDifferentSource(level::getUncachedNoiseBiome).getBiome(pos);
     }
 
     static float smoothstep(float e0, float e1, float x) {

@@ -559,7 +559,7 @@ public class RiverbedFeature extends Feature<NoneFeatureConfiguration> {
      * kind of country its name says it is.
      */
     private static Climate climate(WorldGenLevel level, BlockPos.MutableBlockPos pos, int x, int y, int z) {
-        Holder<Biome> h = level.getBiome(pos.set(x, y, z));
+        Holder<Biome> h = ColumnFeatureUtil.biomeAt(level, pos.set(x, y, z));   // never reads a chunk
         Biome b = h.value();
         float t = b.getBaseTemperature();
         String name = h.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
