@@ -49,6 +49,27 @@ its wind as weather systems and rain bands pass over, with shadows on the ground
 you as layers (temperature, rain and snow, wind arrows), so you can see fronts and rain bands coming before they
 arrive. See [JourneyMap weather layers](#journeymap-weather-layers-fork-client).
 
+### Built in, no extra mods needed
+
+Many things that usually take a separate mod each come with this fork:
+
+| Usually a separate mod | Built in here |
+|---|---|
+| Steep surfaces / rocky slopes | Scree and bare rock on steep slopes, with thresholds per biome group and the biome's own rock; moss on forest cliffs; no trees on bare rock |
+| Biome overhaul | 162 climate-driven biomes (60 biomes, 21 transitions, 81 real-world regional variants) with 16 new tree species, matching structures and mobs |
+| Realistic rivers and lakes | A drainage network from springs to deltas and estuaries, meanders, braids, gravel bars, dressed beds, lakes filled to their rim |
+| Flowing water currents | River current that carries swimmers, boats, items and mobs downstream |
+| Geology and realistic ores | Rock strata by geological province, plutons, veins and kimberlite pipes; ores in their real host rocks |
+| Cave and lava fixes | Caves and lava stay underground (except karst, lava tubes and geothermal fields); springs no longer pour out of cliffs |
+| Dynamic / regional weather | Local rain, snow and storms that move with the wind across a 300 km simulation; rain shadows; a moving snow line |
+| Local wind | Wind sheltered by hills, walls and trees, channelled by valleys, stronger on summits, with gusts |
+| Weather and temperature HUD | Thermometer, humidity, wind direction, speed and gusts, in your choice of units |
+| Calendar | A 365-day calendar HUD |
+| Ambient wind sounds | Synthesized wind, gusts, rustling leaves, grass, sand and snow, muffled under cover |
+| Shader weather | Photon's sky drawing the local weather and its clouds (patched automatically) |
+| Map weather overlay | Temperature, rain/snow and wind layers on the JourneyMap map |
+| Denser, natural forests | Tree density recalibrated per biome (closed forests have 80-93 % canopy) |
+
 **Contents:** [Requirements](#requirements) ·
 [Showcase](#showcase) · [Which build?](#which-build-should-i-use) · [Installation](#installation) · [Features](#features) ·
 [Settings and commands](#settings-and-commands) · [Known limitations](#known-limitations-and-experimental-features) ·
