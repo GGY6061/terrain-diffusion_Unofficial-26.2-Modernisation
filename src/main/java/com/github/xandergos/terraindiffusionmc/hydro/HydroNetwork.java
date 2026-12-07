@@ -273,6 +273,16 @@ public final class HydroNetwork {
         return new float[]{r.elev[k], r.temp[k], r.precip[k]};
     }
 
+    /** Key of the region holding coarse cell (ci, cj), as {@link #peekClimate} looks it up. */
+    public static long regionKey(int ci, int cj) {
+        return ((long) Math.floorDiv(ci, R) << 32) ^ (Math.floorDiv(cj, R) & 0xffffffffL);
+    }
+
+    /** Solves the region holding coarse cell (ci, cj) if it is not held (on the coarse source's thread). */
+    public void solveRegion(int ci, int cj) {
+        region(Math.floorDiv(ci, R), Math.floorDiv(cj, R));
+    }
+
     private Region region(int a, int b) {
         long key = ((long) a << 32) ^ (b & 0xffffffffL);
         synchronized (this) {

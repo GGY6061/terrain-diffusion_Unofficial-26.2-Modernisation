@@ -245,6 +245,38 @@ public final class LocalTerrainProvider {
         return h != null ? h.peekClimate(ci, cj) : null;
     }
 
+    /** Regions of the drainage network asked for by {@link #requestClimate} and not solved yet. */
+    private static final java.util.Set<Long> CLIMATE_REQUESTS = ConcurrentHashMap.newKeySet();
+    /** At most this many such regions queued at once, so they never hold up the terrain for long. */
+    private static final int MAX_CLIMATE_REQUESTS = 2;
+
+    /**
+     * Has the drainage network's region holding coarse cell (ci, cj) solved on the inference thread,
+     * so {@link #peekClimate} answers there afterwards. The terrain solves regions only where it makes
+     * new ground: in a world loaded where all the ground is made already, the weather would otherwise
+     * never know the climate. Returns at once; safe from any thread.
+     */
+    public static void requestClimate(int ci, int cj) {
+        LocalTerrainProvider p = INSTANCE;
+        if (p == null || p.pipeline.hydro() == null) return;
+        long key = com.github.xandergos.terraindiffusionmc.hydro.HydroNetwork.regionKey(ci, cj);
+        if (CLIMATE_REQUESTS.size() >= MAX_CLIMATE_REQUESTS || !CLIMATE_REQUESTS.add(key)) return;
+        try {
+            INFERENCE_EXECUTOR.execute(() -> {
+                try {
+                    var h = p.pipeline.hydro();
+                    if (h != null && h.peekClimate(ci, cj) == null) h.solveRegion(ci, cj);
+                } catch (Throwable e) {
+                    LOG.warn("Could not solve the climate around coarse cell ({}, {})", ci, cj, e);
+                } finally {
+                    CLIMATE_REQUESTS.remove(key);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            CLIMATE_REQUESTS.remove(key);
+        }
+    }
+
     /** Low-frequency elevation (m) at latent resolution, for the explorer and tools. */
     public static float[] getLowfreq(int li0, int lj0, int li1, int lj1) throws Exception {
         return submitToInferenceThread(() -> getInstance().pipeline.getLowfreqElevation(li0, lj0, li1, lj1));

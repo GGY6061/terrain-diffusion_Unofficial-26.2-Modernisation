@@ -491,6 +491,10 @@ public final class WeatherShaderBridge {
     public static Vector4f here() {
         Minecraft mc = Minecraft.getInstance();
         float[] rg = mc.player == null ? new float[2] : GRID.here(mc.player.getX(), mc.player.getZ(), time());
+        // no grid over the player (none yet, or the player has left it until the next comes): the cover
+        // the server reports where the player stands, so a pack falling back to its own clouds draws as
+        // much cloud as the weather has here (Photon's own, with the weather's humidity, made it overcast)
+        if (gridWorldSize() <= 0f && ClientWeather.active()) rg[0] = ClientWeather.cloud();
         return new Vector4f(rg[0], rg[1], ClientWeather.temperature(), ClientWeather.humidity());
     }
 

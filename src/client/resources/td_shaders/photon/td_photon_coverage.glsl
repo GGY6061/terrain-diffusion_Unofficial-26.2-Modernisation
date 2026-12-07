@@ -8,14 +8,23 @@
 
 float clouds_cumulus_local_coverage(vec2 pos) {
     float photon = td_photon_local_coverage(pos);
-    if (!td_active()) return photon;
-
     // pos: cloud-space metres from the camera; CLOUDS_SCALE of them per block
     vec2 world_xz = cameraPosition.xz + pos / CLOUDS_SCALE;
-    // the near page, blending into the far page beyond it (weight: how much the weather covers)
+    vec4 w;
     float weight;
-    vec4 w = td_paged(uWeatherGridTex, 0.0, 1.0, world_xz, weight);
-    if (weight <= 0.0) return photon;
+    if (td_active()) {
+        // the near page, blending into the far page beyond it (weight: how much the weather covers)
+        w = td_paged(uWeatherGridTex, 0.0, 1.0, world_xz, weight);
+        if (weight <= 0.0) return photon;
+    } else if (uWeatherActive > 0.5) {
+        // the regional weather runs but no grid is over the player (for a moment): the cover where the
+        // player stands everywhere, not Photon's own (which, with the weather's humidity, is overcast
+        // in any humid climate)
+        w = vec4(uWeatherHere.x, 0.0, 0.0, 0.0);
+        weight = 1.0;
+    } else {
+        return photon;
+    }
 
     // Photon's cloud shape noise, moving with the regional clouds
     vec2 shape_pos = (world_xz - uCloudDriftXZ) * CLOUDS_SCALE;

@@ -308,7 +308,9 @@ public final class WeatherService {
         float base = temp + lapse * (altitude - elev);
         float spell = s.tempAnomaly() - s.diurnal();
         float mean = base + (underground ? 0.3f * spell : spell);
-        float now = mean + (underground ? 0f : s.diurnal());
+        // falling rain cools dry air more (evaporation towards the wet bulb): a savanna storm takes the
+        // afternoon from the low 30s to the low 20s, rain in a wet climate cools a little less
+        float now = mean + (underground ? 0f : s.diurnal() - showerCooling(s, x * mpb, z * mpb));
 
         // the day's moisture held fixed (its dew point), relative humidity follows the temperature:
         // high at dawn, lowest in the afternoon, saturated in rain
@@ -317,6 +319,19 @@ public final class WeatherService {
         if (!w.roofed() && s.rain() > 0.15f) rh = Math.max(rh, 0.88f + 0.1f * s.rain());
         rh = Math.max(0.05f, Math.min(1f, rh));
         return new Local(s, w, now, rh, eyeAltitude);
+    }
+
+    /**
+     * Cooling (degC) of the air by the rain falling at world metres (x, z), beyond the weather's own
+     * ({@link WeatherModel#RAIN_COOLING}): evaporation takes dry air further towards its wet bulb.
+     */
+    private static float showerCooling(WeatherModel.Sample s, double x, double z) {
+        float shower = Math.max(0f, Math.min(1f, (s.rain() - RAIN_VISIBLE) / (1f - RAIN_VISIBLE)));
+        if (shower <= 0f) return 0f;
+        float precip = CLIMATE.precipitation(x, z);
+        if (Float.isNaN(precip)) precip = 700f;
+        float aridity = Math.max(0f, Math.min(1f, (1200f - precip) / 1000f));
+        return shower * (1.5f + 4f * aridity);
     }
 
     /** Saturation vapour pressure (hPa) at a temperature (degC), Magnus formula. */
@@ -502,7 +517,7 @@ public final class WeatherService {
         float spell = s.tempAnomaly() - s.diurnal();
         float mean = base + (underground ? 0.3f * spell : spell);
         if (!ringScan) {
-            float now = mean + s.diurnal();
+            float now = mean + s.diurnal() - showerCooling(s, x * mpb, z * mpb);
             float rh = (float) Math.min(1.0, saturation(dewPoint(mean, s.humidity())) / saturation(now));
             if (s.rain() > 0.15f) rh = Math.max(rh, 0.88f + 0.1f * s.rain());
             o.tempC = now;
@@ -700,7 +715,12 @@ public final class WeatherService {
         for (int da = 0; da <= 1; da++) {
             for (int db = 0; db <= 1; db++) {
                 float[] c = LocalTerrainProvider.peekClimate(a0 + da, b0 + db);
-                if (c == null) continue;
+                if (c == null) {
+                    // not solved yet (a world loaded where no new ground is made): have it solved, off
+                    // this thread, so the place's own climate replaces the 10 degC stand-in shortly
+                    LocalTerrainProvider.requestClimate(a0 + da, b0 + db);
+                    continue;
+                }
                 double w = (da == 0 ? 1 - fa : fa) * (db == 0 ? 1 - fb : fb);
                 float val = c[channel == 3 ? 0 : channel];
                 if (channel == 0) val = Math.max(0f, val);   // the sea surface, not the sea floor

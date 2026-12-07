@@ -102,6 +102,8 @@ public final class WeatherModel {
      * are seen; the mean cover is unchanged.
      */
     static final float CLOUD_BAND = 0.4f;
+    /** Cooling (degC) of the air under the heaviest rain, before the extra cooling of dry air ({@link WeatherService}). */
+    static final float RAIN_COOLING = 2.5f;
     /** Seconds between changes of the steering wind. */
     static final float EPOCH_S = 1_800f;
     /** How fast the weather moves over the ground (world metres per game second). */
@@ -275,11 +277,11 @@ public final class WeatherModel {
         float synoptic = cloud;
 
         // warm and cold spells, rain-cooled air, and the day-night swing: wide where the air is dry
-        // (deserts: about 7 degC either way), narrow in wet climates, damped by cloud
+        // (deserts: about 8.5 degC either way under a clear sky, rainforest 3.5), damped by cloud
         float spell = 6f * warm.GetNoise((float) (ax / WARM_M), (float) (az / WARM_M), (float) (t / WARM_S));
         float aridity = clamp01((1200f - precip) / 1000f);
-        float diurnal = (2f + 5f * aridity) * day * (1f - 0.7f * cloud);
-        float anomaly = spell - 2.5f * rain + diurnal;
+        float diurnal = (3.5f + 5f * aridity) * day * (1f - 0.7f * cloud);
+        float anomaly = spell - RAIN_COOLING * rain + diurnal;
 
         // humidity at the day's mean temperature: the climate's own, moister near rain and cloud,
         // drier in the fair weather far from the rain bands
@@ -323,12 +325,17 @@ public final class WeatherModel {
         float form = Math.max(0.08f + 0.47f * Math.max(layered, coolSea), Math.max(0.92f * frontal, 0.96f * stratus));
         form *= 1f - clamp01(thunder * 2.5f);
         // the middle layer: altostratus in the shield ahead of (and over) the rain, altocumulus in
-        // patches where the air aloft is moist enough
-        float shield = clamp01((threshold(Math.min(0.95f, 3.2f * frac + 0.15f)) - m) / 0.18f);
+        // patches where the air aloft is moist enough. The shield and the high layer's veil reach
+        // about as far beyond the rain as the low cloud's fringe: they once spread over the place
+        // for 3.2 and 4.5 times its share of rain (in a climate of 700 mm or more, a veil of
+        // cirrostratus over 94% of the time and a clear sky under 1%); now the systems' high cloud
+        // covers savanna (900 mm) about 40% of the time, and its sky is clear about 10%, a desert's
+        // (250 mm) a third
+        float shield = clamp01((threshold(Math.min(0.9f, 1.8f * frac + 0.12f)) - m) / 0.18f);
         float ac = clamp01((pm - 0.15f) / 0.4f) * clamp01((humidity - 0.35f) / 0.35f) * 0.6f;
         float mid = Math.max(shield * (0.55f + 0.45f * clamp01(rain * 2f)), ac);
         // the high layer: cirrus and cirrostratus further ahead still, and streaks along the jet
-        float far = clamp01((threshold(Math.min(0.98f, 4.5f * frac + 0.3f)) - m) / 0.25f);
+        float far = clamp01((threshold(Math.min(0.92f, 1.8f * frac + 0.15f)) - m) / 0.25f);
         float jet = patches.GetNoise((float) (ax / JET_M) + 31.7f, (float) (az / JET_M), (float) (t / JET_S));
         float high = Math.max(far * 0.9f, clamp01((jet - 0.05f) / 0.45f) * 0.65f);
         // wave clouds: in the lee of a high range, in a strong wind, with moist air aloft

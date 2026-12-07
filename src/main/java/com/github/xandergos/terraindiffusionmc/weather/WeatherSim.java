@@ -48,6 +48,8 @@ public final class WeatherSim {
     static final double TILE_M = CELL_M * TS;
     /** Simulated around every player (world metres). */
     public static final double RADIUS_M = 300_000.0;
+    /** Cooling (degC) of the air under the heaviest rain, as {@link WeatherModel}'s. */
+    static final float RAIN_COOLING = WeatherModel.RAIN_COOLING;
     /** Width of the ring held at the large-scale weather beyond it. */
     static final double EDGE_M = 100_000.0;
     private static final int HALO = 4, P = TS + 2 * HALO;
@@ -615,9 +617,13 @@ public final class WeatherSim {
         float rain = sat01(acc[R]);
         float thunder = sat01(acc[S]) * sat01(rain * 3f);
         float cloud = sat01(Math.max(acc[C], rain));
+        // the carried air is the air mass: it changes over hours of play (spells, air off the sea, cold air
+        // pouring out), far slower than a game day, so it holds the day's mean, hardly any of the day-night
+        // swing, and hardly any of the cooling of a shower passing over. Both come from here and now: the
+        // swing from the large-scale weather's sun and cloud, the cooling from the rain falling here.
         float diurnal = acc[NS + 1];
-        float anomaly = acc[AT] - acc[NS];
-        float humidity = Math.max(0.12f, Math.min(0.97f, acc[Q] / qs(acc[AT] - diurnal)));
+        float anomaly = acc[AT] - acc[NS] + diurnal - RAIN_COOLING * rain;
+        float humidity = Math.max(0.12f, Math.min(0.97f, acc[Q] / qs(acc[AT])));
         // storms' outflow: gusts out ahead of the rain
         float push = 3f * rain + 4f * thunder;
         float wu = acc[NS + 2], wv = acc[NS + 3];
