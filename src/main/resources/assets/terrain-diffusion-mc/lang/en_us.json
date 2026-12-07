@@ -14,6 +14,8 @@
   "terrain-diffusion-mc.world_settings.continents.continental.tooltip": "Larger continents, often 1,000-2,000 km across, with broader climate zones.",
   "terrain-diffusion-mc.world_settings.continents.supercontinent": "Supercontinent",
   "terrain-diffusion-mc.world_settings.continents.supercontinent.tooltip": "Very large land masses, often 2,000-3,000 km across, with more ocean between them and very broad climate zones.",
+  "terrain-diffusion-mc.world_settings.continents.earth": "Earth",
+  "terrain-diffusion-mc.world_settings.continents.earth.tooltip": "Like Earth: about 29% land, in separate continents 5,000-10,000 km across with open ocean between them.",
   "terrain-diffusion-mc.settings.title": "Terrain Diffusion Settings",
   "terrain-diffusion-mc.settings.weather_display": "Weather display",
   "terrain-diffusion-mc.settings.weather_display.tooltip": "Temperature, wind and humidity where you stand, shown left of the hotbar in Terrain Diffusion worlds.",

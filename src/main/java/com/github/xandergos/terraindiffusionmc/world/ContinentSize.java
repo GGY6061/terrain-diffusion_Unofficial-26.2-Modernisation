@@ -19,13 +19,19 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public enum ContinentSize {
     /** Smaller land: many islands and small land masses. */
-    ARCHIPELAGO("archipelago", 1.6f, 1.0f, 1.0f),
+    ARCHIPELAGO("archipelago", 1.6f, 1.0f, 1.0f, 0f, false),
     /** The original Terrain Diffusion terrain. */
-    DEFAULT("default", 1.0f, 1.0f, 1.0f),
+    DEFAULT("default", 1.0f, 1.0f, 1.0f, 0f, false),
     /** Larger land masses, broader climate zones. */
-    CONTINENTAL("continental", 0.5f, 2.0f, 0.7f),
+    CONTINENTAL("continental", 0.5f, 2.0f, 0.7f, 0f, false),
     /** Very large land masses, very broad climate zones. */
-    SUPERCONTINENT("supercontinent", 0.25f, 2.4f, 0.5f);
+    SUPERCONTINENT("supercontinent", 0.25f, 2.4f, 0.5f, 0f, false),
+    /**
+     * Earth-like: separate continents 5,000-10,000 km across in a wide ocean, about 29% land.
+     * The land hint is a field of separate continents ({@code ContinentField}) instead of noise,
+     * moved down by {@link #seaShift} so the land share falls to Earth's.
+     */
+    EARTH("earth", 1.0f, 2.4f, 0.35f, 0.175f, true);
 
     /** Saved name, also the suffix of the language keys. */
     public final String id;
@@ -35,12 +41,25 @@ public enum ContinentSize {
     public final float elevationSnr;
     /** Multiplier on the climate hints' frequency (temperature, precipitation and their seasonality). */
     public final float climateFrequency;
+    /**
+     * Share of the land hint moved below sea level (see {@code SyntheticMapFactory}); 0 keeps the
+     * hint's real land share (~42% before the model).
+     */
+    public final float seaShift;
+    /**
+     * Whether the land hint is a field of separate continents (cells with ocean between them,
+     * a few joined) instead of noise; {@link #elevationFrequency} is then unused.
+     */
+    public final boolean continentCells;
 
-    ContinentSize(String id, float elevationFrequency, float elevationSnr, float climateFrequency) {
+    ContinentSize(String id, float elevationFrequency, float elevationSnr, float climateFrequency, float seaShift,
+                  boolean continentCells) {
         this.id = id;
         this.elevationFrequency = elevationFrequency;
         this.elevationSnr = elevationSnr;
         this.climateFrequency = climateFrequency;
+        this.seaShift = seaShift;
+        this.continentCells = continentCells;
     }
 
     /** The hint frequency multipliers of the five conditioning channels, starting from the configured ones. */

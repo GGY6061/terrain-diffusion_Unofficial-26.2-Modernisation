@@ -61,7 +61,7 @@ public final class WorldPipeline implements AutoCloseable {
             float[] snr = size.condSnr(CONFIG_COND_SNR);
             float[] vals = new float[snr.length];
             for (int i = 0; i < snr.length; i++) vals[i] = (float) Math.log(snr[i] / 8.0);
-            return new Conditioning(new SyntheticMapFactory(seed, size.frequencyMult(CONFIG_FREQUENCY_MULT)), snr, vals, size);
+            return new Conditioning(new SyntheticMapFactory(seed, size.frequencyMult(CONFIG_FREQUENCY_MULT), size.seaShift, size.continentCells), snr, vals, size);
         }
     }
 

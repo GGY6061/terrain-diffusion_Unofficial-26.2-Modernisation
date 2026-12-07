@@ -35,6 +35,8 @@ public final class SyntheticMapFactory {
 
     // Per-seed noise instances (channels 0..4)
     private final FastNoiseLite[] noises = new FastNoiseLite[N_CHANNELS];
+    /** Land hint of separate continents, in place of channel 0's noise; null for plain noise. */
+    private final ContinentField continents;
 
     private static float[][] cachedDataQuantiles;
     private static float cachedATempStd;
@@ -53,14 +55,30 @@ public final class SyntheticMapFactory {
      * @param frequencyMult per-channel frequency multipliers (5), on {@code BASE_FREQUENCY}: lower is larger features
      */
     public SyntheticMapFactory(long worldSeed, float[] frequencyMult) {
+        this(worldSeed, frequencyMult, 0f, false);
+    }
+
+    /**
+     * @param worldSeed 64-bit world seed
+     * @param frequencyMult per-channel frequency multipliers (5), on {@code BASE_FREQUENCY}: lower is larger features
+     * @param seaShift share of the land hint moved below sea level (0..1): the land hint at noise
+     *                 percentile {@code p} takes the real elevation at percentile {@code p - seaShift}, so the
+     *                 hinted land share drops by {@code seaShift} while the shape of the land and sea floor
+     *                 distributions is kept. 0 leaves the hint exactly as configured.
+     * @param continentCells draw the land hint from a {@link ContinentField} of separate continents
+     *                 instead of noise (its frequency multiplier is then unused)
+     */
+    public SyntheticMapFactory(long worldSeed, float[] frequencyMult, float seaShift, boolean continentCells) {
         if (frequencyMult.length != N_CHANNELS) throw new IllegalArgumentException("frequencyMult needs 5 values");
+        if (!(seaShift >= 0f && seaShift < 1f)) throw new IllegalArgumentException("seaShift must be in [0, 1)");
         loadDataIfNeeded();
-        this.dataQuantiles = cachedDataQuantiles;
+        this.dataQuantiles = seaShift == 0f ? cachedDataQuantiles : shiftElevationQuantiles(cachedDataQuantiles, seaShift);
         this.aTempStd = cachedATempStd;
         this.bTempStd = cachedBTempStd;
         this.tempStdP1 = cachedTempStdP1;
         this.tempStdP99 = cachedTempStdP99;
 
+        this.continents = continentCells ? new ContinentField(worldSeed) : null;
         this.noiseQuantiles = new float[N_CHANNELS][];
         for (int ch = 0; ch < N_CHANNELS; ch++) {
             FastNoiseLite fnl = new FastNoiseLite((int) ((worldSeed + ch + 1) & 0x7FFFFFFFL));
@@ -71,7 +89,9 @@ public final class SyntheticMapFactory {
             fnl.SetFractalLacunarity(LACUNARITY);
             fnl.SetFractalGain(GAIN);
             noises[ch] = fnl;
-            this.noiseQuantiles[ch] = buildNoiseQuantiles(fnl, 64, 1e-4f);
+            this.noiseQuantiles[ch] = ch == 0 && continents != null
+                    ? buildFieldQuantiles(continents, 64, 1e-4f)
+                    : buildNoiseQuantiles(fnl, 64, 1e-4f);
         }
     }
 
@@ -102,6 +122,24 @@ public final class SyntheticMapFactory {
         }
     }
 
+    /** Copies the data quantile tables with the elevation one read {@code shift} lower in percentile (clamped). */
+    private static float[][] shiftElevationQuantiles(float[][] dq, float shift) {
+        float[][] out = dq.clone();
+        float[] e = dq[0];
+        int n = e.length;
+        float[] shifted = new float[n];
+        for (int i = 0; i < n; i++) {
+            // e[i] sits at table position i; percentile steps are equal, so a shift is a position offset.
+            float pos = i - shift * (n - 1) / (1.0f - 2 * 1e-4f);
+            if (pos <= 0) { shifted[i] = e[0]; continue; }
+            int lo = (int) pos;
+            int hi = Math.min(lo + 1, n - 1);
+            shifted[i] = e[lo] + (pos - lo) * (e[hi] - e[lo]);
+        }
+        out[0] = shifted;
+        return out;
+    }
+
     /**
      * Compute noise quantile table for a FastNoiseLite instance.
      * Samples on a 1024x1024 grid over [0, 32768) at stride 32, matching Python's
@@ -113,6 +151,22 @@ public final class SyntheticMapFactory {
         for (int r = 0; r < 1024; r++)
             for (int c = 0; c < 1024; c++)
                 values[k++] = fnl.GetNoise(c * 32, r * 32);
+        return quantilesOfSorted(values, nQuantiles, eps);
+    }
+
+    /**
+     * Quantile table of a continent field: 1024x1024 samples at stride 64, a square of ~57
+     * continent spacings (~3,000 cells), so the table holds the field's real distribution.
+     */
+    static float[] buildFieldQuantiles(ContinentField field, int nQuantiles, float eps) {
+        float[] values = new float[1024 * 1024];
+        java.util.stream.IntStream.range(0, 1024).parallel().forEach(r -> {
+            for (int c = 0; c < 1024; c++) values[r * 1024 + c] = field.get(c * 64, r * 64);
+        });
+        return quantilesOfSorted(values, nQuantiles, eps);
+    }
+
+    private static float[] quantilesOfSorted(float[] values, int nQuantiles, float eps) {
         Arrays.sort(values);
 
         float[] q = new float[nQuantiles];
@@ -154,6 +208,7 @@ public final class SyntheticMapFactory {
         // Sample each channel with quantile transform
         for (int ch = 0; ch < N_CHANNELS; ch++) {
             FastNoiseLite fnl = noises[ch];
+            ContinentField field = ch == 0 ? continents : null;
             float[] nq = noiseQuantiles[ch];
             float[] dq = dataQuantiles[ch];
             int k = 0;
@@ -161,7 +216,7 @@ public final class SyntheticMapFactory {
             // meshgrid(x, y) with x=col-range, y=row-range → result[r][c] = noise(x1+c, y1+r)
             for (int r = 0; r < H; r++) {
                 for (int c = 0; c < W; c++) {
-                    float noiseVal = fnl.GetNoise(x1 + c, y1 + r);
+                    float noiseVal = field != null ? field.get(x1 + c, y1 + r) : fnl.GetNoise(x1 + c, y1 + r);
                     rawChannels[ch][k++] = interp(noiseVal, nq, dq);
                 }
             }
