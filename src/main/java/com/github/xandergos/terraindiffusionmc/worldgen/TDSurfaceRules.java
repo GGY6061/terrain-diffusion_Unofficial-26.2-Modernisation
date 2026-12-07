@@ -89,6 +89,11 @@ public final class TDSurfaceRules extends SurfaceRules {
             return n;
         }
 
+        /** The smooth noise (in -1..1) that shifts slope thresholds along a boundary, as {@code jitter} uses it. */
+        public static float edgeNoise(int x, int z) {
+            return EDGE_NOISE.GetNoise((float) x, (float) z);
+        }
+
         @Override
         public MapCodec<? extends SurfaceRules.RuleSource> codec() {
             return CODEC;
@@ -118,7 +123,7 @@ public final class TDSurfaceRules extends SurfaceRules {
                     lastX = x;
                     lastZ = z;
                     float slope = slopeAt(x, z);
-                    float shift = source.jitter == 0f ? 0f : source.jitter * EDGE_NOISE.GetNoise((float) x, (float) z);
+                    float shift = source.jitter == 0f ? 0f : source.jitter * edgeNoise(x, z);
                     lastInRange = slope >= source.minSlope + shift && slope < source.maxSlope + shift;
                 }
                 return lastInRange ? inner.tryApply(x, y, z) : null;
