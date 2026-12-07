@@ -63,7 +63,7 @@ public final class WeatherSim {
     // the large-scale weather and the ground under each cell
     static final int F_TEQ = 0, F_HUM = 1, F_SYN = 2, F_FAIR = 3, F_RAIN = 4, F_THUN = 5, F_MID = 6, F_HIGH = 7,
             F_LENS = 8, F_AU = 9, F_AV = 10, F_WU = 11, F_WV = 12, F_HEAT = 13, F_ANOM = 14, F_DIUR = 15,
-            F_FORM = 16, F_LIFT = 17, F_RIDGE = 18, NF = 19;
+            F_FORM = 16, F_LIFT = 17, F_RIDGE = 18, F_SEAS = 19, F_SSEA = 20, NF = 21;
 
     /** What the sim knows of the ground: NaN where it is not known yet. */
     public interface Ground {
@@ -75,13 +75,23 @@ public final class WeatherSim {
 
         /** Mean annual precipitation (mm). */
         float precipitation(double x, double z);
+
+        /** Temperature seasonality (WorldClim BIO4, {@link WeatherModel.Climate#temperatureStd}); NaN where unknown. */
+        default float temperatureStd(double x, double z) {
+            return Float.NaN;
+        }
+
+        /** Precipitation seasonality (WorldClim BIO15, %); NaN where unknown. */
+        default float precipitationCv(double x, double z) {
+            return Float.NaN;
+        }
     }
 
     private static final class Tile {
         final int ti, tj;
         /** Ground elevation (m, the sea surface at sea), land (0..1), climate; NaN-free. */
         final float[] elev = new float[TS * TS], land = new float[TS * TS], tclim = new float[TS * TS],
-                precip = new float[TS * TS];
+                precip = new float[TS * TS], tstd = new float[TS * TS], pcv = new float[TS * TS];
         final boolean[] known = new boolean[TS * TS];
         final float[][] force = new float[NF][TS * TS];
         volatile float[][] state;
@@ -100,6 +110,8 @@ public final class WeatherSim {
     private final Map<Long, Tile> tiles = new ConcurrentHashMap<>();
     private long steps;
     private volatile boolean ready;
+    /** Day of the year of the last step (NaN before the first). */
+    private double lastDoy = Double.NaN;
 
     public WeatherSim(WeatherModel model, Ground ground) {
         this.model = model;
@@ -129,13 +141,25 @@ public final class WeatherSim {
      * metres {x, z}. Runs new ground forward a while first (spin-up), so it is shown developed.
      *
      * @param day phase of the day-night swing ({@link WeatherService#dayPhase})
+     * @param doy day of the year ({@link Season#doyContinuous}; NaN for no seasons)
      */
-    public synchronized void step(List<double[]> players, double t, float day, double dt) {
+    public synchronized void step(List<double[]> players, double t, float day, double doy, double dt) {
         if (players.isEmpty()) return;
         steps++;
-        List<Tile> fresh = place(players, t, day);
-        refreshForcing(t, day);
-        boolean spin = !ready || fresh.size() * 4 > tiles.size();
+        // the calendar jumped (a /time set, a long sleep): the air takes the new season at once
+        boolean jump = !Double.isNaN(doy) && !Double.isNaN(lastDoy) && seasonGap(doy, lastDoy) > 2.0;
+        lastDoy = doy;
+        List<Tile> fresh = place(players, t, day, doy);
+        if (jump) {
+            for (Tile tile : tiles.values()) {
+                if (fresh.contains(tile)) continue;
+                for (int k = 0; k < TS * TS; k++) force(tile, k, t, day, doy);
+                tile.state = equilibrium(tile);
+            }
+        } else {
+            refreshForcing(t, day, doy);
+        }
+        boolean spin = !ready || jump || fresh.size() * 4 > tiles.size();
         if (spin) {
             // new ground: run it forward an hour and a half with the weather as it is now, long
             // enough for the air to cross a few hundred kilometres (air off a coast, plumes)
@@ -145,8 +169,14 @@ public final class WeatherSim {
         ready = true;
     }
 
+    /** Days between two days of the year, the short way round. */
+    private static double seasonGap(double a, double b) {
+        double d = Math.abs(a - b) % Season.DAYS_PER_YEAR;
+        return Math.min(d, Season.DAYS_PER_YEAR - d);
+    }
+
     /** Makes the tiles the players need, marks the ring at the edge, and drops the rest. */
-    private List<Tile> place(List<double[]> players, double t, float day) {
+    private List<Tile> place(List<double[]> players, double t, float day, double doy) {
         List<Tile> fresh = new ArrayList<>();
         Map<Long, Boolean> want = new java.util.HashMap<>();
         double reach = RADIUS_M + EDGE_M;
@@ -182,7 +212,7 @@ public final class WeatherSim {
         tiles.values().removeIf(tile -> steps - tile.seen > KEEP_STEPS);
         // the new tiles' weather: their ground first (orography needs the neighbours'), then the air
         for (Tile tile : fresh) {
-            for (int k = 0; k < TS * TS; k++) force(tile, k, t, day);
+            for (int k = 0; k < TS * TS; k++) force(tile, k, t, day, doy);
             tile.state = equilibrium(tile);
         }
         return fresh;
@@ -200,6 +230,8 @@ public final class WeatherSim {
     private void readGround(Tile tile, int k) {
         double x = (tile.ti * TS + (k % TS) + 0.5) * CELL_M, z = (tile.tj * TS + (k / TS) + 0.5) * CELL_M;
         float e = ground.elevation(x, z), tc = ground.temperature(x, z), pr = ground.precipitation(x, z);
+        tile.tstd[k] = ground.temperatureStd(x, z);   // NaN stays NaN: Seasons has its fallbacks
+        tile.pcv[k] = ground.precipitationCv(x, z);
         tile.known[k] = !Float.isNaN(e);
         if (!tile.known[k]) {
             // unknown ground: middling land, a middling climate
@@ -224,7 +256,7 @@ public final class WeatherSim {
     }
 
     /** Refreshes the large-scale weather of an eighth of the cells (each every eight steps). */
-    private void refreshForcing(double t, float day) {
+    private void refreshForcing(double t, float day, double doy) {
         int phase = (int) (steps & 7);
         boolean reground = steps % 24 == 0;
         for (Tile tile : tiles.values()) {
@@ -235,13 +267,13 @@ public final class WeatherSim {
                 tile.unknown = n;
             }
             for (int k = 0; k < TS * TS; k++) {
-                if ((((k % TS) + 3 * (k / TS)) & 7) == phase) force(tile, k, t, day);
+                if ((((k % TS) + 3 * (k / TS)) & 7) == phase) force(tile, k, t, day, doy);
             }
         }
     }
 
     /** The large-scale weather over one cell, with the ground's slope and upwind ridge from the grid. */
-    private void force(Tile tile, int k, double t, float day) {
+    private void force(Tile tile, int k, double t, float day, double doy) {
         int gi = tile.ti * TS + (k % TS), gj = tile.tj * TS + (k / TS);
         double x = (gi + 0.5) * CELL_M, z = (gj + 0.5) * CELL_M;
         float[][] f = tile.force;
@@ -262,7 +294,8 @@ public final class WeatherSim {
         for (double d : new double[]{6000, 12000, 21000, 33000}) {
             ridge = Math.max(ridge, elevationAt(x - ux * d, z - uz * d, h));
         }
-        WeatherModel.Forcing fc = model.forcing(x, z, t, tile.precip[k], tile.tclim[k], h, lift, ridge, day);
+        WeatherModel.Forcing fc = model.forcing(x, z, t, tile.precip[k], tile.tclim[k], h, lift, ridge, day,
+                tile.tstd[k], tile.pcv[k], doy);
         WeatherModel.Sample s = fc.sample();
         f[F_TEQ][k] = tile.tclim[k] + s.tempAnomaly();
         f[F_HUM][k] = s.humidity();
@@ -286,6 +319,8 @@ public final class WeatherSim {
         f[F_FORM][k] = s.form();
         f[F_LIFT][k] = lift;
         f[F_RIDGE][k] = ridge;
+        f[F_SEAS][k] = fc.season();
+        f[F_SSEA][k] = fc.seaSeason();
     }
 
     /** Ground elevation (m) at world metres from the tiles held, else {@code fallback}. */
@@ -414,10 +449,13 @@ public final class WeatherSim {
         return v < 0f ? 0f : (v > 1f ? 1f : v);
     }
 
-    /** Temperature of the surface under the air: the land's (the sun's heating in it) or the sea's. */
+    /**
+     * Temperature of the surface under the air: the land's (the sun's heating in it) or the sea's. The sea follows
+     * its own season (smaller and later, {@link Seasons#seaOffset}) and 30% of the spells.
+     */
     private static float surfaceTemp(Tile tile, float[][] f, int k) {
         float land = tile.land[k];
-        float sea = tile.tclim[k] + 0.3f * (f[F_ANOM][k] - f[F_DIUR][k]);
+        float sea = tile.tclim[k] + f[F_SSEA][k] + 0.3f * (f[F_ANOM][k] - f[F_DIUR][k] - f[F_SEAS][k]);
         return land * f[F_TEQ][k] + (1f - land) * sea;
     }
 

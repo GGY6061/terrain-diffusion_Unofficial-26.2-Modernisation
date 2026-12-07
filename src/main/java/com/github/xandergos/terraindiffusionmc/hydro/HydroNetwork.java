@@ -258,9 +258,10 @@ public final class HydroNetwork {
     }
 
     /**
-     * Elevation (m), mean temperature (degC) and annual precipitation (mm) of a cell, read only
-     * from regions already solved: null when its region has not been solved. Never computes, so
-     * it is safe to call from any thread.
+     * Elevation (m), mean temperature (degC), annual precipitation (mm), temperature seasonality
+     * (WorldClim BIO4: SD of the monthly means x100) and precipitation seasonality (BIO15: CV of the
+     * monthly totals, %) of a cell, read only from regions already solved: null when its region has
+     * not been solved. Never computes, so it is safe to call from any thread.
      */
     public float[] peekClimate(int ci, int cj) {
         long key = ((long) Math.floorDiv(ci, R) << 32) ^ (Math.floorDiv(cj, R) & 0xffffffffL);
@@ -270,7 +271,7 @@ public final class HydroNetwork {
         }
         if (r == null) return null;
         int k = r.index(ci, cj);
-        return new float[]{r.elev[k], r.temp[k], r.precip[k]};
+        return new float[]{r.elev[k], r.temp[k], r.precip[k], r.tStd[k], r.pCv[k]};
     }
 
     /** Key of the region holding coarse cell (ci, cj), as {@link #peekClimate} looks it up. */
@@ -573,6 +574,8 @@ public final class HydroNetwork {
         final int ci0, cj0;
         final byte[] dir;
         final float[] q, level, p5, elev, temp, precip;
+        /** Seasonality of the climate (BIO4, BIO15), for the weather only: the drainage does not read them. */
+        final float[] tStd, pCv;
         final byte[] flags;
 
         int index(int ci, int cj) {
@@ -595,6 +598,8 @@ public final class HydroNetwork {
             elev = new float[n];
             temp = new float[n];
             precip = new float[n];
+            tStd = new float[n];
+            pCv = new float[n];
             flags = new byte[n];
             for (int i = 0; i < n; i++) {
                 float w = t.data[6 * n + i];
@@ -604,6 +609,8 @@ public final class HydroNetwork {
                 p5[i] = Math.min(elev[i], Math.signum(p) * p * p);
                 temp[i] = w > 1e-6f ? t.data[2 * n + i] / w : 0f;
                 precip[i] = w > 1e-6f ? Math.max(0f, t.data[4 * n + i] / w) : 0f;
+                tStd[i] = w > 1e-6f ? Math.max(0f, t.data[3 * n + i] / w) : Float.NaN;
+                pCv[i] = w > 1e-6f ? Math.max(0f, Math.min(300f, t.data[5 * n + i] / w)) : Float.NaN;
             }
             solve(n);
         }

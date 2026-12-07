@@ -142,9 +142,14 @@ public class TerrainDiffusionMc implements ModInitializer {
         double eyeY = src.getEntity() != null ? src.getEntity().getEyeY() : src.getPosition().y;
         var l = WeatherService.local(src.getLevel(), src.getPosition().x, eyeY, src.getPosition().z);
         var s = l.weather();
-        String msg = String.format("%.1f °C (%+.1f against the usual), humidity %d%%, rain %d%%, thunder %d%%, cloud %d%%; "
+        double mpb = WeatherService.metresPerBlock();
+        float season = WeatherService.seasonOffset(src.getPosition().x * mpb, src.getPosition().z * mpb);
+        String date = com.github.xandergos.terraindiffusionmc.weather.Season.format(
+                com.github.xandergos.terraindiffusionmc.weather.Season.dayIndex(src.getLevel().getOverworldClockTime()));
+        String msg = String.format("%s: %.1f °C (%+.1f against the annual mean, of which season %+.1f), humidity %d%%, "
+                        + "rain %d%%, thunder %d%%, cloud %d%%; "
                         + "wind here %.1f m/s from the %s, gustiness %.2f%s; regional wind %.1f m/s from the %s",
-                l.temperature(), s.tempAnomaly(), Math.round(l.humidity() * 100), Math.round(s.rain() * 100),
+                date, l.temperature(), s.tempAnomaly(), season, Math.round(l.humidity() * 100), Math.round(s.rain() * 100),
                 Math.round(s.thunder() * 100), Math.round(s.cloud() * 100),
                 Math.hypot(l.wind().u(), l.wind().v()), compassFrom(l.wind().u(), l.wind().v()), l.wind().gustiness(),
                 l.wind().enclosed() ? " (enclosed)" : l.wind().roofed() ? " (under cover)" : "",

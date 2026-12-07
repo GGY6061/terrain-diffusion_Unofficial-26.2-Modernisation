@@ -12,6 +12,7 @@ This page explains what the weather does and how the numbers you see are worked 
 - [The weather simulation (300 km around you)](#the-weather-simulation-300-km-around-you)
 - [Rain, snow and thunder](#rain-snow-and-thunder)
 - [Clouds](#clouds)
+- [Seasons](#seasons)
 - [Temperature where you stand](#temperature-where-you-stand)
 - [Humidity](#humidity)
 - [Wind where you stand](#wind-where-you-stand)
@@ -55,10 +56,12 @@ The weather is built in layers, from the largest scale to the block you stand on
 
 ## Climate: the starting point
 
-The diffusion model produces four climate variables for every place along with the elevation. The weather uses three of them, read from the drainage network's coarse cells:
+The diffusion model produces four climate variables for every place along with the elevation. The weather uses all of them, read from the drainage network's coarse cells:
 
 - **mean annual temperature** (°C) at the mean ground of the cell;
 - **mean annual precipitation** (mm);
+- **temperature seasonality** (WorldClim BIO4: the standard deviation of the 12 monthly mean temperatures × 100), for the [seasons](#seasons);
+- **precipitation seasonality** (WorldClim BIO15: the coefficient of variation of the 12 monthly totals, %), for the rain seasons;
 - **mean ground elevation** (m) of the cell (the sea surface counts as 0 for the climate; the simulation also knows the sea floor, so it can tell sea from land).
 
 Values are blended smoothly between cell centres. Where the climate is not known yet (terrain not generated), the weather uses 10 °C and 700 mm.
@@ -142,7 +145,9 @@ On the client the rain you see rises from 0 at the 0.15 threshold to full streng
 
 **Thunderstorms** form in heavy rain (rain level above 0.4) inside a storm cell, where it is warm (from about 10 °C, fully at 22 °C) and wet (more with more annual precipitation), and more readily up slopes. Rain bands and storms also blow harder: they add 3 m/s (rain) and 4 m/s (thunder) to the wind in its own direction.
 
-**Rain or snow** is decided by vanilla's rule for the biome: snow when the biome's temperature is below 0.15. For the mod's biomes the temperature is shifted by today's weather (see [Temperature where you stand](#temperature-where-you-stand)), so **the snow line moves** up in warm spells and down in cold spells and at night. Vanilla's cooling with altitude is switched off for the mod's biomes, because the model's climate already includes altitude.
+**Rain or snow** is decided by vanilla's rule for the biome: snow when the biome's temperature is below 0.15. For the mod's biomes the biome temperature is the **real air temperature** with the season: `0.15 + 0.045 × (T − 1 °C)`, so snow falls and water freezes at about **1 °C and below**. On the server `T` is worked out at each block (the climate carried to the block's height by the lapse rate, plus today's weather); on your client it is the temperature the weather display shows, for whether you see rain or snow. Permanent ice (biomes whose own temperature is 0 or below: ice sheets, glaciers, polar deserts) keeps its own temperature, shifted by today's weather. Vanilla's cooling with altitude is switched off for the mod's biomes, because the model's climate already includes altitude.
+
+**Thaw.** Vanilla melts snow and ice only by block light, so snow from a cold winter would stay all year. Where the air at the ground is at least 3 °C, each column vanilla picks for snowfall (the same columns at the same rate) loses one snow layer, or its ice turns back to water. Only plain snow layers and plain ice in the mod's biomes that are not permanent ice; snow blocks, packed ice and blue ice are left alone.
 
 **Rivers** run faster after rain upstream: the current is increased by up to 60 % by the rain of the last ten minutes at that place.
 
@@ -163,6 +168,23 @@ The systems' cloud cover goes from clear to overcast over a wide fringe (tens of
 
 **Vanilla clouds drift with the regional wind** at your position (not the sheltered local wind), instead of always westward: 10 m/s of wind moves them about one block per second.
 
+## Seasons
+
+The weather follows the 365-day calendar (`Seasons`). **The world has one hemisphere**: everywhere January is midwinter and July midsummer, as the calendar says. Nothing uses a latitude; how strong the seasons are comes from each place's climate.
+
+| Part | How |
+|---|---|
+| Temperature cycle | The day's mean temperature runs `A × −cos(2π (day − coldest day) / 365)` around the annual mean. The half-range `A = 1.43 × BIO4 / 100` (for a sine-shaped year): about 13 K in a continental interior, 9 K around the Mediterranean, 7 K on an oceanic coast, under 1 K in the tropics. The coldest day is 27 days after the winter solstice inland, up to 37 days in maritime and tropical climates. |
+| Sea surface | The sea's own amplitude × 0.85, 15 days later than the land; air off the sea damps coasts a little. |
+| Rain season | The share of the time it rains is multiplied by a seasonal factor whose yearly mean is 1, so the year's total stays the climate's. Its strength comes from BIO15, its timing from the climate: winter rain (peak mid-December) where it is warm-temperate, sub-humid and not too continental (Mediterranean); summer rain (20 July) where it is warm with strongly seasonal rain (monsoon, savanna); summer showers (5 July) where the year is continental; late autumn (10 November) elsewhere (oceanic, rainforest). Mixed climates blend smoothly. |
+| Dry and wet seasons | Humidity and thunderstorms follow the season's rain; a dry season gives the day-night swing of a drier climate. |
+| Sun | An effective latitude (from the sea-level temperature and `A`, 0 to 70°) makes the day-night swing up to 30 % larger in summer and smaller in winter, and places the sun for the atmosphere data. Vanilla's day length (20 minutes, sunrise 06:00, sunset 18:00) is unchanged. |
+| Underground | Caves keep nearly the annual mean: 10 % of the season reaches them. |
+
+Examples from the model (mean daily maximum, January / July): Mediterranean lowland inland about 13 / 36 °C; humid continental about −3 / 23 °C; subarctic about −32 / 28 °C; oceanic about 8 / 24 °C; hot desert about 23 / 45 °C; rainforest 28 / 30 °C all year. A monsoon climate gets about 90 % of its rain from June to September.
+
+`weather.seasons.scale` in `config/terrain-diffusion-mc.properties` scales the temperature cycle (1 = the climate's own, 0 = none, up to 2). `/time set` moves the season with the calendar; the simulation takes the new season at once after a jump of more than two days.
+
 ## Temperature where you stand
 
 The temperature on the weather display and in `/td-weather` is worked out by `WeatherService.local` at your **eye position**:
@@ -177,17 +199,18 @@ The temperature on the weather display and in `/td-weather` is worked out by `We
 
    | Part | Size |
    |---|---|
+   | Season | the day's mean against the annual mean, see [Seasons](#seasons) |
    | Warm and cold spells | up to about 6 °C either way, over hundreds of kilometres and hours of play |
    | Rain-cooled air | -2.5 °C at full rain |
-   | Day-night swing | `(2 + 5 × aridity) × day phase × (1 - 0.7 × cloud)` |
+   | Day-night swing | `(3.5 + 5 × aridity) × sun × day phase × (1 - 0.7 × cloud)`, sun 0.7 to 1.3 by season |
 
    Aridity goes from 0 (1200 mm a year or more) to 1 (200 mm or less), so the swing is about 2 °C either way in wet climates and up to 7 °C in deserts, damped by up to 70 % under full cloud. Once the simulation runs, the anomaly is the difference between the simulated air temperature and the climate, so it also includes air masses carried by the wind (cold air off the land, warm air off the sea).
 
-3. **Underground.** If you are enclosed (a roof over you and no sky light at your eye) and the surface is more than 4 blocks above your eye, the air keeps the mean temperature of the surface above you: the day-night swing is left out and the rest of the anomaly (warm and cold spells, rain cooling) counts only 30 %.
+3. **Underground.** If you are enclosed (a roof over you and no sky light at your eye) and the surface is more than 4 blocks above your eye, the air keeps the mean temperature of the surface above you: the day-night swing is left out, the season counts only 10 % and the rest of the anomaly (warm and cold spells, rain cooling) 30 %.
 
 The **day phase** is +1 at 14:00 (the warmest hour) and -1 at 02:00 (the coldest).
 
-The same anomaly shifts the **Minecraft temperature** of the mod's biomes by 0.045 per °C (0.15 is the snow line). On the server this applies at every block for snow cover and ice; on your client it is one value around you, for whether you see rain or snow.
+The **Minecraft temperature** of the mod's biomes follows the air temperature, 0.045 per °C, with 0.15 (the snow line) at 1 °C; see [Rain, snow and thunder](#rain-snow-and-thunder).
 
 ## Humidity
 
@@ -302,11 +325,11 @@ When it runs out, the regional weather returns.
 **`/td-weather`** reports the weather where it is run, in one line of this form:
 
 ```
-<T> °C (<±anomaly> against the usual), humidity <h>%, rain <r>%, thunder <t>%, cloud <c>%;
+<date>: <T> °C (<±anomaly> against the annual mean, of which season <±season>), humidity <h>%, rain <r>%, thunder <t>%, cloud <c>%;
 wind here <v> m/s from the <direction>, gustiness <g>[ (under cover)|(enclosed)]; regional wind <v> m/s from the <direction>
 ```
 
-It gives the temperature and its departure from the usual, humidity, rain, thunder and cloud levels, the local wind (speed, the direction it comes from, gustiness, "(under cover)" or "(enclosed)"), and the regional wind. It only works in a Terrain Diffusion overworld with `weather.regional=true`.
+It gives the date, the temperature and its departure from the annual mean (and how much of that is the season), humidity, rain, thunder and cloud levels, the local wind (speed, the direction it comes from, gustiness, "(under cover)" or "(enclosed)"), and the regional wind. It only works in a Terrain Diffusion overworld with `weather.regional=true`.
 
 ## What the weather changes in the game
 
@@ -314,8 +337,8 @@ It gives the temperature and its departure from the usual, humidity, rain, thund
 |---|---|
 | Sky darkening, rain and snow you see | Follow the weather where you stand |
 | Thunder darkening | Follows the thunder level where you stand |
-| Snow layers | Settle only where it snows at that place (biome temperature shifted by today's weather) |
-| Water freezing | Follows the biome's temperature shifted by today's weather |
+| Snow layers | Settle only where it snows at that place (air at about 1 °C or below); melt a layer at a time above about 3 °C |
+| Water freezing | At about 1 °C or below; the ice melts again above about 3 °C |
 | Lightning strikes | Only in chunks under a thunderstorm |
 | The game's "is it raining here" check | Asked of the weather at that block |
 | Vanilla clouds | Drift with the local wind |
@@ -326,7 +349,7 @@ It gives the temperature and its departure from the usual, humidity, rain, thund
 
 These are **not** on this branch:
 
-- **Seasons do not drive the weather.** The calendar counts a 365-day year, but temperature and rain do not follow the seasons.
+- **Seasons are a first version.** Hot deserts get their little rain in summer (Sahel-like) rather than in spring; the wettest monsoon climates rain about 40 % less in total than without seasons (the rain is concentrated in four months); Mediterranean coasts can run about 2 K warmer than real ones in July; leaf colours do not change.
 - **No felt temperature, wind chill or temperature effects on players.** The display shows the air temperature.
 - **No wind hazards.** The wind does not push, slow or blind players or mobs (only river water carries things).
 - **Rain does not put out fires locally.** Fire still asks vanilla's world-wide rain flag, which under regional weather is only set by `/weather rain` or `/weather thunder`.
@@ -347,10 +370,12 @@ Known quirk: wind on exposed summits and in canyons can read unrealistically hig
 | Thunderstorm above thunder level | 0.3 |
 | Lapse rate | -6.5 + 0.0015 × precipitation °C/km, between -9.8 and -4.0 |
 | Warmest / coldest hour | 14:00 / 02:00 |
-| Day-night swing | 2 °C (wet) to 7 °C (dry) either way, up to 70 % less under cloud |
+| Day-night swing | 3.5 °C (wet) to 8.5 °C (dry) either way, ±up to 30 % by season, up to 70 % less under cloud |
 | Warm and cold spells | up to about 6 °C either way |
 | Rain cooling | -2.5 °C at full rain |
-| Minecraft temperature shift | 0.045 per °C |
+| Minecraft temperature (mod biomes) | 0.15 + 0.045 × (T − 1 °C): snow and ice at 1 °C and below |
+| Thaw | snow layers and ice melt above 3 °C |
+| Seasons | one hemisphere, coldest day ~18-28 Jan, warmest ~mid/late July; amplitude from BIO4 |
 | Steering wind changes every | 1800 game seconds (1.5 game days) |
 | Local wind scan | 16 directions, 2 to 192 blocks |
 | Local wind cap | 45 m/s |

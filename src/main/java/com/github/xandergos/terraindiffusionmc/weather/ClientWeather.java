@@ -328,6 +328,15 @@ public final class ClientWeather {
         return active() ? shift : 0f;
     }
 
+    /**
+     * Minecraft biome temperature of the mod's biomes around the player while the server reports regional weather:
+     * the air temperature where the player stands ({@link WeatherService#mcOfCelsius}), so the rain or snow drawn
+     * matches the weather display; NaN otherwise (keep vanilla's).
+     */
+    public static float mcTemperature() {
+        return active() ? WeatherService.mcOfCelsius(temperature) : Float.NaN;
+    }
+
     public static float windU() {
         return windU;
     }

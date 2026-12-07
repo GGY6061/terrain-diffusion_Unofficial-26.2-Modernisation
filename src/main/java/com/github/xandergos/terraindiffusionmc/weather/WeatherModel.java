@@ -16,9 +16,12 @@ import java.util.Random;
  *   climate: the share of the time it rains follows the annual precipitation of the place.</li>
  *   <li><b>Orography.</b> Air forced up a slope rains more, and the lee of a high range lies in
  *   a rain shadow, depending on today's wind, not only on the climate average.</li>
- *   <li><b>Temperature.</b> Warm and cold spells (a few degrees either way), cooling under rain,
- *   and a day-night swing, wide in dry climates and damped by cloud, shift the snow line up and
- *   down.</li>
+ *   <li><b>Temperature.</b> The seasons ({@link Seasons}: the climate's own yearly cycle), warm
+ *   and cold spells (a few degrees either way), cooling under rain, and a day-night swing, wide in
+ *   dry climates and in summer, damped by cloud, shift the snow line up and down.</li>
+ *   <li><b>Seasonal rain.</b> The share of the time it rains follows the climate's rain season:
+ *   dry summers and wet winters around the Mediterranean, a summer monsoon in the seasonal tropics,
+ *   summer showers inland; the year's total stays the climate's.</li>
  *   <li><b>Humidity.</b> Moist air near the rain bands and in wet climates, dry air in the fair
  *   weather between them and in deserts.</li>
  *   <li><b>Thunder.</b> Convective cells in heavy rain, where it is warm and wet.</li>
@@ -74,8 +77,12 @@ public final class WeatherModel {
      * @param heating  how strongly the sun heats the ground now, 0..1
      * @param advU     how fast the air carries the weather, world metres per game second (x)
      * @param advV     the same towards +z
+     * @param season   the season's part of {@code sample.tempAnomaly}: the day's mean against the annual mean on
+     *                 land (degC, {@link Seasons#tempOffset})
+     * @param seaSeason the same for the sea surface ({@link Seasons#seaOffset})
      */
-    public record Forcing(Sample sample, float synoptic, float fairCu, float heating, float advU, float advV) {
+    public record Forcing(Sample sample, float synoptic, float fairCu, float heating, float advU, float advV,
+                          float season, float seaSeason) {
     }
 
     /** What the weather knows of a place: its climate and the lie of the land. NaN where unknown. */
@@ -88,6 +95,16 @@ public final class WeatherModel {
 
         /** Ground elevation (m), on a scale of kilometres. */
         float elevation(double x, double z);
+
+        /** Temperature seasonality: WorldClim BIO4, the SD of the 12 monthly means x100 ({@link Seasons}). */
+        default float temperatureStd(double x, double z) {
+            return Float.NaN;
+        }
+
+        /** Precipitation seasonality: WorldClim BIO15, the CV (%) of the 12 monthly totals ({@link Seasons}). */
+        default float precipitationCv(double x, double z) {
+            return Float.NaN;
+        }
     }
 
     static final float SYNOPTIC_M = 500_000f, MESO_M = 90_000f, CELL_M = 9_000f, WARM_M = 900_000f;
@@ -219,8 +236,9 @@ public final class WeatherModel {
      *
      * @param day phase of the day-night swing: 1 at the warmest hour (early afternoon), -1 at the
      *            coldest (before dawn)
+     * @param doy day of the year from the overworld clock ({@link Season#doyContinuous}); NaN for no seasons
      */
-    public Sample sample(double x, double z, double t, Climate climate, float day) {
+    public Sample sample(double x, double z, double t, Climate climate, float day, double doy) {
         double[] u = steering(t);
         double us = Math.hypot(u[0], u[1]);
         double ux = u[0] / Math.max(1e-6, us), uz = u[1] / Math.max(1e-6, us);
@@ -237,17 +255,19 @@ public final class WeatherModel {
             float up2 = climate.elevation(x - ux * 35000, z - uz * 35000);
             ridge = Math.max(Float.isNaN(up1) ? h : up1, Float.isNaN(up2) ? h : up2);
         }
-        return forcing(x, z, t, precip, temp, h, lift, ridge, day).sample();
+        return forcing(x, z, t, precip, temp, h, lift, ridge, day, climate.temperatureStd(x, z),
+                climate.precipitationCv(x, z), doy).sample();
     }
 
     /**
      * The large-scale weather at world metres (x, z) at game second t, from what is known of the
      * place: its climate (NaN where unknown), its ground elevation h (m, NaN where unknown), the
      * slope of the ground along the steering wind (lift, metres per metre, uphill positive) and
-     * the highest ground upwind (ridge, m).
+     * the highest ground upwind (ridge, m), with the climate's seasonality (BIO4 tStd and BIO15 pCv, NaN where
+     * unknown) on day of the year doy (NaN: no seasons).
      */
     public Forcing forcing(double x, double z, double t, float precip, float temp, float h, float lift, float ridge,
-                           float day) {
+                           float day, float tStd, float pCv, double doy) {
         double[] d = displacement(t);
         double[] u = steering(t);
         double us = Math.hypot(u[0], u[1]);
@@ -257,10 +277,23 @@ public final class WeatherModel {
         if (Float.isNaN(lift)) lift = 0f;
         float shadow = Float.isNaN(h) || Float.isNaN(ridge) ? 0f : Math.max(0f, Math.min(0.7f, (ridge - h - 300f) / 1500f));
 
+        // the season (Seasons): the day's mean against the year's, the share of the year's rain that falls now
+        // (sP, mean 1 over the year) and the sun's strength
+        float season = 0f, seaSeason = 0f, sP = 1f, sun = 1f;
+        if (!Double.isNaN(doy)) {
+            float ac = Seasons.climateAmplitude(tStd), t0 = Seasons.t0(temp, h);
+            season = Seasons.tempOffset(doy, tStd);
+            seaSeason = Seasons.seaOffset(doy, tStd);
+            sP = Seasons.precipFactor(doy, Seasons.regime(t0, ac, precip, temp, pCv));
+            sun = Seasons.sunFactor(doy, Seasons.phiEff(t0, ac));
+        }
+        float pEff = precip * sP;   // this season's rain, as an annual rate
+
         // the share of the time it rains here: the climate, then today's wind over the ground
         float frac = Math.max(0.02f, Math.min(0.45f, 0.02f + 0.16f * precip / 800f));
         frac *= Math.max(0.5f, Math.min(2f, 1f + 40f * lift)) * (1f - shadow);
-        frac = Math.max(0.005f, Math.min(0.7f, frac));
+        // the season moves it within the year; a monsoon's wet season may rain most of the time
+        frac = Math.max(0.005f, Math.min(sP > 1f ? 0.85f : 0.7f, frac * sP));
 
         // the moisture field, carried along by the steering wind
         double ax = x - d[0], az = z - d[1];
@@ -277,22 +310,23 @@ public final class WeatherModel {
         float synoptic = cloud;
 
         // warm and cold spells, rain-cooled air, and the day-night swing: wide where the air is dry
-        // (deserts: about 8.5 degC either way under a clear sky, rainforest 3.5), damped by cloud
+        // (deserts: about 8.5 degC either way under a clear sky, rainforest 3.5), damped by cloud, wider under
+        // the long days of summer; a dry season dries the air like a desert's, a wet one keeps the climate's
         float spell = 6f * warm.GetNoise((float) (ax / WARM_M), (float) (az / WARM_M), (float) (t / WARM_S));
-        float aridity = clamp01((1200f - precip) / 1000f);
-        float diurnal = (3.5f + 5f * aridity) * day * (1f - 0.7f * cloud);
-        float anomaly = spell - RAIN_COOLING * rain + diurnal;
+        float aridity = clamp01((1200f - Math.min(precip, pEff)) / 1000f);
+        float diurnal = (3.5f + 5f * aridity) * sun * day * (1f - 0.7f * cloud);
+        float anomaly = spell + season - RAIN_COOLING * rain + diurnal;
 
         // humidity at the day's mean temperature: the climate's own, moister near rain and cloud,
         // drier in the fair weather far from the rain bands
-        float rhBase = Math.max(0.3f, Math.min(0.8f, 0.30f + 0.5f * precip / (precip + 600f)));
+        float rhBase = Math.max(0.3f, Math.min(0.8f, 0.30f + 0.5f * pEff / (pEff + 600f)));
         float dryAir = clamp01((m - threshold(Math.min(0.95f, 3f * frac + 0.2f))) / 0.3f);
         float humidity = rhBase + (0.95f - rhBase) * Math.max(rain, 0.7f * cloud) - 0.3f * rhBase * dryAir;
         humidity = Math.max(0.12f, Math.min(0.97f, humidity));
 
         // thunderstorms: convective cells in heavy rain where it is warm and wet
         float c = cell.GetNoise((float) (ax / CELL_M), (float) (az / CELL_M), (float) (t / CELL_S));
-        float unstable = clamp01((temp + anomaly - 10f) / 12f) * Math.max(0.3f, Math.min(1f, precip / 1200f))
+        float unstable = clamp01((temp + anomaly - 10f) / 12f) * Math.max(0.3f, Math.min(1f, pEff / 1200f))
                 * (1f + Math.max(0f, 20f * lift));
         float thunder = clamp01((rain - 0.4f) / 0.3f) * clamp01(c / 0.35f) * Math.min(1f, unstable);
 
@@ -348,7 +382,7 @@ public final class WeatherModel {
         // the air carries the weather at the steering speed, turning with the local wind
         double carry = us / speed;
         return new Forcing(new Sample(rain, thunder, cloud, anomaly, diurnal, humidity, wu, wv, form, mid, high, lens,
-                0f, 0f, 0f), synoptic, fairCu, heating, (float) (wu * carry), (float) (wv * carry));
+                0f, 0f, 0f), synoptic, fairCu, heating, (float) (wu * carry), (float) (wv * carry), season, seaSeason);
     }
 
     private static float clamp01(float v) {

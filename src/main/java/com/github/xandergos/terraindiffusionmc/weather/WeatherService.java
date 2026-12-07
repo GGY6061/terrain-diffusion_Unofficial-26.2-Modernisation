@@ -62,6 +62,14 @@ public final class WeatherService {
     private record Cached(long tick, WeatherModel.Sample s) {
     }
 
+    /**
+     * Day of the year (0 = 1 Jan, continuous) from the overworld clock, set on the server thread every tick: the
+     * season every weather query of this tick uses ({@link Seasons}). NaN before the first tick (no seasons).
+     */
+    private static volatile double seasonDoy = Double.NaN;
+    /** The climate under each 64-block cell for {@link #temperatureAt}: {temperature, elevation, lapse}. Static. */
+    private static final ConcurrentHashMap<Long, float[]> CLIMATE_CACHE = new ConcurrentHashMap<>();
+
     private WeatherService() {
     }
 
@@ -73,6 +81,8 @@ public final class WeatherService {
         }
         model = new WeatherModel(seed);
         sim = new WeatherSim(model, GROUND);
+        Seasons.setScale(TerrainDiffusionConfig.readDouble("weather.seasons.scale", 1.0));
+        CLIMATE_CACHE.clear();
         serverThread = Thread.currentThread();
         overrideKind = 0;
         CACHE.clear();
@@ -86,8 +96,10 @@ public final class WeatherService {
         sim = null;
         serverThread = null;
         overrideKind = 0;
+        seasonDoy = Double.NaN;
         CACHE.clear();
         RECENT.clear();
+        CLIMATE_CACHE.clear();
     }
 
     /** Whether this level's weather is regional (the server's Terrain Diffusion overworld). */
@@ -148,7 +160,8 @@ public final class WeatherService {
         double mpb = RES / WorldScaleManager.getCurrentScale();   // world metres per block
         WeatherSim s = sim;
         WeatherModel.Sample carried = s == null ? null : s.sample(bx * mpb, bz * mpb);
-        return carried != null ? carried : m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, dayPhase(level));
+        return carried != null ? carried : m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, dayPhase(level),
+                seasonDoy(level));
     }
 
     // ------------------------------------------------------------------
@@ -177,7 +190,8 @@ public final class WeatherService {
         double mpb = metresPerBlock();
         WeatherSim s = sim;
         WeatherModel.Sample carried = s == null ? null : s.sample(bx * mpb, bz * mpb);
-        return applyOverride(carried != null ? carried : m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, day), tick);
+        return applyOverride(carried != null ? carried : m.sample(bx * mpb, bz * mpb, tick / 20.0, CLIMATE, day,
+                seasonDoy), tick);
     }
 
     /** Air temperature (degC) at the mean ground of block (x, z) for a weather sample there. */
@@ -194,6 +208,25 @@ public final class WeatherService {
         double[] u = m.steering(tick / 20.0);
         double k = 1.0 / (metresPerBlock() * 20.0);
         return new float[]{(float) (u[0] * k), (float) (u[1] * k)};
+    }
+
+    /** Day of the year (0 = 1 Jan, continuous) the weather uses now; NaN while regional weather has not ticked. */
+    public static double seasonDoy() {
+        return seasonDoy;
+    }
+
+    /** The day of the year of the overworld's clock (the server's value once it ticks, else the level's own). */
+    private static double seasonDoy(Level level) {
+        double d = seasonDoy;
+        return Double.isNaN(d) ? Season.doyContinuous(level.getOverworldClockTime()) : d;
+    }
+
+    /**
+     * The season's part of the temperature at world metres (x, z) today: the day's mean against the annual mean
+     * (degC, {@link Seasons#tempOffset}); 0 before the first tick.
+     */
+    public static float seasonOffset(double xM, double zM) {
+        return Seasons.tempOffset(seasonDoy, CLIMATE.temperatureStd(xM, zM));
     }
 
     /** Phase of the day-night swing: 1 at 14:00 (the warmest hour), -1 at 02:00. */
@@ -233,8 +266,9 @@ public final class WeatherService {
     }
 
     /**
-     * Shift of the Minecraft temperature at a block from today's weather (warm and cold spells
-     * move the snow line), for the server thread only; zero elsewhere (world generation).
+     * Shift of the Minecraft temperature at a block from today's weather and season (warm and cold
+     * spells and the seasons move the snow line), for the server thread only; zero elsewhere (world
+     * generation). The mod's biomes use {@link #weatherMcTemperature} instead; this stays for the others.
      */
     public static float temperatureShift(BlockPos pos) {
         MinecraftServer s = SERVER;
@@ -242,6 +276,60 @@ public final class WeatherService {
         ServerLevel level = s.overworld();
         if (level == null) return 0f;
         return at(level, pos.getX() + 0.5, pos.getZ() + 0.5).tempAnomaly() * MC_PER_DEGREE;
+    }
+
+    /**
+     * Air temperature (degC) at a block now, for the server thread only (NaN elsewhere): the climate of the place
+     * carried to the block's altitude by the lapse rate, plus today's weather (spells, season, rain, the day-night
+     * swing). The same arithmetic as {@link #local} without the cooling of a passing shower; the climate is taken at
+     * the 64-block cell and cached (it never changes), the weather from the cached sample.
+     */
+    public static float temperatureAt(BlockPos pos) {
+        MinecraftServer srv = SERVER;
+        if (!onServerThread() || srv == null) return Float.NaN;
+        ServerLevel level = srv.overworld();
+        if (level == null) return Float.NaN;
+        double mpb = metresPerBlock();
+        int cx = Math.floorDiv(pos.getX(), CACHE_BLOCKS), cz = Math.floorDiv(pos.getZ(), CACHE_BLOCKS);
+        long key = (((long) cx) << 32) ^ (cz & 0xffffffffL);
+        float[] c = CLIMATE_CACHE.get(key);
+        if (c == null) {
+            double xM = (cx + 0.5) * CACHE_BLOCKS * mpb, zM = (cz + 0.5) * CACHE_BLOCKS * mpb;
+            float precip = CLIMATE.precipitation(xM, zM), temp = CLIMATE.temperature(xM, zM);
+            float elev = CLIMATE.elevation(xM, zM);
+            if (Float.isNaN(temp) || Float.isNaN(elev)) return Float.NaN;   // not solved yet: keep vanilla's value
+            if (Float.isNaN(precip)) precip = 700f;
+            float lapse = Math.max(-9.8f, Math.min(-4f, -6.5f + 0.0015f * precip)) / 1000f;
+            c = new float[]{temp, elev, lapse};
+            if (CLIMATE_CACHE.size() > 16384) CLIMATE_CACHE.clear();
+            CLIMATE_CACHE.put(key, c);
+        }
+        float altitude = (float) (Math.max(0, pos.getY() - HeightConverter.seaLevel()) * mpb);
+        return c[0] + c[2] * (altitude - c[1]) + at(level, pos.getX() + 0.5, pos.getZ() + 0.5).tempAnomaly();
+    }
+
+    /** Snow falls and water freezes at and below this air temperature (degC) in the mod's biomes. */
+    public static final float SNOW_LINE_C = 1f;
+    /** Minecraft's snow line (biome temperature 0.15). */
+    public static final float MC_SNOW_LINE = 0.15f;
+
+    /** Minecraft biome temperature of an air temperature: 0.15 (snow, ice) at {@link #SNOW_LINE_C}, 0.045 per degC. */
+    public static float mcOfCelsius(float tempC) {
+        return MC_SNOW_LINE + MC_PER_DEGREE * (tempC - SNOW_LINE_C);
+    }
+
+    /**
+     * Biome#getTemperature of one of the mod's biomes while the weather runs (server thread): the real air temperature
+     * at the block decides snow, rain and ice, so they follow the seasons and agree with the weather display. Permanent
+     * ice (biomes whose own temperature is 0 or below: ice sheets, glaciers, polar deserts) keeps its own temperature
+     * shifted by the weather, as before. {@code vanilla} is the value without the weather; NaN-free.
+     */
+    public static float weatherMcTemperature(Biome biome, BlockPos pos, float vanilla) {
+        if (biome.getBaseTemperature() > 0f) {
+            float t = temperatureAt(pos);
+            if (!Float.isNaN(t)) return mcOfCelsius(t);
+        }
+        return vanilla + temperatureShift(pos);
     }
 
     /** Rain over the last ten minutes at a block (0..1), for how full and fast rivers run. */
@@ -256,7 +344,7 @@ public final class WeatherService {
         double mpb = RES / WorldScaleManager.getCurrentScale();
         float sum = 0f;
         for (int k = 0; k < 4; k++) {
-            sum += m.sample(bx * mpb, bz * mpb, (tick - k * 4000L) / 20.0, CLIMATE, 0f).rain();
+            sum += m.sample(bx * mpb, bz * mpb, (tick - k * 4000L) / 20.0, CLIMATE, 0f, seasonDoy(level)).rain();
         }
         WeatherModel.Sample s = applyOverride(WeatherModel.Sample.CLEAR.with(sum / 4f, 0f, 0f), tick);
         if (RECENT.size() > 1024) RECENT.clear();
@@ -307,7 +395,7 @@ public final class WeatherService {
         float lapse = Math.max(-9.8f, Math.min(-4f, -6.5f + 0.0015f * precip)) / 1000f;
         float base = temp + lapse * (altitude - elev);
         float spell = s.tempAnomaly() - s.diurnal();
-        float mean = base + (underground ? 0.3f * spell : spell);
+        float mean = base + (underground ? undergroundSpell(spell, x * mpb, z * mpb) : spell);
         // falling rain cools dry air more (evaporation towards the wet bulb): a savanna storm takes the
         // afternoon from the low 30s to the low 20s, rain in a wet climate cools a little less
         float now = mean + (underground ? 0f : s.diurnal() - showerCooling(s, x * mpb, z * mpb));
@@ -319,6 +407,15 @@ public final class WeatherService {
         if (!w.roofed() && s.rain() > 0.15f) rh = Math.max(rh, 0.88f + 0.1f * s.rain());
         rh = Math.max(0.05f, Math.min(1f, rh));
         return new Local(s, w, now, rh, eyeAltitude);
+    }
+
+    /**
+     * What reaches the air deep under rock of the surface's departure from the annual mean (spell, the season in it):
+     * 30% of the spells and 10% of the season, so caves stay near the year's mean temperature.
+     */
+    private static float undergroundSpell(float spell, double xM, double zM) {
+        float season = seasonOffset(xM, zM);
+        return 0.3f * (spell - season) + 0.1f * season;
     }
 
     /**
@@ -454,8 +551,9 @@ public final class WeatherService {
 
     /**
      * Biome#getTemperature for mod biomes: 0.15 + 0.045·(Tw − 0.75), cached per (x>>4, z>>4, y>>3), 100 ticks.
-     * B0 legacy body: today's value, the biome's base temperature plus {@link #temperatureShift} for the mod's biomes
-     * (vanilla's frozen-ocean noise of the 5 sea-ice biomes is left out); NaN off the server thread or in an unloaded chunk.
+     * Legacy body: today's value as {@code BiomeMixin} gives it, {@link #weatherMcTemperature} for the mod's biomes
+     * (the air temperature with the season; vanilla's frozen-ocean noise of the 5 sea-ice biomes is left out); NaN off
+     * the server thread or in an unloaded chunk.
      */
     public static float mcTemperature(BlockPos pos) {
         MinecraftServer srv = SERVER;
@@ -463,7 +561,7 @@ public final class WeatherService {
         if (level == null || !srv.isSameThread() || !level.hasChunkAt(pos)) return Float.NaN;
         Biome biome = level.getBiome(pos).value();
         float base = biome.getBaseTemperature();
-        return TDBiomeMembership.contains(biome) ? base + temperatureShift(pos) : base;
+        return TDBiomeMembership.contains(biome) ? weatherMcTemperature(biome, pos, base) : base;
     }
 
     /**
@@ -515,7 +613,7 @@ public final class WeatherService {
         // local()'s climate at the height and the day's mean (the same arithmetic, in the same order)
         float base = legacyClimateTemperature(x, z, altitude, mpb);
         float spell = s.tempAnomaly() - s.diurnal();
-        float mean = base + (underground ? 0.3f * spell : spell);
+        float mean = base + (underground ? undergroundSpell(spell, x * mpb, z * mpb) : spell);
         if (!ringScan) {
             float now = mean + s.diurnal() - showerCooling(s, x * mpb, z * mpb);
             float rh = (float) Math.min(1.0, saturation(dewPoint(mean, s.humidity())) / saturation(now));
@@ -532,7 +630,7 @@ public final class WeatherService {
         o.precipType = legacyPrecipType(level, x, y, z, s.rain(), o.tempC, o.humidity, pHpa);
         long clock = level.getOverworldClockTime();
         double xM = x * mpb, zM = z * mpb;
-        SunState sun = SunModel.at(clock, WeatherRuntime.climate().cell(xM, zM).phiEffDeg(), eyeAltitude);
+        SunState sun = SunModel.at(clock, effectiveLatitude(xM, zM), eyeAltitude);
         double[] irradiance = new double[2];
         SunModel.irradiance(sun, s.cloud(), s.mid(), s.high(), false, irradiance);
         o.sunAltitudeDeg = (float) sun.altitudeDeg();
@@ -562,6 +660,13 @@ public final class WeatherService {
         o.source = isActive() ? 3 : 4;
         o.generation = 0L;
         return AirDetail.of(o);
+    }
+
+    /** Effective latitude (degrees) at world metres for the sun ({@link Seasons#phiEff}): the world has no latitude. */
+    private static float effectiveLatitude(double xM, double zM) {
+        float t = CLIMATE.temperature(xM, zM), e = CLIMATE.elevation(xM, zM);
+        float a = Seasons.climateAmplitude(CLIMATE.temperatureStd(xM, zM));
+        return Seasons.phiEff(Seasons.t0(Float.isNaN(t) ? 10f : t, e), a);
     }
 
     /** local()'s climate temperature (degC) at an altitude (m) over block (x, z): the same lines, in the same order. */
@@ -607,6 +712,7 @@ public final class WeatherService {
         if (!active) return;
         ServerLevel level = server.overworld();
         if (level == null) return;
+        seasonDoy = Season.doyContinuous(level.getOverworldClockTime());
         stepSim(level);
         // the atmosphere runtime (FINAL_ATMOSPHERE §10.2): the B0 clock and the engines' enqueue-only ticks (B0: no-ops)
         Stubs.TIME.set(level.getGameTime() / 20.0, level.getOverworldClockTime());
@@ -637,11 +743,12 @@ public final class WeatherService {
         java.util.List<double[]> players = new java.util.ArrayList<>();
         for (ServerPlayer p : level.players()) players.add(new double[]{p.getX() * mpb, p.getZ() * mpb});
         float day = dayPhase(level);
+        double doy = seasonDoy(level);
         boolean first = !s.ready();
         WeatherGridService.submit(() -> {
             try {
                 long t0 = System.nanoTime();
-                s.step(players, tick / 20.0, day, SIM_EVERY / 20.0);
+                s.step(players, tick / 20.0, day, doy, SIM_EVERY / 20.0);
                 if (first) {
                     LOG.info("Weather simulation started: {} tiles around {} player(s) in {} ms", s.tileCount(),
                             players.size(), (System.nanoTime() - t0) / 1_000_000);
@@ -682,6 +789,16 @@ public final class WeatherService {
         public float elevation(double x, double z) {
             return blend(x, z, 0);
         }
+
+        @Override
+        public float temperatureStd(double x, double z) {
+            return blend(x, z, 4);
+        }
+
+        @Override
+        public float precipitationCv(double x, double z) {
+            return blend(x, z, 5);
+        }
     };
 
     /** The ground as the simulation sees it: the sea floor stays negative, so it knows sea from land. */
@@ -700,11 +817,22 @@ public final class WeatherService {
         public float precipitation(double x, double z) {
             return blend(x, z, 2);
         }
+
+        @Override
+        public float temperatureStd(double x, double z) {
+            return blend(x, z, 4);
+        }
+
+        @Override
+        public float precipitationCv(double x, double z) {
+            return blend(x, z, 5);
+        }
     };
 
     /**
      * Bilinear blend of a climate channel between cell centres; NaN where none is solved.
-     * Channel 0 is the elevation with the sea at its surface, 3 the elevation with the sea floor.
+     * Channel 0 is the elevation with the sea at its surface, 3 the elevation with the sea floor;
+     * 1 temperature, 2 precipitation, 4 temperature seasonality (BIO4), 5 precipitation seasonality (BIO15).
      */
     private static float blend(double x, double z, int channel) {
         double cellM = HydroNetwork.CELL * RES;
@@ -722,7 +850,10 @@ public final class WeatherService {
                     continue;
                 }
                 double w = (da == 0 ? 1 - fa : fa) * (db == 0 ? 1 - fb : fb);
-                float val = c[channel == 3 ? 0 : channel];
+                int idx = channel == 3 ? 0 : channel >= 4 ? channel - 1 : channel;
+                if (idx >= c.length) continue;
+                float val = c[idx];
+                if (Float.isNaN(val)) continue;
                 if (channel == 0) val = Math.max(0f, val);   // the sea surface, not the sea floor
                 sum += w * val;
                 wsum += w;

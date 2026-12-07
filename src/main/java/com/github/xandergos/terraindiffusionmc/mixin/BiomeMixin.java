@@ -23,8 +23,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   the biome's own temperature (including the {@code frozen} modifier).</li>
  *   <li>For every other biome the old behaviour stays: biomes with a base
  *   temperature of at least 0.15 get rain rather than altitude snow.</li>
- *   <li>Regional weather (see {@code WeatherService}) shifts the temperature of the mod's
- *   biomes, so the snow line rises in warm spells and falls in cold ones.</li>
+ *   <li>While regional weather (see {@code WeatherService}) runs, the mod's biomes take their
+ *   temperature from the real air temperature with the season: snow falls and water freezes at
+ *   about 1 degC and below, so winters bring snow where they are cold and the snow line agrees with
+ *   the weather display. Permanent ice (biomes at or below 0) keeps its own temperature, shifted by
+ *   the weather.</li>
  * </ul>
  * Verified against 26.2: {@code private float getHeightAdjustedTemperature(BlockPos, int)},
  * {@code private float getTemperature(BlockPos, int)}
@@ -53,20 +56,26 @@ public abstract class BiomeMixin {
     }
 
     /**
-     * Today's weather moves the snow line of the mod's biomes: warm and cold spells, rain-cooled
-     * air and the day-night swing shift the temperature (on the server for snow cover and ice,
-     * on the client for whether the player sees rain or snow; never during world generation).
-     * Added after the per-position cache, so cached values stay the climate's own.
+     * Today's weather and season set the snow line of the mod's biomes (on the server for snow
+     * cover and ice, from the air temperature at the block; on the client for whether the player
+     * sees rain or snow, from the temperature where the player stands; never during world
+     * generation). Added after the per-position cache, so cached values stay the climate's own.
      */
     @Inject(method = "getTemperature", at = @At("RETURN"), cancellable = true)
     private void terrainDiffusion$weather(BlockPos pos, int seaLevel, CallbackInfoReturnable<Float> cir) {
-        float shift;
-        if (WeatherService.onServerThread()) shift = WeatherService.temperatureShift(pos);
-        else if (ClientWeather.onClientThread()) shift = ClientWeather.temperatureShift();
-        else return;
-        if (shift != 0f && TDBiomeMembership.contains((Biome) (Object) this)) {
-            cir.setReturnValue(cir.getReturnValueF() + shift);
+        boolean server = WeatherService.onServerThread();
+        if (!server && !ClientWeather.onClientThread()) return;
+        Biome self = (Biome) (Object) this;
+        if (!TDBiomeMembership.contains(self)) return;
+        float vanilla = cir.getReturnValueF();
+        float value;
+        if (server) {
+            value = WeatherService.weatherMcTemperature(self, pos, vanilla);
+        } else {
+            float mc = self.getBaseTemperature() > 0f ? ClientWeather.mcTemperature() : Float.NaN;
+            value = Float.isNaN(mc) ? vanilla + ClientWeather.temperatureShift() : mc;
         }
+        if (value != vanilla) cir.setReturnValue(value);
     }
 
     @Inject(method = "getPrecipitationAt", at = @At("HEAD"), cancellable = true)

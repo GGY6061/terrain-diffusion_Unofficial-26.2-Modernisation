@@ -250,8 +250,9 @@ public final class LocalTerrainProvider {
     }
 
     /**
-     * Elevation (m), mean temperature (degC) and annual precipitation (mm) of coarse cell (ci, cj)
-     * where the drainage network has already been solved there, else null. Never computes; safe
+     * Elevation (m), mean temperature (degC), annual precipitation (mm), temperature seasonality
+     * (BIO4) and precipitation seasonality (BIO15, %) of coarse cell (ci, cj) where the drainage
+     * network has already been solved there, else null. Never computes; safe
      * from any thread.
      */
     public static float[] peekClimate(int ci, int cj) {
