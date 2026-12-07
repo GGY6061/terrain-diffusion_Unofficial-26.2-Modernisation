@@ -898,7 +898,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         // storm's trunk lobes the size of a big tower's near, coarser far away (where those
         // would be under a pixel: a far storm's crown still shows its lobes)
         float b1 = clamp(best.z * 1.4, 240.0, mix(1500.0, 2900.0, tower));
-        if (trunk_k) b1 = clamp(12.0 * px, 1400.0, 4000.0);
+        if (trunk_k) b1 = clamp(16.0 * px, 2600.0, 5000.0);
         vec4 da = td_detail_noise(p3 / b1);
         // the cauliflower: round bulges, each octave about half as big again as the next, each
         // pushing the surface out or in by about half its own size (bulges on bulges, sharp creases
@@ -932,7 +932,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         if (detail > 0.0 && (trunk_k || best.z > 700.0) && td_sun.y > 0.0 && wa.x > 0.0) {
             vec4 dsun = td_detail_noise((p3 + td_sun * (0.3 * b1)) / b1);
             vec3 rs = 1.0 - (1.0 - dsun.rgb) * (1.0 - dsun.rgb);
-            lee = smoothstep(-0.1, 0.45, dot((rs - ra) * sa, wa) / sa.x) * wa.x;
+            lee = smoothstep(-0.25, 0.6, rs.r - ra.r) * wa.x;
         }
         // the sides billowed right down to the base (a little less low down), so the base's edge
         // is lobed, not a smooth lens; the base itself flat, fraying into wisps a few tens of
@@ -986,7 +986,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     // stand out on it; at full strength the wall is far past the eye's (the tonemap's) white, and
     // the creases between the lobes barely show)
     if (trunk_k) td_inscatter *= mix(0.5, 0.88, smoothstep(0.1, 0.9, lobe_l));
-    td_inscatter *= 1.0 - (trunk_k ? 0.7 : 0.5) * lee;
+    td_inscatter *= 1.0 - (trunk_k ? 0.5 : 0.4) * lee;
     return body;
 }
 
@@ -1899,7 +1899,10 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
         // (a faint wisp in front of what was lit just before is lit as that was)
         bool faint = step_t > 0.97 && lit_od >= 0.0;
         // (the light sees the billows at a few times the view's pixel: their finest octaves only shimmer)
-        td_view_m = 3.0 * metres + 300.0;
+        // (near by, three times the pixel: the lobes shade each other crisply; further off, where
+        // they are a few pixels across, six times)
+        float lblur = mix(3.0, 6.0, smoothstep(10000.0, 22000.0, metres));
+        td_view_m = lblur * metres + 300.0;
         for (int j = 0; j < 8; j++) {
             if (j >= light_steps - merge || faint) break;
             // the first steps (a few hundred metres) see the billows, so the lobes shade each
@@ -1911,7 +1914,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
             // falls in it, changes little; sharp, they made the light flicker from pixel to pixel
             // into grain on every sunlit face; the light sees the shapes about twice as coarse as
             // the coarsest billows a pixel shows, so it lands on smooth shapes, not on lobes)
-            td_view_m = max(6.0 * metres + 300.0, 360.0 * seg);
+            td_view_m = max(lblur * metres + 300.0, 60.0 * lblur * seg);
             if (pl.y > lid) break;
             vec2 dl = td_density(pl, deep_only, ld);
             od += td_extinction(dl, celsius) / mpb * seg;
