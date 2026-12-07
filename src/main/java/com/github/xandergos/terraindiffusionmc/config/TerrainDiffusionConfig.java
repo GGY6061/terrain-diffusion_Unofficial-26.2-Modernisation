@@ -98,7 +98,7 @@ public final class TerrainDiffusionConfig {
         }
     }
 
-    private static String readString(String key, String defaultValue) {
+    public static String readString(String key, String defaultValue) {
         String value = PROPERTIES.getProperty(key);
         return value != null ? value.trim().toLowerCase() : defaultValue;
     }
@@ -141,9 +141,19 @@ public final class TerrainDiffusionConfig {
         }
     }
 
-    private static boolean readBoolean(String key, boolean defaultValue) {
+    public static boolean readBoolean(String key, boolean defaultValue) {
         String value = PROPERTIES.getProperty(key);
         return value != null ? Boolean.parseBoolean(value.trim()) : defaultValue;
+    }
+
+    public static double readDouble(String key, double defaultValue) {
+        String value = PROPERTIES.getProperty(key);
+        if (value == null) return defaultValue;
+        try {
+            return Double.parseDouble(value.trim());
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
     }
 
     private static int readInt(String key, int defaultValue) {

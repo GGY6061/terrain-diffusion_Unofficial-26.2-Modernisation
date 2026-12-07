@@ -4,8 +4,15 @@ import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
 import com.github.xandergos.terraindiffusionmc.hydro.HydroNetwork;
 import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
+import com.github.xandergos.terraindiffusionmc.weather.core.AirOut;
+import com.github.xandergos.terraindiffusionmc.weather.core.Stubs;
+import com.github.xandergos.terraindiffusionmc.weather.core.SunModel;
+import com.github.xandergos.terraindiffusionmc.weather.core.SunState;
+import com.github.xandergos.terraindiffusionmc.weather.core.Thermo;
+import com.github.xandergos.terraindiffusionmc.weather.core.WeatherTime;
 import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
+import com.github.xandergos.terraindiffusionmc.worldgen.TDBiomeMembership;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -13,6 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -336,6 +344,233 @@ public final class WeatherService {
     }
 
     // ------------------------------------------------------------------
+    // The atmosphere contract (FINAL_ATMOSPHERE §9.1). Signatures frozen in B0; WP1 owns the bodies. The B0 bodies are
+    // LEGACY: today's weather as local() and the HUD report it (source 3), nothing new computed on any tick.
+    // ------------------------------------------------------------------
+
+    /** Open-air state at a block-space point of the overworld. Server thread only (asserted). Reads immutable snapshots
+     *  only, so the result is a pure function of (snapshot generations, position, clock). Hit ≤ 2 µs, miss ≤ 0.5 ms. */
+    public record Air(
+        float tempC,          // air temperature at (x,y,z), °C. At or below 2 m above natural ground: T2m (micro-climate, canopy
+                              //   if inside it); higher: the BL/free-air profile. Below natural ground: the value 2 m above it.
+        float humidity,       // relative humidity 0..1 over water at tempC; 1 inside cloud or fog
+        float windU,          // m/s toward +x (east)
+        float windV,          // m/s toward +z (south). Open-air wind ~10 m above local NATURAL ground (above d = 0.7·canopy),
+                              //   or at the point's height if higher; terrain speed-up, shelter (≥ 8 blocks), channelling and
+                              //   micro-climate winds included; NOT reduced by roofs, walls or blocks (the sibling's job)
+        float gustiness,      // turbulence intensity I = σ_u/U, 0.04..0.45; expected 3 s peak = |V|·(1 + 2.5·I)
+        float cloudCover,     // 1 − (1−low)(1−mid)(1−high) of the layers ABOVE the point, 0..1
+        float lowCloud,       // low layer above the point 0..1; 1 when the point is inside fog or cloud
+        float precipRate,     // mm/h at the point: physical (Earth-equivalent) intensity; 0 above the precipitating cloud
+        int   precipType,     // 0 none, 1 rain, 2 snow, 3 sleet / freezing rain / ice pellets / wet snow, 4 hail
+        float sunAltitudeDeg, // physical altitude (φ_eff, declination), sunrise/sunset at vanilla 06:00/18:00; < 0 at night
+        float directBeam,     // W/m² NORMAL to the beam after cloud (and after the large-scale terrain horizon); 0 at night
+        float diffuse,        // W/m² on a horizontal surface
+        float yearPhase) {    // 0..1 from the date flip of 1 Jan: Season.yearPhase(clock)
+
+        /** The Air part of an {@link AirOut} (B0 helper for the server and client diagnoses). */
+        public static Air of(AirOut o) {
+            return new Air(o.tempC, o.humidity, o.windU, o.windV, o.gustiness, o.cloudCover, o.lowCloud, o.precipRate,
+                    o.precipType, o.sunAltitudeDeg, o.directBeam, o.diffuse, o.yearPhase);
+        }
+    }
+
+    /** Same point with everything the sim knows. Never replaces Air. */
+    public record AirDetail(
+        Air air,
+        float dewPointC, float wetBulbC, float pressureHpa, float tFreeC /*free air at the point's height*/,
+        float tDailyMeanC, float tClimC /*today's climatological daily mean here*/,
+        int blTopY, int cloudBaseY, int cloudTopY, int freezingLevelY, int snowLevelY, int fogTopY, // block y; Integer.MIN_VALUE if none
+        float fog /*0..1*/, float visibilityM, float midCloud, float highCloud, float capCloud,
+        float thunder /*0..1 flash proxy*/, float thunderDistanceM, boolean freezingRain, boolean graupel,
+        float snowFraction /*p_snow 0..1*/, float accumMmPerGameSecond /*k-weighted ground accumulation*/,
+        float freeU, float freeV /*V_F at the point's height*/, float lowCloudU, float lowCloudV /*low-layer drift wind*/,
+        float gustPeakFactor /*1 + 2.5·I*/, float blowingSnow /*0..1*/,
+        float snowDepthM, float sweMm, float soilWetness /*0..1*/, float recentRainMm /*12 game hours*/,
+        byte waterKind /*WaterKind ordinal of the column*/, boolean waterFrozen, float waterTempC, float iceThicknessM,
+        float waveHs, float wavePeriodS, float swellHs, float swellPeriodS, float swellDirDeg,
+        float poolDeltaK, float microDeltaK, float sunAzimuthDeg, boolean terrainShaded, boolean belowGround,
+        float rimeMmH, boolean hoar,
+        int source /*0 fine nest, 1 physical + micro, 2 physical, 3 legacy, 4 stub*/, long generation) {
+
+        /** The AirDetail of an {@link AirOut} (B0 helper for the server and client diagnoses). */
+        public static AirDetail of(AirOut o) {
+            return new AirDetail(Air.of(o), o.dewPointC, o.wetBulbC, o.pressureHpa, o.tFreeC, o.tDailyMeanC, o.tClimC,
+                    o.blTopY, o.cloudBaseY, o.cloudTopY, o.freezingLevelY, o.snowLevelY, o.fogTopY,
+                    o.fog, o.visibilityM, o.midCloud, o.highCloud, o.capCloud,
+                    o.thunder, o.thunderDistanceM, o.freezingRain, o.graupel,
+                    o.snowFraction, o.accumMmPerGameSecond, o.freeU, o.freeV, o.lowCloudU, o.lowCloudV,
+                    o.gustPeakFactor, o.blowingSnow, o.snowDepthM, o.sweMm, o.soilWetness, o.recentRainMm,
+                    o.waterKind, o.waterFrozen, o.waterTempC, o.iceThicknessM,
+                    o.waveHs, o.wavePeriodS, o.swellHs, o.swellPeriodS, o.swellDirDeg,
+                    o.poolDeltaK, o.microDeltaK, o.sunAzimuthDeg, o.terrainShaded, o.belowGround,
+                    o.rimeMmH, o.hoar, o.source, o.generation);
+        }
+    }
+
+    /**
+     * Open-air state at a block-space point of the overworld (§9.1). B0 legacy body: {@link #local} at (x, y, z), y taken
+     * as the eye height, so temperature, humidity, wind and gustiness are exactly what {@code /td-weather} and the HUD get.
+     */
+    public static Air air(ServerLevel level, double x, double y, double z) {
+        return legacyAir(level, x, y, z, true).air();
+    }
+
+    /** Same point with everything the sim knows. Never replaces Air. B0 legacy body (see {@link #air}). */
+    public static AirDetail airDetail(ServerLevel level, double x, double y, double z) {
+        return legacyAir(level, x, y, z, true);
+    }
+
+    /**
+     * Temperature, humidity and precipitation only: no LocalWind ring scan (mobs, crops, BiomeMixin). ≤ 10 µs.
+     * B0 legacy body: {@link #local}'s arithmetic without the ring scan (open air: not underground, not roofed); the wind
+     * fields carry the regional wind and gustiness 0.
+     */
+    public static Air airLite(ServerLevel level, double x, double y, double z) {
+        return legacyAir(level, x, y, z, false).air();
+    }
+
+    /**
+     * Biome#getTemperature for mod biomes: 0.15 + 0.045·(Tw − 0.75), cached per (x>>4, z>>4, y>>3), 100 ticks.
+     * B0 legacy body: today's value, the biome's base temperature plus {@link #temperatureShift} for the mod's biomes
+     * (vanilla's frozen-ocean noise of the 5 sea-ice biomes is left out); NaN off the server thread or in an unloaded chunk.
+     */
+    public static float mcTemperature(BlockPos pos) {
+        MinecraftServer srv = SERVER;
+        ServerLevel level = srv == null ? null : srv.overworld();
+        if (level == null || !srv.isSameThread() || !level.hasChunkAt(pos)) return Float.NaN;
+        Biome biome = level.getBiome(pos).value();
+        float base = biome.getBaseTemperature();
+        return TDBiomeMembership.contains(biome) ? base + temperatureShift(pos) : base;
+    }
+
+    /**
+     * Still water frozen here now (§7.5). B0 legacy body: vanilla's freezing rule as {@code tickPrecipitation} applies it
+     * today ({@code Biome#shouldFreeze}, the weather's temperature shift included); false off the server thread or in an
+     * unloaded chunk.
+     */
+    public static boolean iceAt(BlockPos pos) {
+        MinecraftServer srv = SERVER;
+        ServerLevel level = srv == null ? null : srv.overworld();
+        if (level == null || !srv.isSameThread() || !level.hasChunkAt(pos)) return false;
+        return level.getBiome(pos).value().shouldFreeze(level, pos);
+    }
+
+    /** Snow depth (m) at the natural ground. B0 legacy body: 0, today's weather has no snowpack. */
+    public static float snowDepthAt(double x, double z) {
+        return 0f;
+    }
+
+    /**
+     * Today's weather at a point as the contract's records (source 3; 4 when regional weather is not running).
+     * precipRate = 8·rain² mm/h (the inverse of §9.2's rain = sqrt(P/8 mm/h)); cloud cover = today's sky cover.
+     */
+    private static AirDetail legacyAir(ServerLevel level, double x, double y, double z, boolean ringScan) {
+        double mpb = RES / WorldScaleManager.getCurrentScale();
+        int seaY = HeightConverter.seaLevel();
+        float eyeAltitude = (float) (Math.max(0, y - seaY) * mpb);
+        AirOut o = new AirOut();
+        WeatherModel.Sample s;
+        boolean underground = false;
+        float altitude = eyeAltitude;
+        if (ringScan) {
+            Local l = local(level, x, y, z);
+            LocalWind.Result w = l.wind();
+            s = l.weather();
+            underground = w.enclosed() && !Float.isNaN(w.surfaceY()) && w.surfaceY() > y + 4;
+            if (underground) altitude = (float) (Math.max(0, w.surfaceY() - seaY) * mpb);
+            o.tempC = l.temperature();
+            o.humidity = l.humidity();
+            o.windU = w.u();
+            o.windV = w.v();
+            o.gustiness = w.gustiness();
+        } else {
+            s = at(level, x, z);
+            o.windU = s.windU();
+            o.windV = s.windV();
+            o.gustiness = 0f;
+        }
+        // local()'s climate at the height and the day's mean (the same arithmetic, in the same order)
+        float base = legacyClimateTemperature(x, z, altitude, mpb);
+        float spell = s.tempAnomaly() - s.diurnal();
+        float mean = base + (underground ? 0.3f * spell : spell);
+        if (!ringScan) {
+            float now = mean + s.diurnal();
+            float rh = (float) Math.min(1.0, saturation(dewPoint(mean, s.humidity())) / saturation(now));
+            if (s.rain() > 0.15f) rh = Math.max(rh, 0.88f + 0.1f * s.rain());
+            o.tempC = now;
+            o.humidity = Math.max(0.05f, Math.min(1f, rh));
+        }
+        double pHpa = Thermo.pressure(eyeAltitude);
+        o.cloudCover = s.cloud();
+        o.lowCloud = s.cloud();
+        o.midCloud = s.mid();
+        o.highCloud = s.high();
+        o.precipRate = 8f * s.rain() * s.rain();
+        o.precipType = legacyPrecipType(level, x, y, z, s.rain(), o.tempC, o.humidity, pHpa);
+        long clock = level.getOverworldClockTime();
+        double xM = x * mpb, zM = z * mpb;
+        SunState sun = SunModel.at(clock, WeatherRuntime.climate().cell(xM, zM).phiEffDeg(), eyeAltitude);
+        double[] irradiance = new double[2];
+        SunModel.irradiance(sun, s.cloud(), s.mid(), s.high(), false, irradiance);
+        o.sunAltitudeDeg = (float) sun.altitudeDeg();
+        o.sunAzimuthDeg = (float) sun.azimuthDeg();
+        o.directBeam = (float) irradiance[0];
+        o.diffuse = (float) irradiance[1];
+        o.yearPhase = (float) Season.yearPhase(clock);
+        o.dewPointC = (float) Thermo.dewPoint(o.tempC, o.humidity);
+        o.wetBulbC = (float) Thermo.wetBulb(o.tempC, o.humidity, pHpa);
+        o.pressureHpa = (float) pHpa;
+        o.tFreeC = Float.NaN;
+        o.tDailyMeanC = mean;
+        o.tClimC = base;
+        o.blTopY = o.cloudBaseY = o.cloudTopY = o.freezingLevelY = o.snowLevelY = o.fogTopY = Integer.MIN_VALUE;
+        o.visibilityM = Float.NaN;
+        o.thunder = s.thunder();
+        o.thunderDistanceM = Float.NaN;
+        o.snowFraction = o.precipType == Thermo.SNOW ? 1f : 0f;
+        o.accumMmPerGameSecond = o.precipRate * 72f / 3600f;
+        o.freeU = o.lowCloudU = s.windU();
+        o.freeV = o.lowCloudV = s.windV();
+        o.gustPeakFactor = 1f + 2.5f * o.gustiness;
+        o.soilWetness = Float.NaN;
+        o.recentRainMm = Float.NaN;
+        o.waterTempC = Float.NaN;
+        o.belowGround = underground;
+        o.source = isActive() ? 3 : 4;
+        o.generation = 0L;
+        return AirDetail.of(o);
+    }
+
+    /** local()'s climate temperature (degC) at an altitude (m) over block (x, z): the same lines, in the same order. */
+    private static float legacyClimateTemperature(double x, double z, float altitude, double mpb) {
+        float precip = CLIMATE.precipitation(x * mpb, z * mpb);
+        float temp = CLIMATE.temperature(x * mpb, z * mpb);
+        float elev = CLIMATE.elevation(x * mpb, z * mpb);
+        if (Float.isNaN(precip)) precip = 700f;
+        if (Float.isNaN(temp)) temp = 10f;
+        if (Float.isNaN(elev)) elev = altitude;
+        float lapse = Math.max(-9.8f, Math.min(-4f, -6.5f + 0.0015f * precip)) / 1000f;
+        return temp + lapse * (altitude - elev);
+    }
+
+    /**
+     * Today's precipitation type at a point: vanilla's rain or snow of the biome there (its temperature with the weather's
+     * shift); where the chunk is not loaded, the shared wet-bulb rule. 0 without rain.
+     */
+    private static int legacyPrecipType(ServerLevel level, double x, double y, double z, float rain, float tempC, float rh,
+                                        double pHpa) {
+        if (!(rain > 0f)) return Thermo.NONE;
+        BlockPos pos = BlockPos.containing(x, y, z);
+        MinecraftServer srv = SERVER;
+        if (srv != null && srv.isSameThread() && level.hasChunkAt(pos)) {
+            Biome.Precipitation p = level.getBiome(pos).value().getPrecipitationAt(pos, level.getSeaLevel());
+            return p == Biome.Precipitation.SNOW ? Thermo.SNOW : p == Biome.Precipitation.RAIN ? Thermo.RAIN : Thermo.NONE;
+        }
+        return Thermo.precipType(8.0 * rain * rain, Thermo.wetBulb(tempC, rh, pHpa), tempC, 0, 0, false);
+    }
+
+    // ------------------------------------------------------------------
     // Ticking
     // ------------------------------------------------------------------
 
@@ -351,6 +586,11 @@ public final class WeatherService {
         ServerLevel level = server.overworld();
         if (level == null) return;
         stepSim(level);
+        // the atmosphere runtime (FINAL_ATMOSPHERE §10.2): the B0 clock and the engines' enqueue-only ticks (B0: no-ops)
+        Stubs.TIME.set(level.getGameTime() / 20.0, level.getOverworldClockTime());
+        WeatherTime time = WeatherRuntime.time();
+        WeatherRuntime.regionalEngine().tick(level, time);
+        WeatherRuntime.microEngine().tick(level, time);
         if (level.getGameTime() % SEND_EVERY != 0) return;
         for (ServerPlayer p : level.players()) {
             if (!ServerPlayNetworking.canSend(p, WeatherPayload.TYPE)) continue;

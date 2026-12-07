@@ -1,6 +1,8 @@
 package com.github.xandergos.terraindiffusionmc.weather;
 
 import com.github.xandergos.terraindiffusionmc.pipeline.FastNoiseLite;
+import com.github.xandergos.terraindiffusionmc.weather.core.AirOut;
+import com.github.xandergos.terraindiffusionmc.weather.core.Thermo;
 
 /**
  * The weather around this game's player, as the server last reported it, eased so changes come
@@ -238,6 +240,135 @@ public final class ClientWeather {
 
     public static double cloudZ(float partialTick) {
         return oCloudZ + (cloudZ - oCloudZ) * partialTick;
+    }
+
+    // ------------------------------------------------------------------
+    // The atmosphere contract, client data side (FINAL_ATMOSPHERE §9.2). Signatures frozen in B0; WP3 owns the bodies.
+    // The B0 bodies are LEGACY: the weather where the player stands as the server last reported it (the position
+    // arguments are not used yet), the same numbers the HUD, the sounds and the cloud renderer read today.
+    // ------------------------------------------------------------------
+
+    public static final int CLOUD_LOW = 0, CLOUD_MID = 1, CLOUD_HIGH = 2, CLOUD_VANILLA = 3, CLOUD_CB = 4;
+
+    public record Wind(float u, float v, float gustiness) {}
+
+    public record Sea(float hsWind, float tpWind, float hsSwell, float tpSwell, float swellDirX, float swellDirZ,
+                      float fetchM, boolean onshore, byte waterKind) {}
+
+    /** Open-air state at a point (client thread; same record and semantics as the server's); never null. B0: at the player. */
+    public static WeatherService.Air air(double x, double y, double z) {
+        return legacyDetail().air();
+    }
+
+    /** Same point with everything known. B0: at the player; fields today's weather does not have are NaN, 0 or MIN_VALUE. */
+    public static WeatherService.AirDetail airDetail(double x, double y, double z) {
+        return legacyDetail();
+    }
+
+    /** Open-air U, V and I. B0: the mean wind and gustiness at the player (today's {@link #localWindU}, {@link #localWindV}). */
+    public static Wind windAt(double x, double y, double z) {
+        return new Wind(localU, localV, gustiness);
+    }
+
+    /** Allocation-free {@link #windAt(double, double, double)}: outUVI = {U, V, I}. */
+    public static void windAt(double x, double y, double z, float[] outUVI) {
+        outUVI[0] = localU;
+        outUVI[1] = localV;
+        outUVI[2] = gustiness;
+    }
+
+    /** Instantaneous gust-field speed, m/s. B0: today's gusting wind at the player, |({@link #gustU}, {@link #gustV})|. */
+    public static float gustAt(double x, double y, double z, float partialTick) {
+        return (float) Math.hypot(gustU(partialTick), gustV(partialTick));
+    }
+
+    /** The HUD wind, m/s. B0: what the HUD shows today, the gusting wind at the player this tick. */
+    public static float hudWind() {
+        return (float) Math.hypot(gustU, gustV);
+    }
+
+    /** The HUD gust, m/s. B0: what the HUD shows today, the strongest gust of the last ten seconds (at least the wind). */
+    public static float hudGust() {
+        return Math.max(peak, hudWind());
+    }
+
+    /** Cloud offset of a layer in blocks (axis 0 = x, 1 = z). B0: today's single drift ({@link #cloudX}, {@link #cloudZ}). */
+    public static double cloudOffset(int layer, float partialTick, int axis) {
+        return axis == 0 ? cloudX(partialTick) : cloudZ(partialTick);
+    }
+
+    /** Wind that moves a cloud layer, m/s (axis 0 = x, 1 = z). B0: today's regional wind, the same for every layer. */
+    public static float cloudWind(int layer, int axis) {
+        return axis == 0 ? windU : windV;
+    }
+
+    /** Precipitation type at a point (Air.precipType). B0: the wet-bulb rule at the player (see {@link #legacyDetail}). */
+    public static int precipTypeAt(double x, double y, double z) {
+        return legacyPrecipType();
+    }
+
+    /** Biome#getTemperature for mod biomes, the server's mapping. B0: the client hooks (none installed: NaN = keep vanilla's). */
+    public static float mcTemperatureAt(int x, int y, int z) {
+        return WeatherRuntime.client().mcTemperature(x, y, z);
+    }
+
+    /** WaterKind ordinal of a block column. B0: LAND (today's weather knows no water kinds). */
+    public static byte waterKindAt(int x, int z) {
+        return 0;
+    }
+
+    /** Sea state at a column. B0: calm, unknown fetch, LAND (today's weather has no sea state). */
+    public static Sea seaAt(double x, double z) {
+        return new Sea(0f, 0f, 0f, 0f, 0f, 0f, Float.NaN, false, (byte) 0);
+    }
+
+    /** Generation of the client's weather data. B0: 0 (no pages yet). */
+    public static long generation() {
+        return 0L;
+    }
+
+    /**
+     * The weather at the player as the contract's records (source 3; 4 while the server reports nothing):
+     * precipRate = 8·rain² mm/h (the inverse of §9.2's rain = sqrt(P/8 mm/h)); cloud cover = today's sky cover.
+     */
+    private static WeatherService.AirDetail legacyDetail() {
+        AirOut o = new AirOut();
+        double pHpa = Thermo.pressure(elevation);
+        o.tempC = temperature;
+        o.humidity = humidity;
+        o.windU = localU;
+        o.windV = localV;
+        o.gustiness = gustiness;
+        o.cloudCover = cloud;
+        o.lowCloud = cloud;
+        o.precipRate = 8f * rain * rain;
+        o.precipType = legacyPrecipType();
+        o.sunAltitudeDeg = o.directBeam = o.diffuse = o.yearPhase = Float.NaN;   // no clock on the client data side yet
+        o.sunAzimuthDeg = Float.NaN;
+        o.dewPointC = (float) Thermo.dewPoint(temperature, humidity);
+        o.wetBulbC = (float) Thermo.wetBulb(temperature, humidity, pHpa);
+        o.pressureHpa = (float) pHpa;
+        o.tFreeC = o.tDailyMeanC = o.tClimC = Float.NaN;
+        o.blTopY = o.cloudBaseY = o.cloudTopY = o.freezingLevelY = o.snowLevelY = o.fogTopY = Integer.MIN_VALUE;
+        o.visibilityM = o.midCloud = o.highCloud = Float.NaN;
+        o.thunder = thunder;
+        o.thunderDistanceM = Float.NaN;
+        o.snowFraction = o.precipType == Thermo.SNOW ? 1f : 0f;
+        o.accumMmPerGameSecond = o.precipRate * 72f / 3600f;
+        o.freeU = o.lowCloudU = windU;
+        o.freeV = o.lowCloudV = windV;
+        o.gustPeakFactor = 1f + 2.5f * gustiness;
+        o.soilWetness = o.recentRainMm = o.waterTempC = Float.NaN;
+        o.source = active() ? 3 : 4;
+        o.generation = 0L;
+        return WeatherService.AirDetail.of(o);
+    }
+
+    /** Rain or snow at the player by the shared wet-bulb rule (vanilla decides it from the biome, which common code cannot see). */
+    private static int legacyPrecipType() {
+        if (!(rain > 0f)) return Thermo.NONE;
+        double tw = Thermo.wetBulb(temperature, humidity, Thermo.pressure(elevation));
+        return Thermo.precipType(8.0 * rain * rain, tw, temperature, 0, 0, false);
     }
 
     private static float approach(float v, float target, float step) {

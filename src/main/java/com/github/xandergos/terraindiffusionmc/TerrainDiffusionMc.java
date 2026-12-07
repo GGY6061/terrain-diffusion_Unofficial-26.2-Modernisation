@@ -120,6 +120,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                 dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore));
                 dispatcher.register(literal("td-weather").executes(TerrainDiffusionMc::executeWeather));
         });
+        com.github.xandergos.terraindiffusionmc.weather.WeatherBootstrap.init();
     }
 
     private static void registerFeature(String name, Feature<?> feature) {

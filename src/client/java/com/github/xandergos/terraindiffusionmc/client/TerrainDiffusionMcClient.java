@@ -58,6 +58,7 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         // regional weather: the server reports the weather where the player stands
         ClientWeather.setClientThread(Thread.currentThread());
         ClientPlayNetworking.registerGlobalReceiver(WeatherPayload.TYPE, (payload, context) -> ClientWeather.receive(payload));
+        WeatherClientNet.init();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level != null && !client.isPaused()) ClientWeather.tick();
             WindSoundHandler.tick(client);   // the wind heard where the player stands
