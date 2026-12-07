@@ -20,8 +20,37 @@ weather drawn by shader packs, JourneyMap weather layers, world scales 7 and 8, 
 All the code added on top of the 26.2 port was written by an AI coding assistant (Claude Code). See
 [AI-assisted development](#ai-assisted-development).
 
+## Showcase
+
+<table>
+<tr>
+<td><img src="docs/screenshots/savanna-woodland.webp" alt="Savanna woodland with flat-topped trees under drifting cumulus"></td>
+<td><img src="docs/screenshots/rainforest-river.webp" alt="A river winding through tall tropical rainforest"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/flowering-scrub.webp" alt="Flowering shrubland with baobabs on the horizon"></td>
+<td><img src="docs/screenshots/baobab-savanna.webp" alt="Baobabs rising above dense thorn scrub"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/forest-valley.webp" alt="A forested valley with streams and a pale limestone plateau"></td>
+<td><img src="docs/screenshots/mountain-valley.webp" alt="A mountain valley with layered red and white rock"></td>
+</tr>
+</table>
+
+*In-game screenshots of this fork, with Iris and the patched Photon shader pack.*
+
+**Real-time, local weather in Photon.** The mod patches Photon so that its sky draws the mod's own regional weather
+simulation instead of Photon's generic clouds: individual, non-repeating cloud formations (fair-weather cumulus,
+stratus and stratocumulus decks, cirrus, storm towers and anvils) placed where the simulation has them, moving with
+its wind as weather systems and rain bands pass over, with shadows on the ground and rain only where it falls. See
+[Weather in shader packs](#weather-in-shader-packs-iris-photon-distant-horizons-fork-client-experimental-look).
+
+**Weather on the JourneyMap map.** With JourneyMap installed, the full-screen map shows the simulated weather around
+you as layers (temperature, rain and snow, wind arrows), so you can see fronts and rain bands coming before they
+arrive. See [JourneyMap weather layers](#journeymap-weather-layers-fork-client).
+
 **Contents:** [Requirements](#requirements) ·
-[Which build?](#which-build-should-i-use) · [Installation](#installation) · [Features](#features) ·
+[Showcase](#showcase) · [Which build?](#which-build-should-i-use) · [Installation](#installation) · [Features](#features) ·
 [Settings and commands](#settings-and-commands) · [Known limitations](#known-limitations-and-experimental-features) ·
 [Common issues](#common-issues) · [Building](#building-from-source) · [AI-assisted development](#ai-assisted-development) ·
 [Credits and licence](#credits-and-licence)
