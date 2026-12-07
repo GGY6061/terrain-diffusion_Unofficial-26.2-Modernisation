@@ -65,8 +65,8 @@
       "minecraft:seagrass_cold"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:iceberg_sea/ground_decor"
+      "terrain-diffusion-mc:iceberg_sea/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

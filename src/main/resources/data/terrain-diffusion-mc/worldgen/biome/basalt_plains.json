@@ -65,8 +65,8 @@
       "terrain-diffusion-mc:basalt_plains/scoria"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:basalt_plains/ground_decor"
+      "terrain-diffusion-mc:basalt_plains/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

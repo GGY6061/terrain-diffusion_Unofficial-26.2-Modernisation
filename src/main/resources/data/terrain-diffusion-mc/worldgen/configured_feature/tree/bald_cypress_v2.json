@@ -15,7 +15,7 @@
       }
     },
     "leaves": {
-      "Name": "minecraft:oak_leaves",
+      "Name": "minecraft:mangrove_leaves",
       "Properties": {
         "distance": "7",
         "persistent": "false",

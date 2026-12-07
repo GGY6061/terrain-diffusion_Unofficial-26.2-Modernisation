@@ -52,8 +52,8 @@
       "terrain-diffusion-mc:mopane_woodland/butterfly_leaves"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:mopane_woodland/ground_decor"
+      "terrain-diffusion-mc:mopane_woodland/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

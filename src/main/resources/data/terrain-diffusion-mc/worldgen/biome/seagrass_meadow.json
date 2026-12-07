@@ -69,8 +69,8 @@
       "terrain-diffusion-mc:seagrass_meadow/seagrass_short"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:seagrass_meadow/ground_decor"
+      "terrain-diffusion-mc:seagrass_meadow/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

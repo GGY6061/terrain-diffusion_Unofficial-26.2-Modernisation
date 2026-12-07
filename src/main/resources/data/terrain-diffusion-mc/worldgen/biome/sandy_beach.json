@@ -49,9 +49,9 @@
       "terrain-diffusion-mc:sandy_beach/driftwood"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:sandy_beach/beach_palms",
-      "terrain-diffusion-mc:sandy_beach/ground_decor"
+      "terrain-diffusion-mc:sandy_beach/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

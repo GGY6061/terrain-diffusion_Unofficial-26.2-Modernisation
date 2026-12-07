@@ -206,9 +206,12 @@ def write_tags(biome_list):
     for name, values in BLOCK_TAGS.items():
         write_json(os.path.join(RES, "data", NS, "tags", "block", name + ".json"), {"replace": False, "values": values})
     # merged into vanilla's tag: hanging moss under one crown must not stop the next tree's trunk
-    # (vines already are replaceable and every tree here ignores them)
+    # (vines already are replaceable and every tree here ignores them); nor must a pebble or a stick
+    # on the ground (a tree grown from a neighbouring chunk or a sapling takes its place)
+    import decor
     write_json(os.path.join(RES, "data", "minecraft", "tags", "block", "replaceable_by_trees.json"),
-               {"replace": False, "values": ["minecraft:pale_hanging_moss"]})
+               {"replace": False, "values": ["minecraft:pale_hanging_moss"]
+                + [f"{NS}:{name}" for name in decor.block_list()]})
 
     groups: dict[str, list[str]] = {}
     for b in biome_list:

@@ -66,8 +66,8 @@
       "terrain-diffusion-mc:peat_bog/short_grass"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:peat_bog/ground_decor"
+      "terrain-diffusion-mc:peat_bog/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

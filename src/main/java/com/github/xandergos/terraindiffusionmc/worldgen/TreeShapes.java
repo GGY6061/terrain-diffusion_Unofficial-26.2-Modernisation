@@ -1,7 +1,5 @@
 package com.github.xandergos.terraindiffusionmc.worldgen;
 
-import com.github.xandergos.terraindiffusionmc.world.RiverWater;
-import com.github.xandergos.terraindiffusionmc.world.SeaLevelShift;
 import com.github.xandergos.terraindiffusionmc.world.WorldDecor;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
@@ -31,7 +29,8 @@ import java.util.Optional;
 /**
  * Shared work of the hand-built tree features ({@link PalmFeature}, {@link CypressFeature}): collecting
  * the blocks of a tree before anything is placed (so a tree that does not fit is not placed at all),
- * leaf distances that let the crown decay like a vanilla tree's when its trunk is cut, and the
+ * leaf distances that let the crown decay like a vanilla tree's when its trunk is cut, the site rules
+ * shared with vanilla trees ({@link TreeSite}), and the
  * gate that places the tree's previous form in worlds made before decor version 1.
  */
 final class TreeShapes {
@@ -60,10 +59,12 @@ final class TreeShapes {
         return legacy.get().value().place(ctx.level(), ctx.chunkGenerator(), ctx.random(), ctx.origin());
     }
 
-    /** No tree in a river's channel or on its bars (as TreeFeatureMixin for vanilla trees). */
-    static boolean inRiver(FeaturePlaceContext<?> ctx) {
-        BlockPos o = ctx.origin();
-        return SeaLevelShift.isOurs(ctx.chunkGenerator()) && RiverWater.inChannel(o.getX(), o.getZ());
+    /**
+     * Whether the tree may stand here: not in a river's channel or on its bars, not on steep or rocky
+     * ground ({@link TreeSite}, as TreeFeatureMixin for vanilla trees).
+     */
+    static boolean siteOk(FeaturePlaceContext<?> ctx) {
+        return !TreeSite.blocked(ctx.level(), ctx.chunkGenerator(), ctx.origin());
     }
 
     /** Whether one of the biomes lies within {@code radius} blocks (biome source only, no chunk read). */
@@ -134,7 +135,7 @@ final class TreeShapes {
             extra.put(p, s);
         }
 
-        /** Places everything; leaves get their real distance to a log (persistent beyond decay range). */
+        /** Places everything; leaves get their real distance to a log (none beyond decay range). */
         void place() {
             for (Map.Entry<BlockPos, BlockState> e : logs.entrySet()) level.setBlock(e.getKey(), e.getValue(), 19);
             Map<BlockPos, Integer> dist = new HashMap<>();
@@ -159,9 +160,10 @@ final class TreeShapes {
                 BlockState s = e.getValue();
                 Integer d = dist.get(e.getKey());
                 if (s.hasProperty(LeavesBlock.DISTANCE)) {
-                    s = d == null || d >= LeavesBlock.DECAY_DISTANCE
-                            ? s.setValue(LeavesBlock.DISTANCE, LeavesBlock.DECAY_DISTANCE).setValue(LeavesBlock.PERSISTENT, true)
-                            : s.setValue(LeavesBlock.DISTANCE, d).setValue(LeavesBlock.PERSISTENT, false);
+                    // beyond decay range a leaf would have to be persistent and would float on when the
+                    // trunk is cut: such leaves are left out (the shapes keep them rare: frond tips)
+                    if (d == null || d >= LeavesBlock.DECAY_DISTANCE) continue;
+                    s = s.setValue(LeavesBlock.DISTANCE, d).setValue(LeavesBlock.PERSISTENT, false);
                 }
                 if (s.hasProperty(LeavesBlock.WATERLOGGED)) s = s.setValue(LeavesBlock.WATERLOGGED, false);
                 level.setBlock(e.getKey(), s, 19);

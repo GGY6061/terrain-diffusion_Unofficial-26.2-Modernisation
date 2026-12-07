@@ -59,8 +59,8 @@
       "terrain-diffusion-mc:oak_barrens/bracken"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:oak_barrens/ground_decor"
+      "terrain-diffusion-mc:oak_barrens/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

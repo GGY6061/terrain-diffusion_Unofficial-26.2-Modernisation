@@ -60,8 +60,8 @@
       "terrain-diffusion-mc:bristlecone_pine_woodland/dolomite"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:bristlecone_pine_woodland/ground_decor"
+      "terrain-diffusion-mc:bristlecone_pine_woodland/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

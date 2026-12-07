@@ -2056,12 +2056,17 @@ def build_all():
         if f is None:
             raise KeyError(f"no vegetation for {b.key}")
         f(b.sink)
-        use(b.sink, TOP, "freeze_top_layer")
     import decor
     decor.build_new_trees(BIOMES)
     for b in BIOMES:
         decor.add_biome_trees(b)
         decor.add_biome_decor(b)
+        # last: snow and ice go around the new trees and the ground decorations (freezing uses no
+        # randomness, so moving it changes nothing in worlds made before them)
+        use(b.sink, TOP, "freeze_top_layer")
+    from wg import REG
+    REG.order.remove("minecraft:freeze_top_layer")
+    REG.order.append("minecraft:freeze_top_layer")
     return BIOMES
 
 

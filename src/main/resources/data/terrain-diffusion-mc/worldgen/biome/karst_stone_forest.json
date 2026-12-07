@@ -65,8 +65,8 @@
       "terrain-diffusion-mc:karst_stone_forest/moss"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:karst_stone_forest/ground_decor"
+      "terrain-diffusion-mc:karst_stone_forest/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

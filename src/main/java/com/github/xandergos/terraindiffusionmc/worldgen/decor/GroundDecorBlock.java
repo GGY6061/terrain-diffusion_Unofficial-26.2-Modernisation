@@ -34,16 +34,20 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class GroundDecorBlock extends Block implements SimpleWaterloggedBlock {
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
-    /** The kinds of decoration, with their outline (in 1/16 block) and whether they collide. */
+    /**
+     * The kinds of decoration, with their outline (in 1/16 block), whether they collide and whether they
+     * get a random sideways offset like flowers (only the small ones: an offset outline and model stay
+     * inside the block; the wide ones vary by their rotation alone).
+     */
     public enum Kind {
-        PEBBLES("pebbles", box(3, 0, 3, 13, 2, 13), false, true),
+        PEBBLES("pebbles", box(4, 0, 4, 12, 2, 12), false, true),
         ROCK("rock", box(4, 0, 4, 12, 5, 12), false, true),
         BOULDER("boulder", box(1, 0, 1, 15, 10, 15), true, false),
-        STICKS("sticks", box(1, 0, 1, 15, 2, 15), false, true),
+        STICKS("sticks", box(1, 0, 1, 15, 2, 15), false, false),
         PINECONE("pinecone", box(5, 0, 5, 11, 4, 11), false, true),
         SEASHELL("seashell", box(4, 0, 4, 12, 2, 12), false, true),
         DRIFTWOOD("driftwood", box(1, 0, 1, 15, 4, 15), false, false),
-        BONES("bones", box(2, 0, 2, 14, 3, 14), false, true);
+        BONES("bones", box(2, 0, 2, 14, 3, 14), false, false);
 
         public final String id;
         final VoxelShape shape;
@@ -112,7 +116,8 @@ public class GroundDecorBlock extends Block implements SimpleWaterloggedBlock {
             ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
         }
         if (dir == Direction.DOWN && !canSurvive(state, level, pos)) {
-            return state.getValue(WATERLOGGED) ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
+            // air, so that it drops itself; the level leaves the water of a waterlogged one in its place
+            return Blocks.AIR.defaultBlockState();
         }
         return super.updateShape(state, level, ticks, pos, dir, neighborPos, neighborState, random);
     }

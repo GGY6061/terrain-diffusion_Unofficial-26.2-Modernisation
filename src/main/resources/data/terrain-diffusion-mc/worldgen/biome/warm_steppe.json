@@ -51,8 +51,8 @@
       "terrain-diffusion-mc:warm_steppe/stones"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:warm_steppe/ground_decor"
+      "terrain-diffusion-mc:warm_steppe/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

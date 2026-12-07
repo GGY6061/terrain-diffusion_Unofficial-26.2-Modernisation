@@ -74,7 +74,7 @@ public class CypressFeature extends Feature<CypressFeature.Config> {
         Config c = ctx.config();
         Boolean old = TreeShapes.legacy(ctx, c.legacy);
         if (old != null) return old;
-        if (TreeShapes.inRiver(ctx)) return false;
+        if (!TreeShapes.siteOk(ctx)) return false;
         WorldGenLevel level = ctx.level();
         BlockPos o = ctx.origin();
         if (!level.getBlockState(o.below()).is(TreeShapes.SOIL)) return false;
@@ -90,6 +90,10 @@ public class CypressFeature extends Feature<CypressFeature.Config> {
         return true;
     }
 
+    /**
+     * The Mediterranean (pencil) cypress: a slender flame one block wide at the foot and the tip, a plus
+     * shape over most of its height, and a few fuller rows about a third of the way up.
+     */
     private static boolean columnar(TreeShapes.Build b, Config c, BlockPos o, int h, RandomSource rnd) {
         for (int i = 0; i < h; i++) if (!b.log(o.above(i), c.trunk)) return false;
         BlockState leaf = c.leaves;
@@ -99,16 +103,16 @@ public class CypressFeature extends Feature<CypressFeature.Config> {
             float f = (float) (y - base) / (topY - base);
             BlockPos at = o.above(y);
             b.leaf(at, leaf);
-            if (y >= h) continue;   // the tip: one block wide
-            for (Direction d : Direction.Plane.HORIZONTAL) b.leaf(at.relative(d), leaf);
-            if (f > 0.12f && f < 0.75f) {   // the full middle of the flame: 3x3 with a few gaps
+            if (y >= h || f < 0.06f) continue;   // the foot and the tip: one block wide
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                // the upper part tapers: a side now and then left out
+                if (f > 0.8f && rnd.nextFloat() < 0.35f) continue;
+                b.leaf(at.relative(d), leaf);
+            }
+            if (f > 0.22f && f < 0.42f) {   // the fuller rows: corners filled in here and there
                 for (int dx = -1; dx <= 1; dx += 2)
                     for (int dz = -1; dz <= 1; dz += 2)
-                        if (rnd.nextFloat() < 0.8f) b.leaf(at.offset(dx, 0, dz), leaf);
-                if (h >= 12 && f > 0.25f && f < 0.55f) {   // big trees bulge a little at a third of their height
-                    for (Direction d : Direction.Plane.HORIZONTAL)
-                        if (rnd.nextFloat() < 0.4f) b.leaf(at.relative(d, 2), leaf);
-                }
+                        if (rnd.nextFloat() < 0.5f) b.leaf(at.offset(dx, 0, dz), leaf);
             }
         }
         b.leaf(o.above(topY + 1), leaf);
@@ -131,7 +135,7 @@ public class CypressFeature extends Feature<CypressFeature.Config> {
                         if (rnd.nextFloat() < 0.6f) b.log(o.offset(dx, 0, dz), wood);
             }
         }
-        // knees around the tree, standing on the floor, reaching the water surface or a block above the mud
+        // knees around the tree, standing on the floor and rising out of the water or the mud
         int knees = 2 + rnd.nextInt(4);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int k = 0; k < knees; k++) {
@@ -141,9 +145,12 @@ public class CypressFeature extends Feature<CypressFeature.Config> {
             int y = o.getY() + 2;
             while (y > o.getY() - 3 && TreeShapes.replaceable(b.level.getBlockState(p.set(kx, y - 1, kz)), true)) y--;
             if (!b.level.getBlockState(p.set(kx, y - 1, kz)).is(TreeShapes.SOIL)) continue;
-            int kh = 1;
-            while (kh < 3 && b.level.getBlockState(p.set(kx, y + kh, kz)).is(Blocks.WATER)) kh++;
-            for (int i = 0; i < kh; i++) b.log(p.set(kx, y + i, kz), wood);
+            // the knee stands one or two blocks out of the water (or the mud); none in water over 3 deep
+            int water = 0;
+            while (water < 4 && b.level.getBlockState(p.set(kx, y + water, kz)).is(Blocks.WATER)) water++;
+            if (water > 3) continue;
+            int kh = water + 1 + (rnd.nextFloat() < 0.4f ? 1 : 0);
+            for (int i = 0; i < kh; i++) if (!b.log(p.set(kx, y + i, kz), wood)) break;
         }
         // flat-topped crown: limbs spreading from the upper third, each ending in a pad of foliage
         int top = h - 1;

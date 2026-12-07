@@ -50,9 +50,9 @@
       "terrain-diffusion-mc:coastal_dune_field/dune_pines"
     ],
     [
-      "minecraft:freeze_top_layer",
       "terrain-diffusion-mc:coastal_dune_field/beach_palms",
-      "terrain-diffusion-mc:coastal_dune_field/ground_decor"
+      "terrain-diffusion-mc:coastal_dune_field/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

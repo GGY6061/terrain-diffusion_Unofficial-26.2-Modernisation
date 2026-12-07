@@ -58,8 +58,8 @@
       "terrain-diffusion-mc:wet_sedge_tundra/snow_patch"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:wet_sedge_tundra/ground_decor"
+      "terrain-diffusion-mc:wet_sedge_tundra/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,

@@ -15,7 +15,8 @@
     "geology": true,
     "woods": [
       "oak",
-      "birch"
+      "birch",
+      "jungle"
     ]
   }
 }

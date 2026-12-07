@@ -54,8 +54,8 @@
       "terrain-diffusion-mc:nunataks/lichen"
     ],
     [
-      "minecraft:freeze_top_layer",
-      "terrain-diffusion-mc:nunataks/ground_decor"
+      "terrain-diffusion-mc:nunataks/ground_decor",
+      "minecraft:freeze_top_layer"
     ]
   ],
   "has_precipitation": true,
