@@ -398,6 +398,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -710,6 +720,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -1035,6 +1055,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:coarse_dirt"
@@ -1311,6 +1341,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -1672,6 +1712,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:coarse_dirt"
@@ -1978,6 +2028,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -2306,6 +2366,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -2690,6 +2760,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -3034,6 +3114,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -3382,6 +3472,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -3726,6 +3826,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -4074,6 +4184,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -4397,6 +4517,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -4688,6 +4818,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -4996,6 +5136,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -5341,6 +5491,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:coarse_dirt"
@@ -5634,6 +5794,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -5837,6 +6007,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -6230,6 +6410,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -6554,6 +6744,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -6897,6 +7097,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:gravel"
@@ -7155,6 +7365,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:block",
@@ -7426,6 +7646,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -7715,6 +7945,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -8064,6 +8304,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -8365,6 +8615,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -8619,6 +8879,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -8910,6 +9180,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -9171,6 +9451,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -9459,6 +9749,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -9725,6 +10025,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -10038,6 +10348,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
                         },
                         {
                           "type": "minecraft:block",
@@ -10363,6 +10683,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -10647,6 +10977,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
                         },
                         {
                           "type": "minecraft:sequence",
@@ -10992,6 +11332,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -11278,6 +11628,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -11559,6 +11919,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -11845,6 +12215,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -12107,6 +12487,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -12376,6 +12766,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -12721,6 +13121,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -12967,6 +13377,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -13263,6 +13683,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:mud"
@@ -13525,6 +13955,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -13791,6 +14231,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:mud"
@@ -14053,6 +14503,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -14976,6 +15436,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:stone"
@@ -15299,6 +15769,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.55
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -15613,6 +16093,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.55
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -15873,6 +16363,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.55
                         },
                         {
                           "type": "minecraft:block",
@@ -16197,6 +16697,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -16446,6 +16956,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -16882,6 +17402,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:red_sandstone"
@@ -17253,6 +17783,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -17492,6 +18032,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -17908,6 +18458,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
                         },
                         {
                           "type": "minecraft:sequence",
@@ -19063,6 +19623,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:sand"
@@ -19299,6 +19869,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:gravel"
@@ -19510,6 +20090,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
                         },
                         {
                           "type": "minecraft:block",
@@ -19730,6 +20320,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
                         },
                         {
                           "type": "minecraft:sequence",
@@ -20374,6 +20974,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -20718,6 +21328,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -21066,6 +21686,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -21362,6 +21992,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:sequence",
@@ -21690,6 +22330,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -22021,6 +22671,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -22282,6 +22942,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -22593,6 +23263,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -22839,6 +23519,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -23142,6 +23832,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -23438,6 +24138,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:sequence",
@@ -23798,6 +24508,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -24112,6 +24832,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -24420,6 +25150,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -24696,6 +25436,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -25054,6 +25804,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:gravel"
@@ -25362,6 +26122,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -25668,6 +26438,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -26034,6 +26814,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -26378,6 +27168,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -26726,6 +27526,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -27070,6 +27880,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -27418,6 +28238,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -27756,6 +28586,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -28067,6 +28907,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -28428,6 +29278,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -28756,6 +29616,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -29082,6 +29952,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -29320,6 +30200,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -29698,6 +30588,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -30010,6 +30910,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -30353,6 +31263,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:gravel"
@@ -30599,6 +31519,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -30892,6 +31822,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -31182,6 +32122,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -31531,6 +32481,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -31832,6 +32792,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -32098,6 +33068,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:sequence",
@@ -32444,6 +33424,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -32705,6 +33695,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -32993,6 +33993,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -33259,6 +34269,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -33589,6 +34609,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -33882,6 +34912,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -34166,6 +35206,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
                         },
                         {
                           "type": "minecraft:sequence",
@@ -34523,6 +35573,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:gravel"
@@ -34802,6 +35862,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
                         },
                         {
                           "type": "minecraft:sequence",
@@ -35085,6 +36155,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -35371,6 +36451,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -35633,6 +36723,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -35902,6 +37002,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -36247,6 +37357,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -36493,6 +37613,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -36789,6 +37919,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:mud"
@@ -37051,6 +38191,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -37333,6 +38483,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:sequence",
@@ -37635,6 +38795,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -38543,6 +39713,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:gravel"
@@ -38746,6 +39926,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.55
                         },
                         {
                           "type": "minecraft:block",
@@ -39012,6 +40202,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.55
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -39260,6 +40460,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.55
                         },
                         {
                           "type": "minecraft:block",
@@ -39569,6 +40779,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -39838,6 +41058,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:sequence",
@@ -41059,6 +42289,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
                         },
                         {
                           "type": "minecraft:block",
@@ -42700,6 +43940,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.58
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:sand"
@@ -42927,6 +44177,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.42
                         },
                         {
                           "type": "minecraft:block",
@@ -43430,6 +44690,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.5
                         },
                         {
                           "type": "minecraft:sequence",
@@ -44074,6 +45344,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -44418,6 +45698,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:block",
@@ -44766,6 +46056,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -45047,6 +46347,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:sequence",
@@ -45362,6 +46672,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:block",
                           "result_state": {
                             "Name": "minecraft:dirt"
@@ -45609,6 +46929,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -45869,6 +47199,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -46195,6 +47535,16 @@
                           }
                         },
                         {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
+                        },
+                        {
                           "type": "minecraft:sequence",
                           "sequence": [
                             {
@@ -46461,6 +47811,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.7
                         },
                         {
                           "type": "minecraft:block",
@@ -46762,6 +48122,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:sequence",
@@ -47080,6 +48450,16 @@
                             "type": "terrain-diffusion-mc:strata",
                             "role": "under"
                           }
+                        },
+                        {
+                          "type": "terrain-diffusion-mc:slope",
+                          "min_slope": 0.25,
+                          "jitter": 0.12,
+                          "then_run": {
+                            "type": "terrain-diffusion-mc:strata",
+                            "role": "tor"
+                          },
+                          "max_slope": 0.8
                         },
                         {
                           "type": "minecraft:sequence",

@@ -263,6 +263,8 @@ class Surface:
             if not _keeps_own_rock(self.steep, own):
                 # bare rock patches on gentle ground in crystalline and volcanic country (none in classic worlds)
                 top_rules.append(slope(TOR_FROM, strata("tor"), hi=scree_from))
+                # ... reaching down through the soil, so a cut shows rock, not a skin over dirt
+                under_rules.append(slope(TOR_FROM, strata("tor"), hi=scree_from))
         top_rules.append(layer(self.top))
         under_rules.append(layer(self.under))
 

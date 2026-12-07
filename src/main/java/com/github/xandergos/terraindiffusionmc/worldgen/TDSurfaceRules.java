@@ -71,8 +71,13 @@ public final class TDSurfaceRules extends SurfaceRules {
 
         @Override
         public SurfaceRule apply(Context context) {
+            // classic worlds have no tors: skip the rule (and the slope test around it) entirely
+            if (role == StrataRole.TOR && !WorldStrata.folded()) return NONE;
             return new StrataRule(role.code);
         }
+
+        /** A compiled rule that never places anything. */
+        static final SurfaceRule NONE = (x, y, z) -> null;
     }
 
     /**
@@ -83,7 +88,7 @@ public final class TDSurfaceRules extends SurfaceRules {
         Geology.Column[] slot = SHARED_COLUMN.get();
         Geology.Column c = slot[0];
         if (c == null || c.x != x || c.z != z || c.stamp != LocalTerrainProvider.cacheStamp()
-                || c.folded != WorldStrata.folded()) {
+                || c.folded != WorldStrata.folded() || c.sea != HeightConverter.seaLevel()) {
             c = new Geology.Column(x, z);
             slot[0] = c;
         }
@@ -160,7 +165,8 @@ public final class TDSurfaceRules extends SurfaceRules {
 
         @Override
         public SurfaceRule apply(Context context) {
-            return new Rule(this, thenRun.apply(context));
+            SurfaceRule inner = thenRun.apply(context);
+            return inner == StrataRuleSource.NONE ? inner : new Rule(this, inner);
         }
 
         /** Compiled per chunk; caches the slope of the current column. */

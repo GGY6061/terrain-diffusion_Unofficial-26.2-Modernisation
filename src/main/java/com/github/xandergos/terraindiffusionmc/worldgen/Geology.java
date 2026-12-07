@@ -202,14 +202,14 @@ public final class Geology {
 
     /**
      * Strata version 1 volcanic pile: thick, lobed basalt and andesite units without stripes; tuff
-     * and red flow tops only as lenses. Its formations keep the names they have in {@link #VOLCANIC_SEQ}.
+     * seams as lenses and oxidised flow tops as patches (see {@link StrataStyle#massive}). Its
+     * formations keep the names they have in {@link #VOLCANIC_SEQ}.
      */
     static final Sequence VOLCANIC_V1_SEQ = seq(1600f, 25f, new Formation[]{
             f("basalt flow", 160, BASALT, SMOOTH_BASALT, 0.15f,
                     beds(Bed.seam(Ore.REDSTONE, TUFF, 150, 10, 0.3f, 0.03f)), o(Ore.IRON, 0.15f)),
             f("andesite", 120, ANDESITE, TUFF, 0.15f, beds(), o(Ore.COPPER, 0.7f), o(Ore.GOLD, 0.05f)),
-            f("basalt flow", 200, BASALT, SMOOTH_BASALT, 0.12f, beds(Bed.rock(RED_T, 90, 5, 0.2f)),
-                    o(Ore.IRON, 0.15f)),
+            f("basalt flow", 200, BASALT, SMOOTH_BASALT, 0.12f, beds(), o(Ore.IRON, 0.15f)),
             f("breccia", 60, BLACKSTONE, TUFF, 0.3f, beds(), o(Ore.REDSTONE, 0.3f)),
     }, VOLCANIC_SEQ.basementOres, 0.5f, 0f, 0.15f, 0f, false);
 
@@ -239,7 +239,7 @@ public final class Geology {
     private static final OreSpec[] DEEP_ORES = {o(Ore.IRON, 0.25f), o(Ore.REDSTONE, 0.3f), o(Ore.GOLD, 0.1f),
             o(Ore.LAPIS, 0.06f), o(Ore.DIAMOND, 0.035f)};
 
-    private static Sequence sequenceFor(Province p) {
+    static Sequence sequenceFor(Province p) {
         return switch (p) {
             case SANDSTONE -> SANDSTONE_SEQ;
             case LIMESTONE -> LIMESTONE_SEQ;
@@ -355,8 +355,8 @@ public final class Geology {
         float lobe;
         /** Slope from which the beds show fully; outcrop noise as a percentile 0..1. */
         float bandSlope, outcrop;
-        /** Pluton rock family: 0 granite, 1 granodiorite, 2 diorite. */
-        int plutonFamily;
+        /** Pluton rock family value 0..1 (low: granite, middle: granodiorite, high: diorite). */
+        float plutonFam;
 
         public Column(int x, int z) {
             this.x = x;
@@ -517,7 +517,7 @@ public final class Geology {
             }
 
             if (f.altFrac <= 0f || weathered) return f.main;
-            if (massive) return StrataStyle.mottle(this, y, 6f, 4f, 93 + fi) > 0.5f ? f.alt : f.main;
+            if (massive) return StrataStyle.massive(this, y, f, fi, o);
             // bed sets (at least two blocks) alternate between main and secondary rock; their
             // boundaries undulate and pinch out over a few hundred metres
             double bedT = Math.max(2.0 * res, 6.0);
