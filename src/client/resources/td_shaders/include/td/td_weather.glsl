@@ -651,7 +651,7 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, vec4 pf, vec3 pg, 
     // no cloud of this size reaches up here
     float zmax = depth * td_saturate(tall.y + 0.12 * storm);
     // (the billows on the tops push up to about a quarter of a cloud's width above them)
-    if (z > 1.3 * max(mix(min(zmax, 1.6 * max(radii.y, 0.58) * s * hw.y * hw.z), zmax, storm), 100.0)) return;
+    if (z > 1.15 * max(mix(min(zmax, 1.6 * max(radii.y, 0.58) * s * hw.y * hw.z), zmax, storm), 100.0)) return;
     vec2 r2 = rot * q / s;
     vec2 wr = rot * sdir;
     vec2 cell0 = floor(r2), f = r2 - cell0;
@@ -770,6 +770,8 @@ void td_cu_size(vec2 q, float z, float s, mat2 rot, int salt, vec4 pf, vec3 pg, 
                 tk = mix(tk, top * mix(0.3, 0.75, ht), tower_k);
                 loaf = 0.6 * tower_k;
             }
+            // (above its top, with the point already well inside the others, it adds nothing)
+            if (z > tk && g > sk) continue;
             float gc = td_column(dm, z, c, rk, tk, min(zc0, 0.5 * tk), loaf, foot);
             float sh = max(sk - abs(g - gc), 0.0) / sk;
             g = max(g, gc) + 0.25 * sk * sh * sh;
@@ -847,7 +849,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         float medh = sqrt(med);
         td_cu_size(qs, z, 1100.0, mat2(1.0, 0.0, 0.0, 1.0), 1,
                    vec4(cl, 2.1, 0.0, 1.0 - 0.5 * storm), vec3(org.x, 0.0, 0.35),
-                   vec2(0.2, 0.55), vec2(0.4, 0.95), vec4(mix(0.35, 0.7, medh), mix(0.7, 1.25, medh), mix(1.0, 1.3, grow), med), detail > 0.0 ? 3 : 2,
+                   vec2(0.2, 0.55), vec2(0.4, 0.95), vec4(mix(0.35, 0.7, medh), mix(0.7, 1.25, medh), mix(1.0, 1.3, grow), med), detail > 0.0 && td_view_m < 12000.0 ? 3 : 2,
                    depth, strength, storm, spread, bulge, sdir, stretch, org.z, mix(1.25, 1.85, fk), best);
         td_cu_size(qs, z, 3200.0, mat2(0.8196, 0.5729, -0.5729, 0.8196), 2,
                    vec4(cl, 2.2, 0.04 + 0.4 * tower, 1.0), vec3(org.x, 0.45, 0.0),
@@ -867,7 +869,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     // (near its edge the base frays upwards in notches some hundreds of metres across, so a base
     // seen edge-on is a broken line, not a ruler-straight rim)
     float rim = 1.0 - smoothstep(0.0, 0.25 * best.z, side);
-    if (rim > 0.0) zb -= min(120.0, 0.25 * best.z) * rim * (detail > 0.0 ? td_noise2(qs / 300.0, 13) : 0.5);
+    if (rim > 0.0 && z < 160.0) zb -= min(120.0, 0.25 * best.z) * rim * (detail > 0.0 ? td_noise2(qs / 300.0, 13) : 0.5);
     best.x = min(best.x, zb);
     // (how far inside, in its own size, for the march)
     td_cloud_x = best.x / best.z;
@@ -994,7 +996,7 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
     float tdepth = w.g > 0.5 ? span * mix(w.g, 0.97, smoothstep(0.56, 0.7, w.g)) : depth;
     float z = hm - base;
     // (the billows on the highest tops reach a little above the depth)
-    float zclip = max(depth, tdepth) * 1.12 + 60.0;
+    float zclip = max(depth, tdepth) * 1.06 + 60.0;
     if (z < 0.0 || z > zclip) { td_cloud_sd = min(z, zclip - z); return 0.0; }
     // (a layer is thinner than heaps in the same air: stratocumulus a few hundred metres, as the
     // weather reckons a layer's depth, deeper where it rains; the heaps among it rise above it,
