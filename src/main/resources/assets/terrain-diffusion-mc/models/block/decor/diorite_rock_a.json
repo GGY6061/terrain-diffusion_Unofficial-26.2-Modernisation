@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_rock_a",
+  "textures": {
+    "side": "minecraft:block/diorite",
+    "top": "minecraft:block/diorite"
+  }
+}

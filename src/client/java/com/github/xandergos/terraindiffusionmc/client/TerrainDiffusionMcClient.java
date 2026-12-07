@@ -60,7 +60,7 @@ public class TerrainDiffusionMcClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(WeatherPayload.TYPE, (payload, context) -> ClientWeather.receive(payload));
         WeatherClientNet.init();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.level != null && !client.isPaused()) ClientWeather.tick();
+            if (client.level != null && !client.isPaused()) ClientWeather.tick(client.level.getOverworldClockTime());
             WindSoundHandler.tick(client);   // the wind heard where the player stands
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {

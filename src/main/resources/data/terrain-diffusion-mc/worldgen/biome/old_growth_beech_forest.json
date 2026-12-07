@@ -60,7 +60,8 @@
       "terrain-diffusion-mc:old_growth_beech_forest/mushrooms"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:old_growth_beech_forest/ground_decor"
     ]
   ],
   "has_precipitation": true,

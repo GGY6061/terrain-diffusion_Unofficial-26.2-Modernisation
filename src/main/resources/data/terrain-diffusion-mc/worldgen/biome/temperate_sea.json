@@ -63,7 +63,8 @@
       "minecraft:kelp_cold"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:temperate_sea/ground_decor"
     ]
   ],
   "has_precipitation": true,

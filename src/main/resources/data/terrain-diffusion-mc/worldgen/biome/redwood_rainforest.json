@@ -61,7 +61,8 @@
       "terrain-diffusion-mc:redwood_rainforest/mushrooms"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:redwood_rainforest/ground_decor"
     ]
   ],
   "has_precipitation": true,

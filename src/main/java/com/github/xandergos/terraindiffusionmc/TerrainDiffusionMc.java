@@ -67,6 +67,10 @@ public class TerrainDiffusionMc implements ModInitializer {
         registerFeature("channels", new ChannelsFeature());
         registerFeature("ice_shelf", new IceShelfFeature());
         registerFeature("riverbed", new RiverbedFeature());
+        registerFeature("ground_decor", new com.github.xandergos.terraindiffusionmc.worldgen.GroundDecorFeature());
+        registerFeature("palm", new com.github.xandergos.terraindiffusionmc.worldgen.PalmFeature());
+        registerFeature("cypress", new com.github.xandergos.terraindiffusionmc.worldgen.CypressFeature());
+        com.github.xandergos.terraindiffusionmc.worldgen.decor.DecorBlocks.register();
         // river beds and banks in every biome of the mod (the feature does nothing without rivers)
         BiomeModifications.addFeature(ctx -> MOD_ID.equals(ctx.getBiomeKey().identifier().getNamespace()),
                 GenerationStep.Decoration.LOCAL_MODIFICATIONS,

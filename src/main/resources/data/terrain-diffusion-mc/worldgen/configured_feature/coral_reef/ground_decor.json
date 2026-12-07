@@ -1,0 +1,18 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:coral_reef",
+    "pebbles": 1.0,
+    "rocks": 0.3,
+    "shells": 3.0,
+    "rock_materials": [
+      "stone",
+      "stone",
+      "andesite"
+    ],
+    "woods": [
+      "oak",
+      "birch"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:old_growth_beech_forest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 4.535,
+    "moss": 0.25,
+    "rock_materials": [
+      "calcite",
+      "diorite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "pale_oak",
+      "pale_oak",
+      "pale_oak",
+      "pale_oak",
+      "oak"
+    ]
+  }
+}

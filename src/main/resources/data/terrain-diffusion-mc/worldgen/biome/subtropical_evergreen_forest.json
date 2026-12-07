@@ -62,7 +62,8 @@
       "terrain-diffusion-mc:subtropical_evergreen_forest/litter"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:subtropical_evergreen_forest/ground_decor"
     ]
   ],
   "has_precipitation": true,

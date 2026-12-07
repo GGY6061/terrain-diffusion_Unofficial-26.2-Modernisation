@@ -1,0 +1,21 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:sandy_beach",
+    "pebbles": 1.5,
+    "rocks": 0.2,
+    "shells": 7.0,
+    "driftwood": 1.2,
+    "rock_materials": [
+      "sandstone",
+      "sandstone",
+      "sandstone",
+      "sandstone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "birch"
+    ]
+  }
+}

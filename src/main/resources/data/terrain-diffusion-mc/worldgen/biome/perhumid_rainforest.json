@@ -64,7 +64,8 @@
       "terrain-diffusion-mc:perhumid_rainforest/grass_mix"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:perhumid_rainforest/ground_decor"
     ]
   ],
   "has_precipitation": true,

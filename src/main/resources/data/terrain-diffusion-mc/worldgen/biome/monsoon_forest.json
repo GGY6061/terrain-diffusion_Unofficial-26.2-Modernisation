@@ -59,7 +59,8 @@
       "terrain-diffusion-mc:monsoon_forest/dry_grass"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:monsoon_forest/ground_decor"
     ]
   ],
   "has_precipitation": true,

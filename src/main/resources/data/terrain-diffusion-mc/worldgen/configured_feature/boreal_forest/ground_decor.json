@@ -1,0 +1,27 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:boreal_forest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 4.7,
+    "pinecones": 3.008,
+    "moss": 0.2,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce",
+      "birch"
+    ]
+  }
+}

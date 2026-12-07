@@ -1,0 +1,26 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:quaking_aspen_grove",
+    "pebbles": 2.5,
+    "rocks": 0.8,
+    "boulders": 0.15,
+    "sticks": 4.325,
+    "pinecones": 0.326,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "birch",
+      "birch",
+      "birch",
+      "birch",
+      "spruce"
+    ]
+  }
+}

@@ -51,7 +51,9 @@
       "terrain-diffusion-mc:dehesa/stones"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:dehesa/cypresses",
+      "terrain-diffusion-mc:dehesa/ground_decor"
     ]
   ],
   "has_precipitation": true,

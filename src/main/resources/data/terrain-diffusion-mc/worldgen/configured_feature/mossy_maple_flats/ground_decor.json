@@ -1,0 +1,27 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:mossy_maple_flats",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 2.6,
+    "pinecones": 0.416,
+    "moss": 0.6,
+    "rock_materials": [
+      "mossy",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "oak",
+      "oak",
+      "oak",
+      "spruce",
+      "birch"
+    ]
+  }
+}

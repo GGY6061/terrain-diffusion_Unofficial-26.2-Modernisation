@@ -1,0 +1,23 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:oak_savanna",
+    "pebbles": 2.5,
+    "rocks": 0.8,
+    "boulders": 0.15,
+    "sticks": 1.19,
+    "rock_materials": [
+      "calcite",
+      "diorite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "oak",
+      "oak",
+      "oak"
+    ]
+  }
+}

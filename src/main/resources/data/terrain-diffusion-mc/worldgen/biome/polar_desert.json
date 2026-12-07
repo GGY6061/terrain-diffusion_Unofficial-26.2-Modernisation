@@ -55,7 +55,8 @@
       "terrain-diffusion-mc:polar_desert/frost_shatter"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:polar_desert/ground_decor"
     ]
   ],
   "has_precipitation": true,

@@ -1,0 +1,30 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:sea_cliffs",
+    "pebbles": 10.0,
+    "rocks": 5.0,
+    "boulders": 1.5,
+    "sticks": 0.065,
+    "pinecones": 0.412,
+    "rock_materials": [
+      "diorite",
+      "calcite",
+      "sandstone",
+      "sandstone",
+      "sandstone",
+      "andesite",
+      "tuff",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce"
+    ],
+    "river": 1.3
+  }
+}

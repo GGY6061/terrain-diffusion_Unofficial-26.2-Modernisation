@@ -64,7 +64,8 @@
       "terrain-diffusion-mc:mountain_hemlock_parkland/snow_patch"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:mountain_hemlock_parkland/ground_decor"
     ]
   ],
   "has_precipitation": true,

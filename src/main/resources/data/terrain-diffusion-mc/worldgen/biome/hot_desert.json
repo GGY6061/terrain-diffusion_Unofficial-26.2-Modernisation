@@ -59,7 +59,9 @@
       "terrain-diffusion-mc:hot_desert/date_palms"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:hot_desert/riverside_date_palms",
+      "terrain-diffusion-mc:hot_desert/ground_decor"
     ]
   ],
   "has_precipitation": false,

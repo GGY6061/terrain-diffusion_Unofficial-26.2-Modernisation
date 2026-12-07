@@ -1,0 +1,34 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:subalpine_forest",
+    "pebbles": 2.4,
+    "rocks": 1.12,
+    "boulders": 0.32,
+    "sticks": 4.535,
+    "pinecones": 3.628,
+    "moss": 0.15,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "stone",
+      "calcite",
+      "diorite",
+      "stone",
+      "deepslate",
+      "tuff",
+      "andesite",
+      "andesite",
+      "tuff",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce"
+    ]
+  }
+}

@@ -58,7 +58,8 @@
       "terrain-diffusion-mc:desert_palm_oasis/shrubs"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:desert_palm_oasis/ground_decor"
     ]
   ],
   "has_precipitation": false,

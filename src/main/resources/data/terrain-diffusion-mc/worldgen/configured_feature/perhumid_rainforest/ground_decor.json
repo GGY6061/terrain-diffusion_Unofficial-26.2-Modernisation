@@ -1,0 +1,27 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:perhumid_rainforest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 6.35,
+    "pinecones": 3.801,
+    "moss": 0.6,
+    "rock_materials": [
+      "mossy",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce",
+      "oak",
+      "mangrove"
+    ]
+  }
+}

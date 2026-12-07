@@ -57,7 +57,8 @@
       "terrain-diffusion-mc:tallgrass_prairie/bur_oak"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:tallgrass_prairie/ground_decor"
     ]
   ],
   "has_precipitation": true,

@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_boulder_b",
+  "textures": {
+    "side": "minecraft:block/blackstone",
+    "top": "minecraft:block/blackstone_top"
+  }
+}

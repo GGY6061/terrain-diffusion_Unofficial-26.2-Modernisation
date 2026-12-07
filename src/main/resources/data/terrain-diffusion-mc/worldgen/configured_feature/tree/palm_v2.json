@@ -1,0 +1,28 @@
+{
+  "type": "terrain-diffusion-mc:palm",
+  "config": {
+    "style": "coconut",
+    "trunk": {
+      "Name": "minecraft:jungle_log",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "leaves": {
+      "Name": "minecraft:jungle_leaves",
+      "Properties": {
+        "distance": "7",
+        "persistent": "false",
+        "waterlogged": "false"
+      }
+    },
+    "height": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 9,
+      "max_inclusive": 14
+    },
+    "lean": 2.5,
+    "fruit": 0.35,
+    "legacy": "terrain-diffusion-mc:tree/palm"
+  }
+}

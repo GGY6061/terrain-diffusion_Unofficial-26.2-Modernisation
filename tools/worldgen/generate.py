@@ -188,6 +188,14 @@ BLOCK_TAGS = {
     "ground_replaceable": [SOIL, "#minecraft:sand", "minecraft:gravel", "#minecraft:base_stone_overworld",
                            "#minecraft:terracotta", "minecraft:calcite", "minecraft:clay", "minecraft:packed_mud",
                            "minecraft:smooth_basalt", "minecraft:basalt"],
+    # natural ground a pebble, rock, stick or shell may lie on (GroundDecorFeature): not snow, ice,
+    # paths, planks or anything built
+    "decor_ground": [SOIL, "#minecraft:sand", "minecraft:gravel", "#minecraft:base_stone_overworld",
+                     "#minecraft:terracotta", "minecraft:calcite", "minecraft:clay", "minecraft:packed_mud",
+                     "minecraft:mud", "minecraft:smooth_basalt", "minecraft:basalt", "minecraft:blackstone",
+                     "minecraft:cobblestone", "minecraft:mossy_cobblestone", "minecraft:sandstone",
+                     "minecraft:smooth_sandstone", "minecraft:red_sandstone", "minecraft:smooth_red_sandstone",
+                     "minecraft:moss_block", "minecraft:coarse_dirt", "minecraft:rooted_dirt"],
 }
 
 # Vanilla biome tags that also exist for vanilla biomes: written with replace=false so they merge.
@@ -264,7 +272,9 @@ def write_lang(biome_list):
     p = os.path.join(RES, "assets", NS, "lang", "en_us.json")
     with open(p, encoding="utf-8") as f:
         lang = json.load(f)
-    lang = {k: v for k, v in lang.items() if not k.startswith(f"biome.{NS}.")}
+    lang = {k: v for k, v in lang.items() if not k.startswith(f"biome.{NS}.") and not k.startswith(f"block.{NS}.")}
+    import decor
+    decor.write_assets(RES, lang)
     for b in biome_list:
         lang[f"biome.{NS}.{b.key}"] = b.name
     write_json(p, lang)

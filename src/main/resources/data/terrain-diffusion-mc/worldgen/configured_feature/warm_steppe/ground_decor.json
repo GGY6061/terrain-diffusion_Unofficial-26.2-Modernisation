@@ -1,0 +1,23 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:warm_steppe",
+    "pebbles": 2.5,
+    "rocks": 0.8,
+    "boulders": 0.15,
+    "sticks": 0.585,
+    "rock_materials": [
+      "sandstone",
+      "sandstone",
+      "sandstone",
+      "sandstone"
+    ],
+    "geology": true,
+    "woods": [
+      "acacia",
+      "acacia",
+      "acacia",
+      "acacia"
+    ]
+  }
+}

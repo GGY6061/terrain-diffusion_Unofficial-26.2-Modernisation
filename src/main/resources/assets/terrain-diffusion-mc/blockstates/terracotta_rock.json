@@ -1,0 +1,68 @@
+{
+  "variants": {
+    "waterlogged=false": [
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a",
+        "y": 270
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b",
+        "y": 270
+      }
+    ],
+    "waterlogged=true": [
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_a",
+        "y": 270
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b"
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b",
+        "y": 90
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b",
+        "y": 180
+      },
+      {
+        "model": "terrain-diffusion-mc:block/decor/terracotta_rock_b",
+        "y": 270
+      }
+    ]
+  }
+}

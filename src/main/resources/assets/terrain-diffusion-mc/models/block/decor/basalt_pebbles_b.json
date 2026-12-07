@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_pebbles_b",
+  "textures": {
+    "side": "minecraft:block/basalt_side",
+    "top": "minecraft:block/basalt_top"
+  }
+}

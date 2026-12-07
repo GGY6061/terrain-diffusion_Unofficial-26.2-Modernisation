@@ -1,0 +1,32 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:kauri_forest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 4.925,
+    "pinecones": 0.979,
+    "moss": 0.6,
+    "rock_materials": [
+      "mossy",
+      "andesite",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "oak",
+      "oak",
+      "oak",
+      "dark_oak",
+      "dark_oak",
+      "dark_oak",
+      "jungle",
+      "jungle",
+      "jungle",
+      "pale_oak"
+    ]
+  }
+}

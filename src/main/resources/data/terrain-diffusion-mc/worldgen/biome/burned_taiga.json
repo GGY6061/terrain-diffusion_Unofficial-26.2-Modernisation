@@ -58,7 +58,8 @@
       "terrain-diffusion-mc:burned_taiga/blueberries"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:burned_taiga/ground_decor"
     ]
   ],
   "has_precipitation": true,

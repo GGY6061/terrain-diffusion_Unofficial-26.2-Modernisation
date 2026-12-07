@@ -1,0 +1,26 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:substrate_overworld",
+    "#minecraft:sand",
+    "minecraft:gravel",
+    "#minecraft:base_stone_overworld",
+    "#minecraft:terracotta",
+    "minecraft:calcite",
+    "minecraft:clay",
+    "minecraft:packed_mud",
+    "minecraft:mud",
+    "minecraft:smooth_basalt",
+    "minecraft:basalt",
+    "minecraft:blackstone",
+    "minecraft:cobblestone",
+    "minecraft:mossy_cobblestone",
+    "minecraft:sandstone",
+    "minecraft:smooth_sandstone",
+    "minecraft:red_sandstone",
+    "minecraft:smooth_red_sandstone",
+    "minecraft:moss_block",
+    "minecraft:coarse_dirt",
+    "minecraft:rooted_dirt"
+  ]
+}

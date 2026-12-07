@@ -1,0 +1,27 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:kerangas_heath_forest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 4.4,
+    "pinecones": 0.722,
+    "moss": 0.4,
+    "rock_materials": [
+      "stone",
+      "terracotta",
+      "terracotta",
+      "terracotta"
+    ],
+    "geology": true,
+    "woods": [
+      "jungle",
+      "jungle",
+      "jungle",
+      "jungle",
+      "oak",
+      "pale_oak"
+    ]
+  }
+}

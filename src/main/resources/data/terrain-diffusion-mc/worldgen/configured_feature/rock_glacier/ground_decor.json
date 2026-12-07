@@ -1,0 +1,26 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:rock_glacier",
+    "pebbles": 10.0,
+    "rocks": 5.0,
+    "boulders": 1.5,
+    "rock_materials": [
+      "granite",
+      "diorite",
+      "stone",
+      "calcite",
+      "diorite",
+      "stone",
+      "deepslate",
+      "tuff",
+      "andesite",
+      "andesite",
+      "tuff",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "river": 1.3
+  }
+}

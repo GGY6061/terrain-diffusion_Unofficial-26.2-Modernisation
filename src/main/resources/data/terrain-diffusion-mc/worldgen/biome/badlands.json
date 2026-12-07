@@ -58,7 +58,8 @@
       "terrain-diffusion-mc:badlands/prickly_pear"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:badlands/ground_decor"
     ]
   ],
   "has_precipitation": false,

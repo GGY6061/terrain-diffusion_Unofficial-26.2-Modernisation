@@ -70,6 +70,14 @@ public final class TerrainDiffusionConfig {
         return readBoolean("weather.regional", true);
     }
 
+    /**
+     * Whether new chunks of worlds made since decor version 1 get ground decorations (pebbles, rocks,
+     * boulders, sticks, pinecones, shells, driftwood, bones). Worlds made before never get them.
+     */
+    public static boolean groundDecorations() {
+        return readBoolean("worldgen.ground_decorations", true);
+    }
+
     /** Region side length in blocks. Must be a positive power of 2 (128, 256, 512, ...). */
     public static int tileSize() {
         int configuredTileSize = readInt("tile_size", DEFAULT_TILE_SIZE);

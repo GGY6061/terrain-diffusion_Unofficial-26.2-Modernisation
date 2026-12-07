@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:grassy_gum_woodland",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 1.4,
+    "moss": 0.05,
+    "rock_materials": [
+      "sandstone",
+      "sandstone",
+      "sandstone",
+      "sandstone"
+    ],
+    "geology": true,
+    "woods": [
+      "birch",
+      "birch",
+      "birch",
+      "birch",
+      "oak"
+    ]
+  }
+}

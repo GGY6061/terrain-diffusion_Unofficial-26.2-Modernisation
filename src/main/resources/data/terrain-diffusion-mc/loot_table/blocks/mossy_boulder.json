@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "terrain-diffusion-mc:mossy_boulder"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "terrain-diffusion-mc:blocks/mossy_boulder"
+}

@@ -47,7 +47,8 @@
       "terrain-diffusion-mc:shingle_beach/pebbles"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:shingle_beach/ground_decor"
     ]
   ],
   "has_precipitation": true,

@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:coastal_dune_field",
+    "pebbles": 1.5,
+    "rocks": 0.2,
+    "sticks": 0.065,
+    "pinecones": 0.412,
+    "shells": 7.0,
+    "driftwood": 1.2,
+    "rock_materials": [
+      "sandstone",
+      "sandstone",
+      "sandstone",
+      "sandstone"
+    ],
+    "geology": true,
+    "woods": [
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce"
+    ]
+  }
+}

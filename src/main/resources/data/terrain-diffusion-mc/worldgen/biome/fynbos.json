@@ -51,7 +51,8 @@
       "terrain-diffusion-mc:fynbos/flowers"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:fynbos/ground_decor"
     ]
   ],
   "has_precipitation": true,

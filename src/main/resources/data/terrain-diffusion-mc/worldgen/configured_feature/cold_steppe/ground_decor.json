@@ -1,0 +1,28 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:cold_steppe",
+    "pebbles": 2.5,
+    "rocks": 0.8,
+    "boulders": 0.15,
+    "sticks": 0.195,
+    "pinecones": 0.218,
+    "rock_materials": [
+      "andesite",
+      "tuff",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "oak",
+      "oak",
+      "oak",
+      "spruce",
+      "spruce",
+      "spruce",
+      "spruce"
+    ]
+  }
+}

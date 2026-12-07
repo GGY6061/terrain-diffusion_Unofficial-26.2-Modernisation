@@ -2057,6 +2057,11 @@ def build_all():
             raise KeyError(f"no vegetation for {b.key}")
         f(b.sink)
         use(b.sink, TOP, "freeze_top_layer")
+    import decor
+    decor.build_new_trees(BIOMES)
+    for b in BIOMES:
+        decor.add_biome_trees(b)
+        decor.add_biome_decor(b)
     return BIOMES
 
 

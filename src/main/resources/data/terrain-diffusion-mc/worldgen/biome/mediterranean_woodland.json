@@ -52,7 +52,9 @@
       "terrain-diffusion-mc:mediterranean_woodland/limestone"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:mediterranean_woodland/cypresses",
+      "terrain-diffusion-mc:mediterranean_woodland/ground_decor"
     ]
   ],
   "has_precipitation": true,

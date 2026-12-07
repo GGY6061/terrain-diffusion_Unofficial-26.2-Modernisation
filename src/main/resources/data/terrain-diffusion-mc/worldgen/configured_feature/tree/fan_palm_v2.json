@@ -1,0 +1,27 @@
+{
+  "type": "terrain-diffusion-mc:palm",
+  "config": {
+    "style": "fan",
+    "trunk": {
+      "Name": "minecraft:jungle_log",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "leaves": {
+      "Name": "minecraft:jungle_leaves",
+      "Properties": {
+        "distance": "7",
+        "persistent": "false",
+        "waterlogged": "false"
+      }
+    },
+    "height": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 7,
+      "max_inclusive": 12
+    },
+    "lean": 0.6,
+    "legacy": "terrain-diffusion-mc:tree/fan_palm"
+  }
+}

@@ -13,6 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Regional weather in a Terrain Diffusion overworld: whether it rains at a place is asked of the
  * weather there, and the client's sky, rain and thunder follow the weather around the player.
+ * The client's rain level is 0 wherever nothing falls ({@link ClientWeather#shownRain}): shader
+ * packs dry the ground from it (Iris' {@code wetness}), so a faint tail of the weather's rain
+ * field must not read as rain.
  * Verified against 26.2: {@code public float getRainLevel(float)}, {@code getThunderLevel(float)}
  * and {@code public Biome.Precipitation precipitationAt(BlockPos)}, which begins with
  * {@code isRaining()}.
@@ -23,7 +26,16 @@ public abstract class LevelWeatherMixin {
     private void terrainDiffusion$localRain(float partialTick, CallbackInfoReturnable<Float> cir) {
         Level self = (Level) (Object) this;
         if (self.isClientSide() && ClientWeather.active() && self.dimension() == Level.OVERWORLD) {
-            cir.setReturnValue(ClientWeather.rain(partialTick));
+            cir.setReturnValue(ClientWeather.shownRain(partialTick));
+        }
+    }
+
+    /** The client's "is it raining here": the same threshold the server uses for rain at a place. */
+    @Inject(method = "isRaining", at = @At("HEAD"), cancellable = true)
+    private void terrainDiffusion$rainingHereClient(CallbackInfoReturnable<Boolean> cir) {
+        Level self = (Level) (Object) this;
+        if (self.isClientSide() && ClientWeather.active() && self.dimension() == Level.OVERWORLD) {
+            cir.setReturnValue(ClientWeather.raining());
         }
     }
 
@@ -31,7 +43,7 @@ public abstract class LevelWeatherMixin {
     private void terrainDiffusion$localThunder(float partialTick, CallbackInfoReturnable<Float> cir) {
         Level self = (Level) (Object) this;
         if (self.isClientSide() && ClientWeather.active() && self.dimension() == Level.OVERWORLD) {
-            cir.setReturnValue(ClientWeather.thunder(partialTick) * ClientWeather.rain(partialTick));
+            cir.setReturnValue(ClientWeather.thunder(partialTick) * ClientWeather.shownRain(partialTick));
         }
     }
 

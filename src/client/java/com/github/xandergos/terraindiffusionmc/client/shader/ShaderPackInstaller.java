@@ -52,7 +52,8 @@ public final class ShaderPackInstaller {
     /** The files bundled with the mod: shared include, Photon glue, standalone pack. */
     private static final String[] INCLUDE = {"include/td/td_weather.glsl"};
     private static final String[] PHOTON_GLUE = {
-            "photon/td_photon_coverage.glsl", "photon/td_photon_storms.glsl", "photon/td_photon_shadow.glsl"};
+            "photon/td_photon_coverage.glsl", "photon/td_photon_storms.glsl", "photon/td_photon_shadow.glsl",
+            "photon/td_photon_puddles.glsl"};
 
     /** What happened to one pack. */
     public record Result(String pack, String output, String status, List<String> skipped) {
@@ -179,6 +180,19 @@ public final class ShaderPackInstaller {
                                 + "            * linear_step(0.45, 0.7, uWeatherHere.x);\n"
                                 + "    }\n"
                                 + "\n    return params;\n}\n"))));
+        // Photon's puddles follow Iris' wetness, which follows the rain level and dries in a fixed
+        // way (and its puddles turn to mirrors at any wetness at all). Under the regional weather
+        // they follow the water the mod keeps on the ground (uGroundWater), which dries with the
+        // sun, the wind and the air; the gate before them in the deferred pass asks the same.
+        patches.add(new Patch("wet ground and puddles that dry after the rain", List.of(
+                new Edit("shaders/include/surface/rain_puddles.glsl", "bool get_rain_puddles(\n",
+                        "bool td_photon_get_rain_puddles(\n"),
+                new Edit("shaders/include/surface/rain_puddles.glsl", "#endif // INCLUDE_MISC_RAIN_PUDDLES\n",
+                        tag + "#include \"/include/td/td_photon_puddles.glsl\"\n\n#endif // INCLUDE_MISC_RAIN_PUDDLES\n"),
+                new Edit("shaders/program/d4_deferred_shading.fsh",
+                        "        if (wetness > eps && biome_may_rain > eps) {\n",
+                        "        if ((uWeatherActive > 0.5 ? max(uGroundWater.x, uGroundWater.y) : wetness) > eps\n"
+                                + "            && biome_may_rain > eps) { " + tag))));
         patches.add(new Patch("darker sky light under storms", List.of(new Edit("shaders/program/d0_sky_map.vsh",
                 "    ambient_color = get_ambient_color();\n",
                 "    ambient_color = get_ambient_color();\n    ambient_color *= td_ambient_dim_here(); " + tag))));

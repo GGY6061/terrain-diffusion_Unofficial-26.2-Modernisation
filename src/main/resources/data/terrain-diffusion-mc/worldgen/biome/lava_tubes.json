@@ -61,7 +61,8 @@
       "terrain-diffusion-mc:lava_tubes/short_grass"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "terrain-diffusion-mc:lava_tubes/ground_decor"
     ]
   ],
   "has_precipitation": true,

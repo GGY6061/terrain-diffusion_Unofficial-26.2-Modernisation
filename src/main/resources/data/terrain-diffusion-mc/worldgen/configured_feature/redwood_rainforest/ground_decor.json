@@ -1,0 +1,28 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:redwood_rainforest",
+    "pebbles": 1.5,
+    "rocks": 0.7,
+    "boulders": 0.2,
+    "sticks": 5.0,
+    "pinecones": 2.872,
+    "moss": 0.5,
+    "rock_materials": [
+      "deepslate",
+      "tuff",
+      "andesite",
+      "andesite"
+    ],
+    "geology": true,
+    "woods": [
+      "mangrove",
+      "mangrove",
+      "mangrove",
+      "mangrove",
+      "oak",
+      "oak",
+      "spruce"
+    ]
+  }
+}

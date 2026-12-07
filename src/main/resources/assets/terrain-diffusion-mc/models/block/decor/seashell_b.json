@@ -1,0 +1,7 @@
+{
+  "parent": "terrain-diffusion-mc:block/decor/template_seashell_b",
+  "textures": {
+    "side": "minecraft:block/pink_terracotta",
+    "top": "minecraft:block/white_terracotta"
+  }
+}

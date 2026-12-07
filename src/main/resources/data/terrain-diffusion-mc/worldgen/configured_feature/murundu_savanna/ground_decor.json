@@ -1,0 +1,25 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:murundu_savanna",
+    "pebbles": 0.3,
+    "rocks": 0.1,
+    "sticks": 0.362,
+    "rock_materials": [
+      "stone",
+      "terracotta",
+      "terracotta",
+      "terracotta"
+    ],
+    "geology": true,
+    "woods": [
+      "acacia",
+      "acacia",
+      "acacia",
+      "acacia",
+      "jungle",
+      "jungle"
+    ],
+    "river": 0.6
+  }
+}

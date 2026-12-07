@@ -1,0 +1,28 @@
+{
+  "type": "terrain-diffusion-mc:palm",
+  "config": {
+    "style": "date",
+    "trunk": {
+      "Name": "minecraft:stripped_jungle_log",
+      "Properties": {
+        "axis": "y"
+      }
+    },
+    "leaves": {
+      "Name": "minecraft:jungle_leaves",
+      "Properties": {
+        "distance": "7",
+        "persistent": "false",
+        "waterlogged": "false"
+      }
+    },
+    "height": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 6,
+      "max_inclusive": 10
+    },
+    "lean": 1.0,
+    "fruit": 0.5,
+    "near_water": 5
+  }
+}

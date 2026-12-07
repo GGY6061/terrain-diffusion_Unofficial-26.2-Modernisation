@@ -1,0 +1,24 @@
+{
+  "type": "terrain-diffusion-mc:ground_decor",
+  "config": {
+    "biome": "terrain-diffusion-mc:bottomland_hardwood_forest",
+    "pebbles": 0.3,
+    "rocks": 0.1,
+    "sticks": 2.05,
+    "rock_materials": [
+      "andesite",
+      "tuff",
+      "stone",
+      "stone"
+    ],
+    "geology": true,
+    "woods": [
+      "oak",
+      "oak",
+      "oak",
+      "oak",
+      "spruce"
+    ],
+    "river": 0.6
+  }
+}
