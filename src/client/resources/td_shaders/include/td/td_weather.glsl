@@ -409,6 +409,9 @@ float td_pixel_m = 0.0;
 // The detail wanted for the coarse billows of big far clouds (td_render_clouds sets it for the
 // samples along the view ray only, not for the light), 0 otherwise.
 float td_far_detail = 0.0;
+// The direction towards the sun while td_render_clouds draws (0 otherwise): the big clouds' lobes
+// are shaded on the side turned from it.
+vec3 td_sun = vec3(0.0);
 
 bool td_has_noise() { return uCloudOptions.z > 0.5; }
 
@@ -894,7 +897,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         // storm's trunk lobes the size of a big tower's near, coarser far away (where those
         // would be under a pixel: a far storm's crown still shows its lobes)
         float b1 = clamp(best.z * 1.4, 240.0, mix(1500.0, 2900.0, tower));
-        if (trunk_k) b1 = clamp(16.0 * px, 2200.0, 4000.0);
+        if (trunk_k) b1 = clamp(12.0 * px, 1400.0, 4000.0);
         vec4 da = td_detail_noise(p3 / b1);
         // the cauliflower: round bulges, each octave about half as big again as the next, each
         // pushing the surface out or in by about half its own size (bulges on bulges, sharp creases
@@ -922,6 +925,15 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
         disp *= smoothstep(0.0, 0.25 * b1, side - td_cu_g2);
         disp = min(disp, 0.8 * td_cu_room);
         lobe_l = smoothstep(-0.45, 0.25, disp / sa.x);
+        // (on a big cloud, a lobe's face turned from the sun is shaded: where the billows push
+        // further out a little way towards the sun than here, this point lies in their lee; the
+        // light march sees the shapes too coarsely for that, so it would only add grain)
+        if (detail > 0.0 && (trunk_k || best.z > 700.0) && td_sun.y > 0.0 && wa.x > 0.0) {
+            vec4 dsun = td_detail_noise((p3 + td_sun * (0.3 * b1)) / b1);
+            vec3 rs = 1.0 - (1.0 - dsun.rgb) * (1.0 - dsun.rgb);
+            float lee = smoothstep(-0.1, 0.5, dot((rs - ra) * sa, wa) / sa.x) * wa.x;
+            lobe_l *= 1.0 - 0.75 * lee;
+        }
         // the sides billowed right down to the base (a little less low down), so the base's edge
         // is lobed, not a smooth lens; the base itself flat, fraying into wisps a few tens of
         // metres deep
@@ -973,7 +985,7 @@ float td_convective(vec2 q, float z, float depth, float cover, float tower, floa
     // (a storm's trunk: its sunlit wall a little dimmer, its creases darker again, so its lobes
     // stand out on it; at full strength the wall is far past the eye's (the tonemap's) white, and
     // the creases between the lobes barely show)
-    if (trunk_k) td_inscatter *= mix(0.5, 0.8, lobe_l);
+    if (trunk_k) td_inscatter *= mix(0.5, 0.88, smoothstep(0.1, 0.9, lobe_l));
     return body;
 }
 
@@ -1062,7 +1074,14 @@ float td_low_cloud(vec2 q, vec2 xz, float hm, vec4 w, vec4 l, float detail) {
                 vec4 tb = td_detail_noise(vec3(q.x, z * 0.75, q.y) / 11000.0 + 0.53);
                 float bub = 1.0 - (1.0 - tb.r) * (1.0 - tb.r);
                 float side = (w.g - thr) / slope + 1500.0 * (0.45 - f1) + (bub - 0.62) * 1500.0 - 2500.0 * (1.0 - firm);
-                trunk = vec2(min(side, T * (mix(0.84, 1.0, f1v.w) - 0.5 * min(f1 * f1, 0.4)) - z), z / T);
+                // (each tower's top domed, its thermals pushing up through it too, and rounded off
+                // into its wall over about a seventh of its height: no flat shelves; the whole
+                // trunk's crown lower towards its walls, a dome, not a lid)
+                float topd = T * (mix(0.84, 1.0, f1v.w) - 0.5 * min(f1 * f1, 0.4) + 0.12 * (bub - 0.62)
+                                  - 0.1 * (1.0 - smoothstep(0.0, 6000.0, (w.g - thr) / slope))) - z;
+                float kt = 0.15 * T;
+                float ht = td_saturate(0.5 + 0.5 * (topd - side) / kt);
+                trunk = vec2(mix(topd, side, ht) - kt * ht * (1.0 - ht), z / T);
                 // round it the heaps stay lower (no legs of their own beside it)
                 float near_t = smoothstep(0.0, 0.25, w.g + slope * 3000.0 - thr) * (1.0 - smoothstep(thr - 0.04, thr, w.g));
                 cdepth = depth * (1.0 - 0.55 * near_t);
@@ -1704,6 +1723,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
     float horizontal = length(dir.xz);
     bool layers = deep_only < 0.5;
     td_beyond = layers;
+    td_sun = light_dir;
     float t_end = (layers ? td_far_reach() : td_cloud_reach()) / max(horizontal, 1e-3);
     if (max_distance >= 0.0) t_end = min(t_end, max_distance);
     t1 = min(t1, t_end);
@@ -1888,8 +1908,9 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
             // (a long step stands for all the cloud along it: the shapes it sees are blurred to
             // about its length, so where it lands by a few metres more or less, or a cloud's edge
             // falls in it, changes little; sharp, they made the light flicker from pixel to pixel
-            // into grain on every sunlit face)
-            td_view_m = max(3.0 * metres + 300.0, 180.0 * seg);
+            // into grain on every sunlit face; the light sees the shapes about twice as coarse as
+            // the coarsest billows a pixel shows, so it lands on smooth shapes, not on lobes)
+            td_view_m = max(6.0 * metres + 300.0, 360.0 * seg);
             if (pl.y > lid) break;
             vec2 dl = td_density(pl, deep_only, ld);
             od += td_extinction(dl, celsius) / mpb * seg;
@@ -1965,6 +1986,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
     if (!high_done && r.transmittance > 0.01) td_add_high(r, weight, weighted, origin, dir, th, L);
     if (weight > 0.0) r.depth = weighted / weight;
     td_beyond = false;
+    td_sun = vec3(0.0);
     td_view_m = 0.0;
     return r;
 }
