@@ -1743,6 +1743,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
     float fine_min = 12.0 / mpb;
     float t = t0;
     bool fine = false, entered = false;
+    float last_dt = 0.0;     // (the step that led here)
     int empty = 0;
     float hit_t = 0.0;
     float lit_od = -1.0, lit_occ = 0.0;     // the light of the last lit sample
@@ -1795,7 +1796,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
             entered = false;
             empty = 0;
             hit_t = t;
-            t = max(t0, t - coarse + dither * fine_dt);
+            t = max(t0, t - max(coarse, last_dt) + dither * fine_dt);
             prev_t = -1.0;
             continue;
         }
@@ -1826,6 +1827,12 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
             dt = fine_dt;
             if (entered && shell > -0.23 && shell < 0.38 && d.x < 0.6) dt = min(dt, max(ta * 0.0045, fine_min));
             else if (d.x >= 0.6) dt = max(dt, min(1.1 / max(sigma, 1e-6), 2.0 * dt));
+        } else if (d.x + d.y < 1e-3 && w.g < 0.42 && td_alt(p.y) > td_alt(td_cloud_top(w)) + 400.0 && abs(dir.y) > 0.02) {
+            // (high over the tops here, with no storm near: no low cloud and no anvil can be this
+            // high, so the steps lengthen: up to where the tops are, coming down, or twice as long
+            // going up, where taller cloud further on is still found in time)
+            if (td_anvils(p.xz).r < 0.01)
+                dt = dir.y < 0.0 ? clamp(0.85 * (td_alt(p.y) - td_alt(td_cloud_top(w)) - 300.0) / (mpb * -dir.y), coarse, 4.0 * coarse) : 2.0 * coarse;
         }
         // how much of the ray the sample stands for: its step on, but where it is the first inside
         // a heaped cloud's surface, from where the ray crossed it (between it and the sample
@@ -1849,6 +1856,7 @@ TdClouds td_render_clouds(vec3 origin, vec3 dir, float max_distance, vec3 light_
         prev_sd = sd;
         prev_t = fine ? ta : -1.0;
         t += dt;
+        last_dt = dt;
         if (d.x + d.y < 1e-3) continue;
         float step_t = exp(-sigma * len);
         float hm = td_alt(p.y);
