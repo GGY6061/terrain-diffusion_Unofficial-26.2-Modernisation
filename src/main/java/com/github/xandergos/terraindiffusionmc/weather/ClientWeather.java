@@ -31,6 +31,12 @@ public final class ClientWeather {
     private static final FastNoiseLite STRENGTH = noise(0x6057), VEER = noise(0x7EE2);
     /** How far the clouds have drifted with the wind (blocks), and last tick's value. */
     private static double cloudX, cloudZ, oCloudX, oCloudZ;
+    /**
+     * Water on the ground around the player (mm): the film that wets every surface, and the water
+     * standing in hollows (puddles). Filled by the rain that falls here, emptied by evaporation
+     * (sun, wind, dry and warm air) and, for puddles, by soaking away.
+     */
+    private static float film, puddle;
 
     private ClientWeather() {
     }
@@ -83,8 +89,12 @@ public final class ClientWeather {
     /** Cloud drift per tick (blocks) per m/s of wind: 10 m/s moves the clouds about 1 block a second. */
     private static final double DRIFT = 0.005;
 
-    /** Called every client tick. */
-    public static void tick() {
+    /**
+     * Called every client tick.
+     *
+     * @param clock the overworld clock ({@code getOverworldClockTime()}; 0 is 06:00), for the sun that dries the ground
+     */
+    public static void tick(long clock) {
         if (sinceReport < Integer.MAX_VALUE) sinceReport++;
         oRain = rain;
         oThunder = thunder;
@@ -110,6 +120,94 @@ public final class ClientWeather {
             cloudX += windU * DRIFT;
             cloudZ += windV * DRIFT;
         }
+        groundWater(clock);
+    }
+
+    /** Rain level (the server's, 0..1) at and below which nothing falls: {@link WeatherService#RAIN_VISIBLE}. */
+    private static final float VISIBLE = WeatherService.RAIN_VISIBLE;
+
+    /**
+     * The rain level as rendering sees it: 0 while nothing falls (the weather's rain level is a
+     * smooth field whose edge and tail, below {@link #VISIBLE}, bring no rain), rising to 1 with
+     * the heaviest rain. Vanilla's sky and rain, and shader packs' {@code rainStrength} and
+     * {@code wetness}, read this.
+     */
+    public static float shownRain(float partialTick) {
+        return shown(rain(partialTick));
+    }
+
+    /** Whether rain or snow falls where the player is (the client's {@code Level.isRaining()}). */
+    public static boolean raining() {
+        return rain > VISIBLE;
+    }
+
+    private static float shown(float r) {
+        return r <= VISIBLE ? 0f : Math.min(1f, (r - VISIBLE) / (1f - VISIBLE));
+    }
+
+    /** Game hours per tick: a day of 24000 ticks is 24 hours (the calendar's time, FINAL_ATMOSPHERE §9.2). */
+    private static final float HOURS_PER_TICK = 24f / 24000f;
+    /**
+     * Water wet surfaces hold, with the top of the soil that darkens with it (mm), and the most
+     * that stands in a hollow (mm).
+     */
+    private static final float FILM_MM = 1.5f, PUDDLE_MM = 8f;
+    /** Hollows gather the runoff of the ground around them: water in a puddle per mm of rain once surfaces are wet. */
+    private static final float RUNOFF = 2.5f;
+    /** Puddle water soaking into the ground (mm per game hour), on top of evaporation. */
+    private static final float SOAK_MM_H = 0.3f;
+
+    /**
+     * Steps the water on the ground by one tick: rain (as mm per game hour, 8·rain² as in
+     * {@link #legacyDetail}) wets surfaces in a few seconds and fills hollows; once it stops,
+     * evaporation dries them at a rate from the sun on the ground (its height and the cloud),
+     * the wind and how dry the air is, in the spirit of Penman's equation: about 0.7 mm per hour
+     * at a sunny, breezy noon, 0.15 under a grey sky, a few hundredths on a still, humid night.
+     * In sun and wind wet ground dries in about two game hours and puddles in seven (a minute
+     * and a half and six minutes of play); under a grey sky in eight and seventeen; on a still,
+     * humid night it stays wet till the morning sun. Nothing dries in a frost, and puddles do not
+     * show while frozen (see {@link #puddles()}).
+     */
+    private static void groundWater(long clock) {
+        if (!active()) {
+            film = puddle = 0f;
+            return;
+        }
+        float h = HOURS_PER_TICK;
+        boolean snow = legacyPrecipType() == Thermo.SNOW;
+        float r = raining() && !snow ? rain : 0f;
+        if (r > 0f) {
+            float mmH = 8f * r * r;
+            // even a drizzle wets surfaces within a few game minutes; what they do not hold runs into the hollows
+            float wetted = Math.min(FILM_MM, film + Math.max(mmH, 2f) * h) - film;
+            film += wetted;
+            puddle = Math.min(PUDDLE_MM, puddle + Math.max(0f, mmH * h - wetted) * RUNOFF);
+            return;
+        }
+        // sun on the ground: its height (0 at 06:00 and 18:00, 1 at noon), thinned by the cloud
+        float sunHeight = (float) Math.max(0.0, Math.sin(2.0 * Math.PI * Math.floorMod(clock, 24000L) / 24000.0));
+        float c = Math.max(0f, Math.min(1f, cloud));
+        float sun = sunHeight * (1f - 0.75f * (float) Math.pow(c, 3.4));
+        float t = temperature, rh = Math.max(0f, Math.min(1f, humidity));
+        float vpd = (float) (6.112 * Math.exp(17.62 * t / (243.12 + t))) * (1f - rh);   // hPa
+        float wind = (float) Math.hypot(localU, localV);
+        float evap = 0.45f * sun + 0.008f * (1f + 0.5f * wind) * vpd;   // mm per game hour
+        evap *= Math.max(0f, Math.min(1f, (t + 2f) / 4f));              // frozen: no drying
+        evap = Math.max(evap, t > 0f ? 0.01f : 0f);
+        film = Math.max(0f, film - evap * h);
+        puddle = Math.max(0f, puddle - (evap + (t > 0f ? SOAK_MM_H : 0f)) * h);
+    }
+
+    /** How wet the ground's surfaces are where the player is, 0 (dry) to 1 (soaked). */
+    public static float groundWet() {
+        return active() ? film / FILM_MM : 0f;
+    }
+
+    /** How full the hollows are, 0 (no puddles) to 1 (the most that stands); 0 while frozen. */
+    public static float puddles() {
+        if (!active()) return 0f;
+        float thaw = Math.max(0f, Math.min(1f, (temperature + 1f) / 2f));
+        return Math.min(1f, puddle / PUDDLE_MM) * thaw;
     }
 
     /**
@@ -157,6 +255,7 @@ public final class ClientWeather {
         gustU = gustV = oGustU = oGustV = peak = 0f;
         java.util.Arrays.fill(RECENT, 0f);
         cloudX = cloudZ = oCloudX = oCloudZ = 0;
+        film = puddle = 0f;
     }
 
     /** Air temperature where the player stands (degC). */

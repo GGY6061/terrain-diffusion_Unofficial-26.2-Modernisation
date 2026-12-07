@@ -50,6 +50,7 @@ import java.nio.FloatBuffer;
  *   <tr><td>float uLightningFlashIntensity</td><td>its brightness now, 0..1</td></tr>
  *   <tr><td>float uWeatherActive</td><td>1 when the world runs Terrain Diffusion's regional weather</td></tr>
  *   <tr><td>vec4 uWeatherHere</td><td>over the player: cloud (R), cloud tops (G), temperature degC, humidity 0..1</td></tr>
+ *   <tr><td>vec2 uGroundWater</td><td>the ground around the player: x how wet its surfaces are 0..1, y how full the puddles are 0..1 (0 while frozen); both dry after the rain, see {@link ClientWeather#groundWet}</td></tr>
  *   <tr><td>vec2 uCloudDriftXZ</td><td>how far the clouds have drifted (blocks), to move cloud noise with them</td></tr>
  *   <tr><td>vec2 uWindOffsetXZ</td><td>how far the air near the ground has moved (blocks), wrapping every 4608</td></tr>
  *   <tr><td>float uWindPhase</td><td>plant flutter phase in cycles, quicker in more wind, wrapping every 1000</td></tr>
@@ -491,6 +492,11 @@ public final class WeatherShaderBridge {
         Minecraft mc = Minecraft.getInstance();
         float[] rg = mc.player == null ? new float[2] : GRID.here(mc.player.getX(), mc.player.getZ(), time());
         return new Vector4f(rg[0], rg[1], ClientWeather.temperature(), ClientWeather.humidity());
+    }
+
+    /** Water on the ground around the player: surfaces' wetness and puddles' fill, 0..1 each. */
+    public static Vector2f groundWater() {
+        return new Vector2f(ClientWeather.groundWet(), ClientWeather.puddles());
     }
 
     public static Vector2f cloudDrift() {

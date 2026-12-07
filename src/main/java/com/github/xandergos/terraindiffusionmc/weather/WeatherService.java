@@ -215,9 +215,16 @@ public final class WeatherService {
         };
     }
 
+    /**
+     * The weather's rain level (0..1) at and below which no rain or snow falls. The level is a
+     * smooth field: it fades in at the edge of a rain area and, once the rain has passed, out
+     * over many minutes; below this nothing falls, nothing is wet and the client shows no rain.
+     */
+    public static final float RAIN_VISIBLE = 0.15f;
+
     /** Whether it rains (or snows) over block column (x, z). */
     public static boolean rainingAt(Level level, BlockPos pos) {
-        return at(level, pos.getX() + 0.5, pos.getZ() + 0.5).rain() > 0.15f;
+        return at(level, pos.getX() + 0.5, pos.getZ() + 0.5).rain() > RAIN_VISIBLE;
     }
 
     /** Whether a thunderstorm stands over block column (x, z). */
