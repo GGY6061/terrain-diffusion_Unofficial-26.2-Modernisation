@@ -55,11 +55,13 @@ public final class WorldScaleManager {
             WorldRivers.set(saved.hasRivers());
             WorldTerrain.set(saved.getTerrainVersion());
             WorldDecor.set(saved.getDecorVersion());
+            ContinentSize.set(saved.getContinentSize());
         } else {   // a new world: what the creation screen chose, and today's terrain
             AzonalBiomeToggles.setDisabled(AzonalBiomeToggles.getPendingOrEmpty());
             WorldRivers.set(WorldRivers.pendingOrDefault());
             WorldTerrain.set(WorldTerrain.CURRENT);
             WorldDecor.set(WorldDecor.CURRENT);
+            ContinentSize.set(ContinentSize.pendingOrDefault());
         }
         com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.init(settings.options().seed());
     }
@@ -119,9 +121,12 @@ public final class WorldScaleManager {
             if (pendingRivers != null) worldScaleSettingsState.setRivers(pendingRivers);
             worldScaleSettingsState.setTerrainVersion(WorldTerrain.CURRENT);
             worldScaleSettingsState.setDecorVersion(WorldDecor.CURRENT);
+            ContinentSize pendingContinents = ContinentSize.consumePending();
+            if (pendingContinents != null) worldScaleSettingsState.setContinentSize(pendingContinents);
         } else {
             AzonalBiomeToggles.consumePending();
             WorldRivers.consumePending();
+            ContinentSize.consumePending();
         }
 
         int stored = clampScale(worldScaleSettingsState.getScale());
@@ -142,12 +147,15 @@ public final class WorldScaleManager {
         boolean riversChanged = WorldRivers.set(worldScaleSettingsState.hasRivers());
         boolean terrainChanged = WorldTerrain.set(worldScaleSettingsState.getTerrainVersion());
         WorldDecor.set(worldScaleSettingsState.getDecorVersion());
+        // a changed continent size rebuilds the pipeline in LocalTerrainProvider.init, which follows
+        ContinentSize.set(worldScaleSettingsState.getContinentSize());
         if (biomesChanged || riversChanged || terrainChanged) {
             com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.clearCache();
         }
-        LOGGER.info("Terrain Diffusion: rivers and lakes {}, terrain version {}, decor version {} (ground decorations {})",
+        LOGGER.info("Terrain Diffusion: rivers and lakes {}, terrain version {}, decor version {} (ground decorations {}), "
+                        + "continents {}",
                 WorldRivers.enabled() ? "on" : "off", WorldTerrain.version(), WorldDecor.version(),
-                WorldDecor.groundDecorations() ? "on" : "off");
+                WorldDecor.groundDecorations() ? "on" : "off", ContinentSize.current().id);
     }
 
     /**

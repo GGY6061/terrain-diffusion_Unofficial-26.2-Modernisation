@@ -2,6 +2,7 @@ package com.github.xandergos.terraindiffusionmc.pipeline;
 
 import com.github.xandergos.terraindiffusionmc.hydro.HydroNetwork;
 import com.github.xandergos.terraindiffusionmc.infinitetensor.*;
+import com.github.xandergos.terraindiffusionmc.world.ContinentSize;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,15 +41,28 @@ public final class WorldPipeline implements AutoCloseable {
     static final float RESIDUAL_MEAN = WorldPipelineModelConfig.residualMean();
     static final float RESIDUAL_STD  = WorldPipelineModelConfig.residualStd();
 
-    static final float[] COND_SNR  = WorldPipelineModelConfig.conditioningSnr();
+    /** Configured conditioning SNRs; a world's own follow from its {@link ContinentSize}. */
+    static final float[] CONFIG_COND_SNR = WorldPipelineModelConfig.conditioningSnr();
+    static final float[] CONFIG_FREQUENCY_MULT = WorldPipelineModelConfig.frequencyMultipliers();
     static final int COARSE_POOLING = WorldPipelineModelConfig.coarsePooling();
-    static final float[] COND_VALS;  // log(COND_SNR / 8)
     static {
         if (COARSE_POOLING != 1) {
             throw new IllegalStateException("coarse_pooling=" + COARSE_POOLING + " is not supported in the Java pipeline yet");
         }
-        COND_VALS = new float[COND_SNR.length];
-        for (int i = 0; i < COND_SNR.length; i++) COND_VALS[i] = (float) Math.log(COND_SNR[i] / 8.0);
+    }
+
+    /**
+     * What the coarse model is conditioned on in one world: the synthetic hint map, how strongly
+     * each hint channel is followed (SNR) and the matching model input log(SNR / 8), as in
+     * training. Replaced as a whole, between tiles.
+     */
+    private record Conditioning(SyntheticMapFactory map, float[] snr, float[] vals, ContinentSize size) {
+        static Conditioning of(long seed, ContinentSize size) {
+            float[] snr = size.condSnr(CONFIG_COND_SNR);
+            float[] vals = new float[snr.length];
+            for (int i = 0; i < snr.length; i++) vals[i] = (float) Math.log(snr[i] / 8.0);
+            return new Conditioning(new SyntheticMapFactory(seed, size.frequencyMult(CONFIG_FREQUENCY_MULT)), snr, vals, size);
+        }
     }
 
     // mp_concat scales for 6 tensors of sizes [16, 16, 4, 16, 5, 1] → 58 total
@@ -69,7 +83,7 @@ public final class WorldPipeline implements AutoCloseable {
     private final OnnxModel baseModel;
     private final OnnxModel decoderModel;
     private final boolean ownModels;
-    private volatile SyntheticMapFactory syntheticMapFactory;
+    private volatile Conditioning conditioning;
     private volatile long seed;
 
     private final MemoryTileStore tileStore;
@@ -86,12 +100,17 @@ public final class WorldPipeline implements AutoCloseable {
 
     /** Uses shared models from PipelineModels (e.g. from mod init). Does not close models on close(). Seed is 64-bit (Python: seed & 0xFFFFFFFFFFFFFFFF). */
     public WorldPipeline(long seed, PipelineModels models) {
+        this(seed, ContinentSize.DEFAULT, models);
+    }
+
+    /** As {@link #WorldPipeline(long, PipelineModels)}, for a world with the given continent size. */
+    public WorldPipeline(long seed, ContinentSize continents, PipelineModels models) {
         this.seed = seed & 0xFFFFFFFFFFFFFFFFL;
         this.coarseModel = models.getCoarseModel();
         this.baseModel = models.getBaseModel();
         this.decoderModel = models.getDecoderModel();
         this.ownModels = false;
-        this.syntheticMapFactory = new SyntheticMapFactory(this.seed);
+        this.conditioning = Conditioning.of(this.seed, continents);
         this.tileStore = new MemoryTileStore();
         this.coarse = buildCoarseStage();
         this.latents = buildLatentStage();
@@ -102,13 +121,18 @@ public final class WorldPipeline implements AutoCloseable {
 
     /** Loads its own models (e.g. for tests). Caller must close. */
     public WorldPipeline(long seed) {
+        this(seed, ContinentSize.DEFAULT);
+    }
+
+    /** Loads its own models (e.g. for tests), for a world with the given continent size. Caller must close. */
+    public WorldPipeline(long seed, ContinentSize continents) {
         this.seed = seed & 0xFFFFFFFFFFFFFFFFL;
         ModelAssetManager.ensureAssetsReady();
         this.coarseModel = new OnnxModel(ModelAssetManager.resolveAssetPath("coarse_model.onnx"), "coarse");
         this.baseModel = new OnnxModel(ModelAssetManager.resolveAssetPath("base_model.onnx"), "base");
         this.decoderModel = new OnnxModel(ModelAssetManager.resolveAssetPath("decoder_model.onnx"), "decoder");
         this.ownModels = true;
-        this.syntheticMapFactory = new SyntheticMapFactory(this.seed);
+        this.conditioning = Conditioning.of(this.seed, continents);
         this.tileStore = new MemoryTileStore();
         this.coarse = buildCoarseStage();
         this.latents = buildLatentStage();
@@ -119,10 +143,18 @@ public final class WorldPipeline implements AutoCloseable {
 
     /** Lightweight seed change (Python change_seed): update seed and synthetic map, clear tile caches. Models stay loaded. */
     public void setSeed(long newSeed) {
+        setWorld(newSeed, conditioning.size());
+    }
+
+    /**
+     * Switches to another world (seed and continent size): new synthetic map, tile caches and
+     * drainage. Models stay loaded. Nothing happens when both are unchanged.
+     */
+    public void setWorld(long newSeed, ContinentSize continents) {
         long s = newSeed & 0xFFFFFFFFFFFFFFFFL;
-        if (s == this.seed) return;
+        if (s == this.seed && continents == conditioning.size()) return;
         this.seed = s;
-        this.syntheticMapFactory = new SyntheticMapFactory(s);
+        this.conditioning = Conditioning.of(s, continents);
         tileStore.clearAllCaches();
         this.hydro = new HydroNetwork(this::getCoarseSlice, s);
         this.rivers = new com.github.xandergos.terraindiffusionmc.hydro.RiverRouter(hydro, this::getLowfreqElevation, this::getFineElevation, s);
@@ -185,7 +217,8 @@ public final class WorldPipeline implements AutoCloseable {
         // Synthetic map conditioning: channels [elev_sqrt, temp, tempStd, precip, precipStd]
         // Python call: synthetic_map_factory(j1, i1, j2, i2)
         // Coordinates are intentionally swapped
-        float[][][] syn = syntheticMapFactory.sample(j1, i1, j1 + S, i1 + S);
+        Conditioning cond = conditioning;
+        float[][][] syn = cond.map().sample(j1, i1, j1 + S, i1 + S);
 
         // Modify temp channel (index 1): where <= 20, scale toward 20
         for (int r = 0; r < S; r++)
@@ -209,8 +242,8 @@ public final class WorldPipeline implements AutoCloseable {
         // cond_img_mixed = cos(t_cond) * normalized + sin(t_cond) * noise
         float[] condMixed = new float[5 * S * S];
         for (int ch = 0; ch < 5; ch++) {
-            float cosT = (float) Math.cos(Math.atan(COND_SNR[ch]));
-            float sinT = (float) Math.sin(Math.atan(COND_SNR[ch]));
+            float cosT = (float) Math.cos(Math.atan(cond.snr()[ch]));
+            float sinT = (float) Math.sin(Math.atan(cond.snr()[ch]));
             for (int px = 0; px < S * S; px++) {
                 condMixed[ch * S * S + px] = cosT * condImg[ch * S * S + px]
                         + sinT * condNoise[ch * S * S + px];
@@ -225,7 +258,7 @@ public final class WorldPipeline implements AutoCloseable {
         // 20-step DPM-Solver++
         float[][] condInputs = new float[5][1];
         long[][] condShapes  = new long[5][1];
-        for (int ci = 0; ci < 5; ci++) { condInputs[ci] = new float[]{COND_VALS[ci]}; condShapes[ci] = new long[]{1}; }
+        for (int ci = 0; ci < 5; ci++) { condInputs[ci] = new float[]{cond.vals()[ci]}; condShapes[ci] = new long[]{1}; }
 
         LOG.debug("Coarse model called for chunk ({}, {}) tile pixels [{}, {}]-[{}, {}] (20 steps)", i, j, i1, j1, i1 + S, j1 + S);
         for (int step = 0; step < 20; step++) {
@@ -479,6 +512,11 @@ public final class WorldPipeline implements AutoCloseable {
     /** Returns the current world seed. */
     public long getSeed() {
         return seed;
+    }
+
+    /** Returns the current world's continent size. */
+    public ContinentSize getContinentSize() {
+        return conditioning.size();
     }
 
     /** Returns the total count of newly computed tensor windows since startup. */

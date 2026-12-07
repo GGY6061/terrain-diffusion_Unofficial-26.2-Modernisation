@@ -164,6 +164,7 @@ public final class ExplorerServer {
             resp.put("scale", WorldScaleManager.getCurrentScale());
             resp.put("world_open", GAME_SERVER != null);
             resp.put("rivers", WorldRivers.enabled());
+            resp.put("continents", LocalTerrainProvider.getContinentSize().id);
             sendJson(ex, 200, resp);
         } catch (Exception e) {
             sendError(ex, 500, e.getMessage());
@@ -538,7 +539,7 @@ public final class ExplorerServer {
     }
 
     private static LocalTerrainProvider.NativeBiomes detailBiomes(int i1, int j1, int size) throws Exception {
-        String key = LocalTerrainProvider.getSeed() + ":" + i1 + ":" + j1 + ":" + size + ":"
+        String key = LocalTerrainProvider.getSeed() + ":" + LocalTerrainProvider.getContinentSize() + ":" + i1 + ":" + j1 + ":" + size + ":"
                 + com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.disabledSet() + ":" + WorldRivers.enabled();
         synchronized (BIOME_CACHE_LOCK) {
             if (key.equals(biomeCacheKey)) return biomeCache;
@@ -557,7 +558,7 @@ public final class ExplorerServer {
     }
 
     private static LocalTerrainProvider.NativeWater detailWater(int i1, int j1, int size) throws Exception {
-        String key = LocalTerrainProvider.getSeed() + ":" + i1 + ":" + j1 + ":" + size;
+        String key = LocalTerrainProvider.getSeed() + ":" + LocalTerrainProvider.getContinentSize() + ":" + i1 + ":" + j1 + ":" + size;
         synchronized (WATER_CACHE_LOCK) {
             if (key.equals(waterCacheKey)) return waterCache;
         }

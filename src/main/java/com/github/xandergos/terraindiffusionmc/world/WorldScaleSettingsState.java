@@ -31,7 +31,10 @@ public final class WorldScaleSettingsState extends SavedData {
             // worlds saved before versions existed keep the terrain they were made with
             Codec.INT.optionalFieldOf("terrain_version", WorldTerrain.BILINEAR).forGetter(WorldScaleSettingsState::getTerrainVersion),
             // and their decorations and tree shapes (none of the ground decorations)
-            Codec.INT.optionalFieldOf("decor_version", WorldDecor.CLASSIC).forGetter(WorldScaleSettingsState::getDecorVersion)
+            Codec.INT.optionalFieldOf("decor_version", WorldDecor.CLASSIC).forGetter(WorldScaleSettingsState::getDecorVersion),
+            // and the continents they were made with (the option did not exist: the original ones)
+            Codec.STRING.optionalFieldOf("continent_size", ContinentSize.DEFAULT.id)
+                    .forGetter(s -> s.getContinentSize().id)
     ).apply(instance, WorldScaleSettingsState::new));
 
     private int scale;
@@ -40,15 +43,17 @@ public final class WorldScaleSettingsState extends SavedData {
     private boolean rivers;
     private int terrainVersion;
     private int decorVersion;
+    private ContinentSize continentSize;
 
     private WorldScaleSettingsState(int configuredScale, boolean hasExplicitScale, List<String> disabledBiomes,
-                                    boolean rivers, int terrainVersion, int decorVersion) {
+                                    boolean rivers, int terrainVersion, int decorVersion, String continentSize) {
         this.scale = WorldScaleManager.clampScale(configuredScale);
         this.explicitScale = hasExplicitScale;
         this.disabledBiomes = new ArrayList<>(disabledBiomes);
         this.rivers = rivers;
         this.terrainVersion = terrainVersion;
         this.decorVersion = decorVersion;
+        this.continentSize = ContinentSize.byId(continentSize);
     }
 
     /**
@@ -56,7 +61,7 @@ public final class WorldScaleSettingsState extends SavedData {
      */
     public static WorldScaleSettingsState createDefault() {
         return new WorldScaleSettingsState(WorldScaleManager.DEFAULT_SCALE, false, List.of(), true, WorldTerrain.BILINEAR,
-                WorldDecor.CLASSIC);
+                WorldDecor.CLASSIC, ContinentSize.DEFAULT.id);
     }
 
     /**
@@ -139,6 +144,17 @@ public final class WorldScaleSettingsState extends SavedData {
     /** Stores this world's decor version and marks the state dirty. */
     public void setDecorVersion(int version) {
         this.decorVersion = version;
+        setDirty();
+    }
+
+    /** How large this world's land masses are (see {@link ContinentSize}). */
+    public ContinentSize getContinentSize() {
+        return continentSize;
+    }
+
+    /** Stores this world's continent size and marks the state dirty. */
+    public void setContinentSize(ContinentSize size) {
+        this.continentSize = size;
         setDirty();
     }
 }

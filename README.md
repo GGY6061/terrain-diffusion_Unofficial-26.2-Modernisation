@@ -142,7 +142,7 @@ an NVIDIA GPU on Windows and prefer CUDA (it may be faster). Jars are named
    Old config files have `inference.offload_models=true`, which can make the DirectML build fail.
 5. Launch Minecraft online at least once, so the models (about 2.3 GB) can be downloaded.
 6. Create a world and choose the **Terrain Diffusion** world type. Click **Customize** to open **Terrain Settings**
-   (world scale, rivers, azonal biomes; see [World creation options](#world-creation-options)).
+   (world scale, rivers, continent size, azonal biomes; see [World creation options](#world-creation-options)).
 7. The mod looks for a land spawn near the world origin. If the area around (0, 0) is all ocean this can take a moment.
    Use `/td-explore` to scout the world.
 
@@ -322,6 +322,7 @@ These are saved in the world and cannot be changed later.
 |---|---|---|
 | **World Scale** (1-8) | Metres per block = 30 / scale; the screen shows the resulting metres per block, sea level and height range | 2 |
 | **Rivers & lakes** *(fork)* | Off: no rivers, river water or current, no lakes and no riverside forest strips; only the sea | On |
+| **Continents** *(fork)* | How large the land masses are: Archipelago (islands), Default (the original Terrain Diffusion terrain), Continental (larger land, broader climate zones) or Supercontinent (very large land) | Default |
 | **Azonal & geological biomes** *(fork)*, one switch each (listed below) | Off: land that would get that biome gets the surrounding climate biome instead (also in the explorer) | All on |
 
 The azonal and geological biomes with a switch: Geothermal Fields, Basalt/Ash Plains, Lava Tubes, Riparian Forest,

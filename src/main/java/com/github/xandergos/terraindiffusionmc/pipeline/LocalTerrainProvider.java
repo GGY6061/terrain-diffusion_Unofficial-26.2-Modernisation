@@ -1,6 +1,7 @@
 package com.github.xandergos.terraindiffusionmc.pipeline;
 
 import com.github.xandergos.terraindiffusionmc.infinitetensor.FloatTensor;
+import com.github.xandergos.terraindiffusionmc.world.ContinentSize;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -105,37 +106,43 @@ public final class LocalTerrainProvider {
 
     private static volatile LocalTerrainProvider INSTANCE;
     private static long instanceSeed;
+    /** The continent size the pipeline is built for; part of every tile's cache key, like the seed. */
+    private static volatile ContinentSize instanceContinents = ContinentSize.DEFAULT;
 
     private final WorldPipeline pipeline;
 
     private static final Object INIT_LOCK = new Object();
 
-    private LocalTerrainProvider(long seed, PipelineModels models) {
-        this.pipeline = new WorldPipeline(seed, models);
+    private LocalTerrainProvider(long seed, ContinentSize continents, PipelineModels models) {
+        this.pipeline = new WorldPipeline(seed, continents, models);
     }
 
     /**
-     * Seed is 64-bit world seed. Creates provider once; later worlds only update seed and clear caches (lightweight).
-     * The seed is switched on the inference thread, between tiles, never under a tile being computed.
+     * Seed is 64-bit world seed; the continent size is the current world's ({@link ContinentSize#current()}).
+     * Creates provider once; later worlds only update seed and continent size and clear caches (lightweight).
+     * They are switched on the inference thread, between tiles, never under a tile being computed.
      */
     public static synchronized void init(long seed) {
         PipelineModels.awaitLoad();
         PipelineModels models = PipelineModels.getInstance();
         if (models == null) throw new IllegalStateException("PipelineModels failed to load");
+        ContinentSize continents = ContinentSize.current();
         if (INSTANCE == null) {
-            INSTANCE = new LocalTerrainProvider(seed, models);
+            INSTANCE = new LocalTerrainProvider(seed, continents, models);
             instanceSeed = seed;
-        } else if (instanceSeed != seed) {
+            instanceContinents = continents;
+        } else if (instanceSeed != seed || instanceContinents != continents) {
             LocalTerrainProvider provider = INSTANCE;
             try {
                 submitToInferenceThread(() -> {
-                    provider.pipeline.setSeed(seed);
+                    provider.pipeline.setWorld(seed, continents);
                     return null;
                 });
             } catch (Exception e) {
                 throw new RuntimeException("Failed to switch the terrain seed", e);
             }
             instanceSeed = seed;
+            instanceContinents = continents;
             CACHE.clear();
             PENDING.clear();
         }
@@ -149,8 +156,9 @@ public final class LocalTerrainProvider {
             PipelineModels.awaitLoad();
             PipelineModels models = PipelineModels.getInstance();
             if (models == null) throw new IllegalStateException("PipelineModels failed to load");
-            INSTANCE = new LocalTerrainProvider(0L, models);
+            INSTANCE = new LocalTerrainProvider(0L, ContinentSize.current(), models);
             instanceSeed = 0L;
+            instanceContinents = ContinentSize.current();
         }
 
         return INSTANCE;
@@ -168,6 +176,11 @@ public final class LocalTerrainProvider {
     /** Returns the current world seed used by the pipeline. */
     public static long getSeed() {
         return instanceSeed;
+    }
+
+    /** Returns the continent size the pipeline is built for. */
+    public static ContinentSize getContinentSize() {
+        return instanceContinents;
     }
 
     /**
@@ -312,12 +325,13 @@ public final class LocalTerrainProvider {
 
     /**
      * The world's settings that change its tiles (biomes switched off, rivers on or off, terrain
-     * version), as one number: part of every tile's cache key.
+     * version, continent size), as one number: part of every tile's cache key.
      */
     private static int worldOptions() {
-        return (com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version() * 2
+        return ((com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles.version() * 2
                 + (com.github.xandergos.terraindiffusionmc.world.WorldRivers.enabled() ? 1 : 0)) * 8
-                + com.github.xandergos.terraindiffusionmc.world.WorldTerrain.version();
+                + com.github.xandergos.terraindiffusionmc.world.WorldTerrain.version()) * 8
+                + instanceContinents.ordinal();
     }
 
     /** This world's river courses, or null when the world has no rivers. Inference thread only. */
@@ -353,6 +367,7 @@ public final class LocalTerrainProvider {
             // the seed may have been switched since this tile was asked for: then it belongs to
             // no world any more, so it is computed for the caller but not kept
             boolean current = pipeline.getSeed() == key.seed()
+                    && pipeline.getContinentSize() == instanceContinents
                     && worldOptions() == key.options();
             long computedWindowCountBefore = pipeline.getTotalComputedWindowCount();
             HeightmapData data = scale <= 1

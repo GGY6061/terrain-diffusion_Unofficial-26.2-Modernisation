@@ -20,7 +20,6 @@ import java.nio.file.Path;
 public final class SyntheticMapFactory {
 
     private static final int N_CHANNELS = 5;
-    private static final float[] FREQUENCY_MULT = WorldPipelineModelConfig.frequencyMultipliers();
     private static final float BASE_FREQUENCY = 0.05f;
     private static final int[] OCTAVES = {4, 2, 4, 4, 4};
     private static final float LACUNARITY = 2.0f;
@@ -46,6 +45,15 @@ public final class SyntheticMapFactory {
 
     /** @param worldSeed 64-bit world seed (Python: seed & 0xFFFFFFFFFFFFFFFF). Per-channel seeds use lower 32 bits. */
     public SyntheticMapFactory(long worldSeed) {
+        this(worldSeed, WorldPipelineModelConfig.frequencyMultipliers());
+    }
+
+    /**
+     * @param worldSeed 64-bit world seed
+     * @param frequencyMult per-channel frequency multipliers (5), on {@code BASE_FREQUENCY}: lower is larger features
+     */
+    public SyntheticMapFactory(long worldSeed, float[] frequencyMult) {
+        if (frequencyMult.length != N_CHANNELS) throw new IllegalArgumentException("frequencyMult needs 5 values");
         loadDataIfNeeded();
         this.dataQuantiles = cachedDataQuantiles;
         this.aTempStd = cachedATempStd;
@@ -57,7 +65,7 @@ public final class SyntheticMapFactory {
         for (int ch = 0; ch < N_CHANNELS; ch++) {
             FastNoiseLite fnl = new FastNoiseLite((int) ((worldSeed + ch + 1) & 0x7FFFFFFFL));
             fnl.SetNoiseType(FastNoiseLite.NoiseType.Perlin);
-            fnl.SetFrequency(BASE_FREQUENCY * FREQUENCY_MULT[ch]);
+            fnl.SetFrequency(BASE_FREQUENCY * frequencyMult[ch]);
             fnl.SetFractalType(FastNoiseLite.FractalType.FBm);
             fnl.SetFractalOctaves(OCTAVES[ch]);
             fnl.SetFractalLacunarity(LACUNARITY);

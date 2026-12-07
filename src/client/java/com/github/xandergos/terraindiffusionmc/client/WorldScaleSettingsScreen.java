@@ -2,6 +2,7 @@ package com.github.xandergos.terraindiffusionmc.client;
 
 import com.github.xandergos.terraindiffusionmc.pipeline.WorldPipelineModelConfig;
 import com.github.xandergos.terraindiffusionmc.world.AzonalBiomeToggles;
+import com.github.xandergos.terraindiffusionmc.world.ContinentSize;
 import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
 import com.github.xandergos.terraindiffusionmc.world.WorldRivers;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
@@ -35,8 +36,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * World creation settings for Terrain Diffusion: the terrain scale, rivers on or off, and
- * switches for the azonal and geological biomes.
+ * World creation settings for Terrain Diffusion: the terrain scale, rivers on or off, the
+ * continent size and switches for the azonal and geological biomes.
  *
  * <p>Scales 1 to 6 only swap the overworld dimension type (its height). Scales 7 and 8 lower
  * the sea level to fit 10 km of relief under the Y 2031 limit, so they also swap the
@@ -54,6 +55,8 @@ public final class WorldScaleSettingsScreen extends Screen {
     private static final int BUTTON_WIDTH = 100;
 
     private static final int RIVERS_GAP = 8;
+    private static final int RIVERS_WIDTH = 130;
+    private static final int CONTINENTS_WIDTH = 170;
 
     private static final Component SCALE_HELP = Component.literal("World scale: 1-6, or 7 and 8 (taller, experimental)");
     private static final Component LABEL_TEXT = Component.literal("World Scale");
@@ -68,6 +71,7 @@ public final class WorldScaleSettingsScreen extends Screen {
     private final Screen parentScreen;
     private final Set<TDBiome> disabled;
     private boolean rivers;
+    private ContinentSize continents;
     private EditBox scaleTextField;
     private StringWidget infoTextWidget;
 
@@ -77,6 +81,7 @@ public final class WorldScaleSettingsScreen extends Screen {
         this.disabled = EnumSet.noneOf(TDBiome.class);
         this.disabled.addAll(AzonalBiomeToggles.getPendingOrEmpty());
         this.rivers = WorldRivers.pendingOrDefault();
+        this.continents = ContinentSize.pendingOrDefault();
     }
 
     @Override
@@ -88,8 +93,8 @@ public final class WorldScaleSettingsScreen extends Screen {
         addCenteredText(this.title, centerX, Math.max(6, top - 18), 0xFFFFFF);
         addCenteredText(SCALE_HELP, centerX, top, 0xAAAAAA);
 
-        // the scale and the rivers switch share a row
-        int rowLeft = centerX - (TEXT_FIELD_WIDTH + RIVERS_GAP + TOGGLE_WIDTH) / 2;
+        // the scale, the rivers switch and the continent size share a row
+        int rowLeft = centerX - (TEXT_FIELD_WIDTH + RIVERS_GAP + RIVERS_WIDTH + RIVERS_GAP + CONTINENTS_WIDTH) / 2;
         scaleTextField = new EditBox(this.font, rowLeft, top + 12, TEXT_FIELD_WIDTH, ROW_HEIGHT, LABEL_TEXT);
         scaleTextField.setValue(String.valueOf(WorldScaleSelectionState.getPendingScaleOrDefault()));
         this.addRenderableWidget(scaleTextField);
@@ -100,10 +105,22 @@ public final class WorldScaleSettingsScreen extends Screen {
         scaleTextField.setResponder(this::updateInfo);
 
         CycleButton<Boolean> riversToggle = CycleButton.onOffBuilder(rivers)
-                .create(rowLeft + TEXT_FIELD_WIDTH + RIVERS_GAP, top + 12, TOGGLE_WIDTH, ROW_HEIGHT, RIVERS_LABEL,
+                .create(rowLeft + TEXT_FIELD_WIDTH + RIVERS_GAP, top + 12, RIVERS_WIDTH, ROW_HEIGHT, RIVERS_LABEL,
                         (button, on) -> rivers = on);
         riversToggle.setTooltip(Tooltip.create(RIVERS_HELP));
         this.addRenderableWidget(riversToggle);
+
+        CycleButton<ContinentSize> continentsButton = CycleButton
+                .builder((ContinentSize c) -> Component.translatable(MOD_ID + ".world_settings.continents." + c.id),
+                        continents)
+                .withValues(ContinentSize.values())
+                .withTooltip(c -> Tooltip.create(
+                        Component.translatable(MOD_ID + ".world_settings.continents." + c.id + ".tooltip")))
+                .create(rowLeft + TEXT_FIELD_WIDTH + RIVERS_GAP + RIVERS_WIDTH + RIVERS_GAP, top + 12,
+                        CONTINENTS_WIDTH, ROW_HEIGHT,
+                        Component.translatable(MOD_ID + ".world_settings.continents"),
+                        (button, c) -> continents = c);
+        this.addRenderableWidget(continentsButton);
 
         addCenteredText(BIOMES_HEADER, centerX, top + 50, 0xFFFFFF);
         int rowY = top + 62;
@@ -199,6 +216,7 @@ public final class WorldScaleSettingsScreen extends Screen {
         WorldScaleSelectionState.setPendingScale(selectedScale);
         AzonalBiomeToggles.setPending(disabled);
         WorldRivers.setPending(rivers);
+        ContinentSize.setPending(continents);
         onClose();
     }
 

@@ -1,0 +1,100 @@
+package com.github.xandergos.terraindiffusionmc.world;
+
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Per-world continent size: how large the land masses are.
+ *
+ * <p>The coarse model draws land where the synthetic elevation hint says so. A lower hint
+ * frequency gives larger land masses, and a stronger hint (higher conditioning SNR) makes the
+ * model follow it more closely, so the land stays whole instead of breaking into islands.
+ * The climate hint is stretched too (less than the land), so climate zones grow with the
+ * continents. The model was trained with conditioning SNRs from e^-5 to e^5, so every value
+ * here is well inside what it knows.
+ *
+ * <p>The values are multipliers on {@code world_pipeline_config.json}; {@link #DEFAULT} multiplies
+ * by exactly 1, so it is the original Terrain Diffusion terrain, bit for bit. The choice is made
+ * on the world-creation screen, saved in {@link WorldScaleSettingsState} ({@code continent_size})
+ * and applied when the server starts. Worlds made before the option existed are {@link #DEFAULT}.
+ */
+public enum ContinentSize {
+    /** Smaller, more broken land: islands and island chains. */
+    ARCHIPELAGO("archipelago", 1.6f, 1.0f, 1.0f),
+    /** The original Terrain Diffusion terrain. */
+    DEFAULT("default", 1.0f, 1.0f, 1.0f),
+    /** Larger land masses, broader climate zones. */
+    CONTINENTAL("continental", 0.5f, 2.0f, 0.7f),
+    /** Very large land masses, very broad climate zones. */
+    SUPERCONTINENT("supercontinent", 0.25f, 3.0f, 0.5f);
+
+    /** Saved name, also the suffix of the language keys. */
+    public final String id;
+    /** Multiplier on the land (elevation) hint frequency. */
+    public final float elevationFrequency;
+    /** Multiplier on the land hint's conditioning SNR. */
+    public final float elevationSnr;
+    /** Multiplier on the climate hints' frequency (temperature, precipitation and their seasonality). */
+    public final float climateFrequency;
+
+    ContinentSize(String id, float elevationFrequency, float elevationSnr, float climateFrequency) {
+        this.id = id;
+        this.elevationFrequency = elevationFrequency;
+        this.elevationSnr = elevationSnr;
+        this.climateFrequency = climateFrequency;
+    }
+
+    /** The hint frequency multipliers of the five conditioning channels, starting from the configured ones. */
+    public float[] frequencyMult(float[] configured) {
+        float[] f = configured.clone();
+        f[0] *= elevationFrequency;
+        for (int ch = 1; ch < f.length; ch++) f[ch] *= climateFrequency;
+        return f;
+    }
+
+    /** The conditioning SNRs of the five channels, starting from the configured ones. */
+    public float[] condSnr(float[] configured) {
+        float[] s = configured.clone();
+        s[0] *= elevationSnr;
+        return s;
+    }
+
+    /** The size saved under {@code id}; {@link #DEFAULT} for anything unknown. */
+    public static ContinentSize byId(String id) {
+        for (ContinentSize c : values()) if (c.id.equals(id)) return c;
+        return DEFAULT;
+    }
+
+    // ---- the current world's size ----
+
+    private static volatile ContinentSize current = DEFAULT;
+    private static final AtomicReference<ContinentSize> PENDING = new AtomicReference<>();
+
+    /** The current world's continent size. */
+    public static ContinentSize current() {
+        return current;
+    }
+
+    /** Sets the current world's continent size; true if that changed. */
+    public static boolean set(ContinentSize size) {
+        boolean changed = size != current;
+        current = size;
+        return changed;
+    }
+
+    // ---- world-creation handoff (client and integrated server share the JVM) ----
+
+    public static void setPending(ContinentSize size) {
+        PENDING.set(size);
+    }
+
+    /** The choice made on the creation screen, or {@link #DEFAULT} when none was made. */
+    public static ContinentSize pendingOrDefault() {
+        ContinentSize p = PENDING.get();
+        return p != null ? p : DEFAULT;
+    }
+
+    /** Returns and clears the pending choice; null when nothing was chosen. */
+    public static ContinentSize consumePending() {
+        return PENDING.getAndSet(null);
+    }
+}
