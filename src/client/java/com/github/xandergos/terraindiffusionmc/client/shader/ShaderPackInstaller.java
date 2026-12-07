@@ -184,12 +184,12 @@ public final class ShaderPackInstaller {
                                 + "    " + tag
                                 + "    // (under the weather: the depth of the pixel drawn this frame)\n"
                                 + "    float depth_max = td_active()\n"
-                                + "        ? texelFetch(depthtex1, checkerboard_pos, 0).x\n"
+                                + "        ? texelFetch(depthtex1, min(checkerboard_pos, ivec2(view_res) - 1), 0).x\n"
                                 + "        : depth_max_4x4(depthtex1, taau_render_scale);\n"),
                 new Edit("shaders/program/d1_clouds.fsh",
                         "    float depth_lod\n        = depth_max_4x4(lod_depth_tex_shading, lod_depth_tex_scale);\n",
                         "    float depth_lod = td_active() " + "/* " + "Terrain Diffusion */\n"
-                                + "        ? texelFetch(lod_depth_tex_shading, checkerboard_pos, 0).x\n"
+                                + "        ? texelFetch(lod_depth_tex_shading, min(checkerboard_pos, ivec2(view_res) - 1), 0).x\n"
                                 + "        : depth_max_4x4(lod_depth_tex_shading, lod_depth_tex_scale);\n"),
                 new Edit("shaders/program/d1_clouds.fsh",
                         "    clouds.xyz += draw_aurora(ray_dir, dither) * clouds.w;\n",

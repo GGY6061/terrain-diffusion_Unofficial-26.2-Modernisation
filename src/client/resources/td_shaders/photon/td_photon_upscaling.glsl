@@ -172,7 +172,11 @@ void td_upscale_clouds(
 
     ivec2 history_texel = ivec2(previous_uv * view_res * taau_render_scale);
     vec3 history_data = texelFetch(colortex12, history_texel, 0).xyz;
-    vec4 history = sky
+    // (the sky's history smoothly filtered, but not next to terrain, whose pixels hold only what
+    // lies in front of it: there the nearest pixel)
+    bool near_terrain = max_of(textureGather(colortex12, previous_uv * taau_render_scale, 1))
+        >= td_terrain_tag - 0.5;
+    vec4 history = sky && !near_terrain
         ? max0(catmull_rom_filter_fast(colortex11, previous_uv * taau_render_scale, 0.5))
         : texelFetch(colortex11, history_texel, 0);
 
