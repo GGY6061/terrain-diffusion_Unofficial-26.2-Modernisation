@@ -1480,13 +1480,13 @@ float td_ground_shadow(vec3 p, vec3 light_dir, int samples, float dither) {
     float saved_lod = td_lod;
     td_lod = 1.0;
     // the low layer and the towers: most samples in the first 2.5 km above the base
-    float lo = max(hm0, base), hi = tropo;
+    // (no cloud above the tops where the light crosses the low cloud, unless an anvil
+    // spreads there: the samples go no higher than them)
+    vec2 xc = p.xz + light_dir.xz * ((td_y(base + 1500.0) - p.y) / light_dir.y);
+    vec4 wc = td_sample(xc);
+    float lid = wc.g < 0.42 && td_anvils(xc).r < 0.01 ? base + wc.g * (tropo - base) + 600.0 : 1e9;
+    float lo = max(hm0, base), hi = min(tropo, lid);
     if (lo < hi) {
-        // (no cloud above the tops where the light crosses the low cloud, unless an anvil
-        // spreads there: the samples above them are left out)
-        vec2 xc = p.xz + light_dir.xz * ((td_y(base + 1500.0) - p.y) / light_dir.y);
-        vec4 wc = td_sample(xc);
-        float lid = wc.g < 0.42 && td_anvils(xc).r < 0.01 ? base + wc.g * (tropo - base) + 600.0 : 1e9;
         for (int i = 0; i < 16; i++) {
             if (i >= samples) break;
             float f = (float(i) + dither) / float(samples);

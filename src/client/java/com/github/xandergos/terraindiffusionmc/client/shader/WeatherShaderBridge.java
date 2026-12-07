@@ -52,6 +52,7 @@ import java.nio.FloatBuffer;
  *   <tr><td>vec4 uWeatherHere</td><td>over the player: cloud (R), cloud tops (G), temperature degC, humidity 0..1</td></tr>
  *   <tr><td>vec2 uGroundWater</td><td>the ground around the player: x how wet its surfaces are 0..1, y how full the puddles are 0..1 (0 while frozen); both dry after the rain, see {@link ClientWeather#groundWet}</td></tr>
  *   <tr><td>vec2 uCloudDriftXZ</td><td>how far the clouds have drifted (blocks), to move cloud noise with them</td></tr>
+ *   <tr><td>vec2 uCloudDriftVel</td><td>how fast they drift now (blocks per second)</td></tr>
  *   <tr><td>vec2 uWindOffsetXZ</td><td>how far the air near the ground has moved (blocks), wrapping every 4608</td></tr>
  *   <tr><td>float uWindPhase</td><td>plant flutter phase in cycles, quicker in more wind, wrapping every 1000</td></tr>
  *   <tr><td>sampler2D uCloudLayersTex</td><td>RGBA32F, twice as wide: the cloud layers and the anvils, see {@link ClientWeatherGrid}</td></tr>
@@ -506,6 +507,18 @@ public final class WeatherShaderBridge {
     public static Vector2f cloudDrift() {
         float pt = partialTick();
         return new Vector2f((float) ClientWeather.cloudX(pt), (float) ClientWeather.cloudZ(pt));
+    }
+
+    /**
+     * How fast the clouds drift now (blocks per second of real time, x and z): {@link #cloudDrift}'s
+     * rate, for packs that carry their clouds from frame to frame (Photon's temporal upscaling).
+     */
+    public static Vector2f cloudDriftVelocity() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.isPaused() || mc.level.tickRateManager().isFrozen()) return new Vector2f();
+        float tps = mc.level.tickRateManager().tickrate();
+        return new Vector2f((float) (ClientWeather.cloudX(1f) - ClientWeather.cloudX(0f)) * tps,
+                (float) (ClientWeather.cloudZ(1f) - ClientWeather.cloudZ(0f)) * tps);
     }
 
     /** Wind at the cloud tops (m/s): the way the weather systems move, which steer cirrus and anvils. */

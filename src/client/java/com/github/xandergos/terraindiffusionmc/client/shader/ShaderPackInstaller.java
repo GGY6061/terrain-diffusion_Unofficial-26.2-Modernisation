@@ -53,7 +53,7 @@ public final class ShaderPackInstaller {
     private static final String[] INCLUDE = {"include/td/td_weather.glsl"};
     private static final String[] PHOTON_GLUE = {
             "photon/td_photon_coverage.glsl", "photon/td_photon_storms.glsl", "photon/td_photon_shadow.glsl",
-            "photon/td_photon_puddles.glsl"};
+            "photon/td_photon_puddles.glsl", "photon/td_photon_sky.glsl", "photon/td_photon_upscaling.glsl"};
 
     /** What happened to one pack. */
     public record Result(String pack, String output, String status, List<String> skipped) {
@@ -156,6 +156,72 @@ public final class ShaderPackInstaller {
                 new Edit("shaders/include/lighting/cloud_shadows.glsl", "    return vec2(shadow, shadow_cumulus_only);\n",
                         "    td_photon_shadow(shadow, shadow_cumulus_only, ray_origin); " + tag
                                 + "    return vec2(shadow, shadow_cumulus_only);\n"))));
+        // Photon's map of cloud shadows fades out on ground above its own cloud layer (1.2 to 2.4 km
+        // above sea level), so it also faded on high plateaus under the weather's clouds, which start
+        // at their own base. While the weather draws the clouds, ground fades out of the map over
+        // the first 1.2 km above that base.
+        patches.add(new Patch("cloud shadows up to the weather's cloud base", List.of(
+                new Edit("shaders/include/lighting/cloud_shadows.glsl",
+                        "    float altitude_fraction\n        = linear_step(clouds_cumulus_radius, clouds_cumulus_top_radius, r);\n",
+                        "    float altitude_fraction\n        = linear_step(clouds_cumulus_radius, clouds_cumulus_top_radius, r);\n"
+                                + "    " + tag
+                                + "    if (td_replaces_clouds()) {\n"
+                                + "        altitude_fraction = linear_step(uCloudBaseAltitudeY,\n"
+                                + "            uCloudBaseAltitudeY + 1200.0 / td_mpb(), scene_pos.y + eyeAltitude);\n"
+                                + "    }\n"))));
+        // Photon draws its clouds a quarter of the resolution at a time, each 4x4 block for the
+        // farthest depth in it, and carries the frames before along with its own cloud wind. The
+        // weather's low clouds and rain lie in front of terrain: the sky's clouds were laid over
+        // trees and cacti and dragged across them, piling up while the player stood still (a grey,
+        // dithered veil). Under the weather each pixel is drawn for its own depth, and the
+        // upscaling keeps the sky with the weather's drift and terrain with only what lies in
+        // front of it (td_photon_upscaling.glsl).
+        patches.add(new Patch("the weather's clouds and rain in front of terrain, without a veil", List.of(
+                new Edit("shaders/program/d1_clouds.fsh",
+                        "    // Get maximum depth from area covered by this fragment\n"
+                                + "    float depth_max = depth_max_4x4(depthtex1, taau_render_scale);\n",
+                        "    // Get maximum depth from area covered by this fragment\n"
+                                + "    " + tag
+                                + "    // (under the weather: the depth of the pixel drawn this frame)\n"
+                                + "    float depth_max = td_active()\n"
+                                + "        ? texelFetch(depthtex1, min(checkerboard_pos, ivec2(view_res) - 1), 0).x\n"
+                                + "        : depth_max_4x4(depthtex1, taau_render_scale);\n"),
+                new Edit("shaders/program/d1_clouds.fsh",
+                        "    float depth_lod\n        = depth_max_4x4(lod_depth_tex_shading, lod_depth_tex_scale);\n",
+                        "    float depth_lod = td_active() " + "/* " + "Terrain Diffusion */\n"
+                                + "        ? texelFetch(lod_depth_tex_shading, min(checkerboard_pos, ivec2(view_res) - 1), 0).x\n"
+                                + "        : depth_max_4x4(lod_depth_tex_shading, lod_depth_tex_scale);\n"),
+                new Edit("shaders/program/d1_clouds.fsh",
+                        "    clouds.xyz += draw_aurora(ray_dir, dither) * clouds.w;\n",
+                        "    " + tag
+                                + "    // (not on terrain: the weather lays this pixel over terrain whatever it holds)\n"
+                                + "    if (!td_active() || distance_to_terrain < 0.0)\n"
+                                + "    clouds.xyz += draw_aurora(ray_dir, dither) * clouds.w;\n"),
+                new Edit("shaders/program/d2_clouds_upscaling.fsh",
+                        "#include \"/include/utility/space_conversion.glsl\"\n",
+                        "#include \"/include/utility/space_conversion.glsl\"\n\n" + tag
+                                + "#include \"/include/td/td_photon_upscaling.glsl\"\n"),
+                new Edit("shaders/program/d2_clouds_upscaling.fsh",
+                        "#if !defined WORLD_OVERWORLD\n    return;\n#endif\n",
+                        "#if !defined WORLD_OVERWORLD\n    return;\n#endif\n\n    " + tag
+                                + "    if (td_active()) {\n"
+                                + "        vec4 td_history;\n"
+                                + "        vec3 td_data;\n"
+                                + "        td_upscale_clouds(uv, dst_texel, src_texel, is_hand, td_history, td_data);\n"
+                                + "        clouds_history = td_history;\n"
+                                + "        clouds_data = td_data;\n"
+                                + "        return;\n"
+                                + "    }\n"))));
+        // The sun's disc is about 260 times as bright as the sky around it, and the weather's clouds
+        // leave up to 1 % of it (they stop marching there): a crisp sun showed through any deck.
+        // Behind them, the discs of the sun and moon fade as behind Photon's own clouds.
+        patches.add(new Patch("the sun and moon behind the weather's clouds", List.of(
+                new Edit("shaders/include/sky/sky.glsl", "const float sun_luminance = rcp(\n",
+                        tag + "#include \"/include/td/td_photon_sky.glsl\"\n\nconst float sun_luminance = rcp(\n"),
+                new Edit("shaders/include/sky/sky.glsl", "    // Shader sun\n    sky += draw_sun(ray_dir);\n",
+                        "    // Shader sun\n    sky += draw_sun(ray_dir) * td_photon_disc_visibility(clouds_and_aurora.a); " + tag),
+                new Edit("shaders/include/sky/sky.glsl", "    sky += moon.rgb;\n",
+                        "    sky += moon.rgb * td_photon_disc_visibility(clouds_and_aurora.a); " + tag))));
         // Photon's light shafts fill the air from the ground to the middle of its own cloud layer
         // (1.2 to 2.4 km), with the cloud shadow map, and its sky takes them as lying in front of
         // every cloud. The weather's clouds start lower (300 m above the ground in humid air), so

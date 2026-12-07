@@ -14,6 +14,16 @@ void td_photon_shadow(inout float shadow, inout float shadow_cumulus_only, vec3 
         SEA_LEVEL + (length(cloud_pos) - planet_radius) / CLOUDS_SCALE,
         cameraPosition.z + cloud_pos.z / CLOUDS_SCALE
     );
+    // Photon draws the map on the plane through the player that faces the light. Away from the
+    // sun that plane climbs (d sin e cos e blocks at d blocks, the sun e above the horizon), above
+    // a low cloud base within a few hundred blocks, and the weather's shadows count only the cloud
+    // above the point they are given: there the shadows were lost. Every point below the cloud
+    // base on one ray of sunlight has the same shadow, so take it from below the base (terrain
+    // above the base fades out of the map in get_cloud_shadows).
+    float y_low = uCloudBaseAltitudeY - 1.0;
+    if (p.y > y_low && light_dir.y > 0.01) {
+        p -= light_dir * ((p.y - y_low) / light_dir.y);
+    }
     if (td_replaces_clouds()) {
         float s = td_cloud_shadows() ? td_ground_shadow(p, light_dir, 10, 0.5) : 1.0;
         shadow = s;
